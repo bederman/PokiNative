@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Reflection;
 using KarPurLauncher;
 
 namespace KarPurLinux;
@@ -69,6 +70,16 @@ static class SelfCheck
             Check(Program.Version == typeof(Program).Assembly.GetName().Version?.ToString() &&
                 Program.BuildRevision == Program.Version,
                 "Linux launcher version follows the project assembly version");
+            string? sourceRevision = typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+                .FirstOrDefault(attribute => attribute.Key == "KarPurSourceRevision")?.Value;
+            Check(Program.GameBuildRevision == (string.IsNullOrWhiteSpace(sourceRevision)
+                    ? Program.Version : $"{Program.Version}+{sourceRevision}"),
+                "Linux game build revision tracks the Test build source commit");
+            string? buildLabel = typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+                .FirstOrDefault(attribute => attribute.Key == "KarPurBuildLabel")?.Value;
+            Check(Program.DisplayVersion == (string.IsNullOrWhiteSpace(buildLabel)
+                    ? Program.Version : $"{Program.Version} ({buildLabel})"),
+                "Linux launcher displays its build label separately from its numeric version");
             Check(MainWindow.IssuesUrl == "https://github.com/privacymatters42069-del/PokiNative/issues/new" &&
                 MainWindow.PullRequestsUrl == "https://github.com/privacymatters42069-del/PokiNative/pulls",
                 "Linux launcher GitHub links target PokiNative");
@@ -83,6 +94,10 @@ static class SelfCheck
                 LinuxGamepad.Directions(16000, 0) == 0,
                 "left-stick navigation uses a dead zone");
             Check(Install.Game(root).EndsWith(Path.Combine("build", "game", "karpur")), "native executable path");
+            Check(Install.BuiltWith(root) == "", "missing game source revision is detected");
+            Directory.CreateDirectory(Path.GetDirectoryName(Install.BuildRevisionFile(root))!);
+            File.WriteAllText(Install.BuildRevisionFile(root), Program.GameBuildRevision);
+            Check(Install.BuiltWith(root) == Program.GameBuildRevision, "game source revision marker is read");
             Check(Install.StartInfo(root).WorkingDirectory == root && Install.StartInfo(root).FileName == Install.Game(root), "native launch path and working directory");
             var start = Install.StartInfo(root);
             Check(start.ArgumentList.SequenceEqual(new[] { "--exefs", Path.Combine(root, "game", "extracted", "update", "exefs"),
@@ -178,19 +193,22 @@ static class SelfCheck
             Check(ini.Get("operation_mode") == "handheld" && ini.Get("vk_present") == "fifo" &&
                 ini.Get("perf_overlay") == "fps" && ini.Get("gpu_name") == "Synthetic GPU" &&
                 ini.Get("submit_defer") == "0" && ini.Get("hot_cool") == "0" &&
-                ini.Get("readback_guard") == "1" && ini.Get("output_res") == "800x450" &&
-                ini.Get("svhost_test") == "1" && ini.Get("volume") == "75" &&
-                File.ReadAllText(iniPath).Contains("# keep this"), "settings preserve existing values and comments");
+                ini.Get("readback_guard") == null && ini.Get("fps_limit") == null &&
+                ini.Get("output_res") == "800x450" && ini.Get("svhost_test") == "1" && ini.Get("volume") == "75" &&
+                File.ReadAllText(iniPath).Contains("# keep this"),
+                "settings preserve existing values and comments, and a default stays out of the file");
             Install.SaveSettings(install, "60", "1280x800", true, "fsr", "fifo", "fps",
-                gpu: "Synthetic GPU", safeSubmit: true, keepHotMemory: false);
+                gpu: "Synthetic GPU", safeSubmit: true, keepHotMemory: false, runAhead: "1", replayAsync: true);
             var optOut = new Ini(iniPath);
             optOut.Set("performance", "readback_guard", "0");
             optOut.Save();
             Install.SaveSettings(install, "60", "1280x800", true, "fsr", "fifo", "fps",
-                gpu: "Synthetic GPU", safeSubmit: true, keepHotMemory: false);
+                gpu: "Synthetic GPU", safeSubmit: true, keepHotMemory: false, runAhead: "1", replayAsync: true);
             var saved = new Ini(iniPath);
-            Check(saved.Get("hot_cool") == "300" && saved.Get("readback_guard") == "0",
-                "hot memory reset and readback guard opt-out are preserved");
+            Check(saved.Get("hot_cool") == "300" && saved.Get("readback_guard") == "0" &&
+                saved.Get("run_ahead") == "1" && saved.Get("replay_async") == "1" &&
+                saved.Get("fps_limit") == null,
+                "hot memory reset, readback guard opt-out and the run-ahead rows are preserved");
             string profile = Install.Profile(install);
             Directory.CreateDirectory(profile);
             File.WriteAllBytes(Path.Combine(profile, "account.uid"), Enumerable.Range(0, 16).Select(i => (byte)i).ToArray());

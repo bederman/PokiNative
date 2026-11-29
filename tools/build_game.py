@@ -31,6 +31,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 # Python only puts the script's own folder on the search path when it is started the usual way: with -P or -I, or
@@ -47,6 +48,7 @@ WIN = os.name == 'nt'
 if not WIN:
     import resource
 ROOT = Path(__file__).resolve().parent.parent
+GAME_DISPLAY_VERSION = '4.0.0'
 # In a git worktree (tools/worktree.py) build/ and generated/ are junctions into the main checkout, and resolve() follows
 # them. MAIN_ROOT is where they land, so resolved paths still print and compare relative to a root.
 MAIN_ROOT = (ROOT / 'build').resolve().parent
@@ -288,8 +290,9 @@ def module_glue(layout, linked, hashes, paths, application_id):
     out += ['};', f'const int rt_plugin_count = {len(plug)};', '']
     for name in ('exefs', 'romfs', 'profile'):
         out.append(f'const char rt_default_{name}[] = {c_string(paths[name].as_posix())};')
-    # rt_game_version selects TotK's per-version constants in the runtime; 0 is none of them.
+    # rt_game_version selects TotK's per-version constants; keep it at 0. The display text is independent.
     out += ['const int rt_game_version = 0;', f'const uint64_t rt_application_id = {application_id:#018x}ull;',
+            f'const char rt_game_version_text[] = {c_string(GAME_DISPLAY_VERSION)};',
             f'const char rt_port_version[] = {c_string(port_version())};', '']
     return '\n'.join(out)
 
@@ -326,10 +329,16 @@ def npdm_program_id(exefs):
 
 
 def port_version():
-    """VERSION at the root: the repository's semver, or in a release folder the release string (make_release.py
-    version)."""
+    """Prefer a release VERSION file, then the launcher project version, then identify an unversioned source tree."""
     path = ROOT / 'VERSION'
-    return path.read_text(encoding='utf-8').strip() if path.is_file() else 'unknown'
+    if path.is_file():
+        return path.read_text(encoding='utf-8').strip()
+    project = ROOT / 'launcher' / 'KarPurLauncher.csproj'
+    if project.is_file():
+        version = ET.parse(project).findtext('.//Version')
+        if version and version.strip():
+            return version.strip()
+    return 'development'
 
 
 def ninja_file(gen, out, mods, pool_depth, skip=(), prebuilt=False, runtime_lib=None, make_lib=False):
@@ -812,10 +821,15 @@ def main():
                      + ' (docs/building.md)')
     if not args.sysroot:   # a build for this PC: the CPU level it has (a release for others keeps x86-64-v3)
         level = march(CLANG)
-        for flags in (GEN_FLAGS, RT_FLAGS):
-            flags[:] = [f'-mcpu={level.replace("-", "_")}' if os.environ.get('KARPUR_PORTABLE_ZIG') == '1' and f.startswith('-march=')
-                        else f'-march={level}' if f.startswith('-march=') else f for f in flags]
-        if level != 'x86-64-v3':
+        if level is None:
+            for flags in (GEN_FLAGS, RT_FLAGS):
+                flags[:] = [f for f in flags if not f.startswith('-march=')]
+            print('cpu: building for the ARM64 baseline', flush=True)
+        else:
+            for flags in (GEN_FLAGS, RT_FLAGS):
+                flags[:] = [f'-mcpu={level.replace("-", "_")}' if os.environ.get('KARPUR_PORTABLE_ZIG') == '1' and f.startswith('-march=')
+                            else f'-march={level}' if f.startswith('-march=') else f for f in flags]
+        if level is not None and level != 'x86-64-v3':
             print(f'cpu: building for {level} (this CPU lacks AVX2, FMA or BMI2)', flush=True)
     if not (gen / 'layout.json').is_file():
         sys.exit(f'{gen / "layout.json"} not found: run the generator first')

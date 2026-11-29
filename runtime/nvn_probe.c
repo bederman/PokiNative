@@ -891,6 +891,14 @@ static void probe_children(void) {
 int probe_nvn(void) {
     const char *child = getenv(CHILD_ENV);
     if (child && *child) return run_as_child(child);
+    const uint64_t main_base = 0x10000000, frame_wait = main_base + 0xcd0eb0;
+    CHECK(nvn_run_ahead_fence(0, frame_wait, main_base, 2) == 0, "run-ahead keeps an empty fence at zero");
+    CHECK(nvn_run_ahead_fence(10, frame_wait, main_base, 0) == 10, "run-ahead zero preserves the original wait");
+    CHECK(nvn_run_ahead_fence(10, frame_wait + 4, main_base, 2) == 10, "run-ahead preserves unrelated sync waits");
+    CHECK(nvn_run_ahead_fence(2, frame_wait, main_base, 2) == 0, "run-ahead allows two early submissions");
+    CHECK(nvn_run_ahead_fence(3, frame_wait, main_base, 2) == 1, "run-ahead waits at the two-submission limit");
+    CHECK(nvn_run_ahead_fence(8, frame_wait, main_base, 3) == 5, "run-ahead subtracts the configured window");
+    CHECK(nvn_run_ahead_fence(10, frame_wait, main_base, 99) == 7, "run-ahead clamps invalid values to three");
     // The probe checks the null back end whatever TOTK_GPU says; the choice is made once, at the first object call.
     ((RtConfig *)rt_config())->gpu = "null";
     nvn_procs_register();

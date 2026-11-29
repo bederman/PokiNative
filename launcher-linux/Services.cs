@@ -98,6 +98,13 @@ static class Install
     };
 
     public static string Game(string root) => Path.Combine(root, "build", "game", "karpur");
+    public static string BuildRevisionFile(string root) => Path.Combine(root, "build", "launcher_version.txt");
+    public static string BuiltWith(string root)
+    {
+        string marker = BuildRevisionFile(root);
+        return File.Exists(marker) ? File.ReadAllText(marker).Trim() : "";
+    }
+
     public static string Profile(string root) => Path.Combine(root, "build", "profile");
     public static string Python(string root) => Path.Combine(root, "toolchain", "python", "bin", "python3");
     public static bool GameRunning => Process.GetProcessesByName("karpur").Any();
@@ -306,6 +313,7 @@ static class Install
         }
         await Run(python, arguments, root, Report, cancel);
         if (!File.Exists(Game(root))) throw new IOException("The build did not create a game executable.");
+        File.WriteAllText(BuildRevisionFile(root), Program.GameBuildRevision);
         File.WriteAllText(Path.Combine(root, ".karpur-linux-version"), Program.Version);
         MarkPrepared(root);
         progress?.Invoke(1, "PokiNative is ready");
@@ -320,43 +328,50 @@ static class Install
         bool noTradeEvo = false, string stutter = "off", int sharpness = 80, string gpu = "", bool safeSubmit = false,
         bool fsr2 = false, bool fsr2Window = false, string peopleDetail = "1", string pokemonDetail = "1",
         string peopleShown = "12", string ao = "0", string indirectLight = "0", bool keepHotMemory = false,
-        string outputRes = "1920x1080")
+        string outputRes = "1920x1080", string runAhead = "2", bool replayAsync = false)
     {
         if (!File.Exists(Game(root))) throw new IOException("Select or create a Linux game installation first.");
         if (GameRunning) throw new IOException("Close the game before saving settings.");
         var ini = new Ini(Path.Combine(root, "build", "game", "karpur.ini"));
-        ini.Set("frame rate", "fps_limit", fps);
-        ini.Set("display", "window_size", window);
+        // A key the ini never had is only written when its value leaves the game's default (Ini.SetDefault): the
+        // launcher's fallbacks are the game's own defaults, and a written default would outrank what a newer build
+        // or the device profile ships (the Deck's fps_limit=40 lost to a launcher-written 60).
+        ini.SetDefault("frame rate", "fps_limit", fps, fps != "60");
+        ini.SetDefault("display", "window_size", window, window != "1920x1080");
         if (File.Exists(Path.Combine(root, "build", "svhost_supported.txt")) &&
             File.ReadAllText(Path.Combine(root, "build", "svhost_supported.txt")).Trim() == "1")
         {
-            ini.Set("display", "output_res", outputRes);
+            ini.SetDefault("display", "output_res", outputRes, outputRes != "1920x1080");
             ini.Set("display", "svhost_test", "1");
         }
-        ini.Set("display", "fullscreen", fullscreen ? "1" : "0");
-        ini.Set("display", "operation_mode", handheld ? "handheld" : "docked");
-        ini.Set("display", "upscaler", upscaler);
-        ini.Set("display", "fsr2", fsr2 ? "1" : "0");
-        ini.Set("display", "fsr2_out", fsr2 && fsr2Window ? "window" : "game");
-        ini.Set("display", "vk_present", present);
-        ini.Set("display", "gpu_name", gpu);
+        ini.SetDefault("display", "fullscreen", fullscreen ? "1" : "0", fullscreen);
+        ini.SetDefault("display", "operation_mode", handheld ? "handheld" : "docked", handheld);
+        ini.SetDefault("display", "upscaler", upscaler, upscaler != "fsr");
+        ini.SetDefault("display", "fsr2", fsr2 ? "1" : "0", fsr2);
+        string fsr2Out = fsr2 && fsr2Window ? "window" : "game";
+        ini.SetDefault("display", "fsr2_out", fsr2Out, fsr2Out != "game");
+        ini.SetDefault("display", "vk_present", present, present != "mailbox");
+        ini.SetDefault("display", "gpu_name", gpu, gpu != "");
         ini.Set("display", "gpu_index", "");
-        ini.Set("display", "perf_overlay", overlay);
-        ini.Set("display", "shadow_res", shadow);
-        ini.Set("display", "population", population);
-        ini.Set("display", "people_detail", peopleDetail);
-        ini.Set("display", "pokemon_detail", pokemonDetail);
-        ini.Set("display", "people_shown", peopleShown);
-        ini.Set("display", "ao", ao);
-        ini.Set("display", "indirect_light", indirectLight);
-        ini.Set("display", "no_exclusives", noExclusives ? "1" : "0");
-        ini.Set("display", "no_trade_evo", noTradeEvo ? "1" : "0");
-        ini.Set("display", "sharpness", sharpness.ToString());
-        ini.Set("performance", "acquire_ahead", stutter == "off" ? "0" : "1");
-        ini.Set("performance", "core_lazy", stutter == "aggressive" ? "1" : "0");
-        ini.Set("performance", "readback_guard", ini.Get("readback_guard") == "0" ? "0" : "1");
-        ini.Set("compatibility", "submit_defer", safeSubmit ? "0" : "1");
-        ini.Set("compatibility", "hot_cool", keepHotMemory ? "0" : "300");
+        ini.SetDefault("display", "perf_overlay", overlay, overlay != "off");
+        ini.SetDefault("display", "shadow_res", shadow, shadow != "0");
+        ini.SetDefault("display", "population", population, population != "switch");
+        ini.SetDefault("display", "people_detail", peopleDetail, peopleDetail != "1");
+        ini.SetDefault("display", "pokemon_detail", pokemonDetail, pokemonDetail != "1");
+        ini.SetDefault("display", "people_shown", peopleShown, peopleShown != "12");
+        ini.SetDefault("display", "ao", ao, ao != "0");
+        ini.SetDefault("display", "indirect_light", indirectLight, indirectLight != "0");
+        ini.SetDefault("display", "no_exclusives", noExclusives ? "1" : "0", noExclusives);
+        ini.SetDefault("display", "no_trade_evo", noTradeEvo ? "1" : "0", noTradeEvo);
+        ini.SetDefault("display", "sharpness", sharpness.ToString(), sharpness != 80);
+        ini.SetDefault("performance", "acquire_ahead", stutter == "off" ? "0" : "1", stutter != "off");
+        ini.SetDefault("performance", "core_lazy", stutter == "aggressive" ? "1" : "0", stutter == "aggressive");
+        string guard = ini.Get("readback_guard") == "0" ? "0" : "1";   // 1 is the runtime default: keep an opt-out line, write nothing fresh
+        ini.SetDefault("performance", "readback_guard", guard, guard == "0");
+        ini.SetDefault("compatibility", "submit_defer", safeSubmit ? "0" : "1", safeSubmit);
+        ini.SetDefault("compatibility", "hot_cool", keepHotMemory ? "0" : "300", keepHotMemory);
+        ini.SetDefault("performance", "run_ahead", runAhead, runAhead != "2");
+        ini.SetDefault("performance", "replay_async", replayAsync ? "1" : "0", replayAsync);
         ini.Save();
     }
 

@@ -35,6 +35,32 @@ class Ini
                 return;
             }
         }
+        Insert(section, key, value);
+    }
+
+    // Like Set, but a key the file never had stays out of it unless the value leaves the game's default: the
+    // launcher's fallbacks equal the game's own defaults (runtime/cfg.c), so writing them would materialize a
+    // player-set line that then shadows what a later build or a device profile ships (a Deck's fps_limit=40 lost
+    // to the launcher's written 60, or an older build's run_ahead=0 outranking a new default forever). A line the
+    // file already has keeps following the setting, so turning a checkbox back off restores the default.
+    public void SetDefault(string section, string key, string? value, bool changed)
+    {
+        if (value is null) return;
+        key = key.ToLowerInvariant();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            int eq = lines[i].IndexOf('=');
+            if (eq > 0 && lines[i][..eq].Trim().Equals(key, StringComparison.OrdinalIgnoreCase))
+            {
+                lines[i] = $"{key} = {value}";
+                return;
+            }
+        }
+        if (changed) Insert(section, key, value);
+    }
+
+    void Insert(string section, string key, string value)
+    {
         int at = lines.FindIndex(l => l.Trim().Equals($"[{section}]", StringComparison.OrdinalIgnoreCase));
         if (at < 0)
         {

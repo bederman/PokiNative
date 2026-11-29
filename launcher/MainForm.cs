@@ -43,9 +43,13 @@ partial class MainForm : Form
                                            Text = "No version exclusives (the other edition's wild Pokémon spawn here too)" };
     readonly CheckBox noTradeEvo = new ChoiceBox { AutoSize = true, ForeColor = Theme.Text, BackColor = Theme.Card,
                                            Text = "No trade evolutions (they evolve on a level, holding the item they needed if there was one)" };
+    // run_ahead holds up to N GPU submissions in flight where the game waits for the display each frame; replay_async
+    // records the next frame's command buffers on a second thread (the game's Advanced tab changes both, too).
+    readonly CheckBox replayAsync = new ChoiceBox { AutoSize = true, ForeColor = Theme.Text, BackColor = Theme.Card,
+                                            Text = "Replay command buffers on a second thread (on by default on Windows)" };
     readonly ComboBox windowSize = Combo(), renderScale = Combo(), fpsLimit = Combo(), present = Combo(), upscaler = Combo(), overlay = Combo(),
                       population = Combo(), peopleShown = Combo(), peopleDetail = Combo(), pokemonDetail = Combo(), ao = Combo(), indirectLight = Combo(), colour = Combo(), antiAliasing = Combo(), dlssModel = Combo(), frameGen = Combo(),
-                      gpu = Combo(), opMode = Combo(), shadowRes = Combo(), stutter = Combo();
+                      gpu = Combo(), opMode = Combo(), shadowRes = Combo(), stutter = Combo(), runAhead = Combo();
     readonly Label gpuNote = Theme.Label("", 9.5f, muted: true);
     readonly Dictionary<Control, Label> rowLabels = new();
     readonly Button addStreamline = Theme.Button("Add Streamline files", glyph: Theme.GlyphFolder);
@@ -164,6 +168,8 @@ partial class MainForm : Form
     static readonly (string, string)[] Stutters =
         { ("off", "Off (default)"), ("standard", "Standard (experimental)"),
           ("aggressive", "Aggressive (experimental)") };
+    static readonly (string, string)[] RunAheads =
+        { ("0", "Off (console pacing)"), ("1", "1 submission in flight"), ("2", "2 (default)"), ("3", "3") };
     static readonly (string, string)[] ShadowReses =
         { ("0", "Original (1024×1024)"), ("2048", "x2 (2048×2048)"), ("3072", "x3 (3072×3072)"), ("4096", "x4 (4096×4096)"),
           ("off", "Disabled (no sun shadows)") };
@@ -246,11 +252,11 @@ partial class MainForm : Form
             bool builtNow = targetBox.Text != "" && File.Exists(Builder.Exe(targetBox.Text));
             Show(pages.ContainsKey(startTab) && startTab != "Setup" ? startTab : builtNow ? "Home" : "Setup");
             // After an update, through the Update tab (--updated) or a launcher replaced by hand: the game's files and
-            // build follow this launcher's version (only what changed is rebuilt).
+            // build follow this launcher's source revision (only what changed is rebuilt).
             string builtWith = builtNow ? Builder.BuiltWith(targetBox.Text) : "";
-            if (builtNow && !Program.DesignCheck && !Builder.IsSourceRoot(Builder.Root(targetBox.Text)) && (this.updated || builtWith != Program.Version))
+            if (builtNow && !Program.DesignCheck && !Builder.IsSourceRoot(Builder.Root(targetBox.Text)) && (this.updated || builtWith != Program.BuildRevision))
             {
-                status.Text = $"Updated to version {Program.Version}. Rebuilding what changed …";
+                status.Text = $"Updated to version {Program.DisplayVersion}. Rebuilding what changed …";
                 await Build(repair: false);
             }
         };
@@ -273,7 +279,7 @@ partial class MainForm : Form
         logo.Location = new Point(18, 20);
         var title = Theme.Label("PokiNative", 17f, style: FontStyle.Bold);
         title.Location = new Point(70, 20);
-        var version = Theme.Label($"Version {Program.Version}", 9f, muted: true);
+        var version = Theme.Label($"Version {Program.DisplayVersion}", 9f, muted: true);
         version.Location = new Point(72, 48);
         side.Controls.Add(logo);
         side.Controls.Add(title);
@@ -457,6 +463,7 @@ partial class MainForm : Form
         Fill(colour, Colours);
         Fill(shadowRes, ShadowReses);
         Fill(stutter, Stutters);
+        Fill(runAhead, RunAheads);
         var sharp = new FlowLayoutPanel { AutoSize = true, BackColor = Theme.Card, Margin = new Padding(0) };
         sharpnessValue.Margin = new Padding(6, 6, 0, 0);
         sharp.Controls.Add(sharpness);
@@ -520,6 +527,14 @@ partial class MainForm : Form
         stutterNote.MaximumSize = new Size(560, 0);
         stutterNote.AutoSize = true;
         SettingRow(grid, "", stutterNote);
+        SettingRow(grid, "Run-ahead", runAhead);
+        var runAheadNote = Theme.Label(
+            "Holds up to N GPU submissions in flight where the game waits for the display each frame. 2 follows the console's pacing with more overlap; the game's Advanced tab changes it too.",
+            9.5f, muted: true);
+        runAheadNote.MaximumSize = new Size(560, 0);
+        runAheadNote.AutoSize = true;
+        SettingRow(grid, "", runAheadNote);
+        SettingRow(grid, "", replayAsync);
         SettingRow(grid, "Compatibility", safeSubmit);
         SettingRow(grid, "", keepHotMemory);
         compatibilityNote.MaximumSize = new Size(560, 0);
@@ -675,7 +690,7 @@ partial class MainForm : Form
     {
         var page = new Panel { BackColor = Theme.Back };
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Theme.Card };
-        var installed = Theme.Label($"Installed: version {Program.Version}", 11f);
+        var installed = Theme.Label($"Installed: version {Program.DisplayVersion}", 11f);
         installed.Margin = new Padding(0, 0, 0, 14);
         var row = new FlowLayoutPanel { AutoSize = true, BackColor = Theme.Card, Margin = new Padding(0) };
         row.Controls.Add(checkUpdate);
@@ -720,7 +735,7 @@ partial class MainForm : Form
         Fill(fbDlc, YesNo);
         Fill(fbWindows, Windows);
         fbLauncher.ReadOnly = true;
-        fbLauncher.Text = Program.Version;
+        fbLauncher.Text = Program.DisplayVersion;
         var grid = Grid(4);
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
@@ -1011,12 +1026,14 @@ partial class MainForm : Form
         Select(shadowRes, built ? ini.Get("shadow_res") : null, "0");
         string ahead = (built ? ini.Get("acquire_ahead") : null) ?? "0", lazy = (built ? ini.Get("core_lazy") : null) ?? "0";
         Select(stutter, lazy != "0" ? "aggressive" : ahead != "0" ? "standard" : "off", "off");
+        Select(runAhead, built ? ini.Get("run_ahead") : null, "2");
+        replayAsync.Checked = ((built ? ini.Get("replay_async") : null) ?? "1") == "1";
         safeSubmit.Checked = (built ? ini.Get("submit_defer") : null) == "0";
         keepHotMemory.Checked = (built ? ini.Get("hot_cool") : null) == "0";
         noExclusives.Checked = (built ? ini.Get("no_exclusives") : null) == "1";
         noTradeEvo.Checked = (built ? ini.Get("no_trade_evo") : null) == "1";
         sharpness.Value = int.TryParse(built ? ini.Get("sharpness") : null, out int s) ? Math.Clamp(s, 0, 100) : 80;
-        foreach (Control c in new Control[] { fullscreen, windowSize, fpsLimit, present, opMode, upscaler, antiAliasing, addDlss, dlssModel, frameGen, addStreamline, overlay, population, peopleShown, peopleDetail, pokemonDetail, ao, indirectLight, noExclusives, noTradeEvo, shadowRes, stutter, safeSubmit, keepHotMemory, sharpness, saveSettings })
+        foreach (Control c in new Control[] { fullscreen, windowSize, fpsLimit, present, opMode, upscaler, antiAliasing, addDlss, dlssModel, frameGen, addStreamline, overlay, population, peopleShown, peopleDetail, pokemonDetail, ao, indirectLight, noExclusives, noTradeEvo, shadowRes, stutter, runAhead, replayAsync, safeSubmit, keepHotMemory, sharpness, saveSettings })
             c.Enabled = built;
         windowSize.Enabled = built && !fullscreen.Checked;
         renderScale.Enabled = built && Builder.HasRenderScale(targetBox.Text);
@@ -1181,43 +1198,53 @@ partial class MainForm : Form
         try
         {
             var ini = new Ini(Builder.Ini(targetBox.Text));
-            ini.Set("display", "fullscreen", fullscreen.Checked ? "1" : "0");
-            ini.Set("display", "window_size", Value(windowSize));
+            // A key the ini never had is only written when its value leaves the game's default (Ini.SetDefault):
+            // the launcher's fallbacks are the game's own defaults, and a written default would outrank what a
+            // newer build or a device profile ships (the Deck's fps_limit=40 lost to a launcher-written 60).
+            ini.SetDefault("display", "fullscreen", fullscreen.Checked ? "1" : "0", fullscreen.Checked);
+            ini.SetDefault("display", "window_size", Value(windowSize), Value(windowSize) != "1920x1080");
             if (Builder.HasRenderScale(targetBox.Text)) {
                 string output = Value(renderScale);
-                ini.Set("display", "output_res", output);
+                ini.SetDefault("display", "output_res", output, output != "1920x1080");
                 ini.Set("display", "svhost_test", "1"); // also bypasses the unrelated generic HeapDef growth at 1080p
             }
-            ini.Set("frame rate", "fps_limit", Value(fpsLimit));
-            ini.Set("display", "vk_present", Value(present));
-            ini.Set("display", "gpu_name", Value(gpu));
+            ini.SetDefault("frame rate", "fps_limit", Value(fpsLimit), Value(fpsLimit) != "60");
+            ini.SetDefault("display", "vk_present", Value(present), Value(present) != "mailbox");
+            ini.SetDefault("display", "gpu_name", Value(gpu), Value(gpu) != "");
             ini.Set("display", "gpu_index", "");   // clears a stale manual TOTK_GPU_INDEX: both set at once can match no device
             string up = Value(upscaler);
-            ini.Set("display", "upscaler", up.StartsWith("dlss") || up == "fsr2" ? "fsr" : up);   // present scaler when temporal upscaling is off
-            ini.Set("display", "operation_mode", Value(opMode));
-            ini.Set("display", "dlaa", Value(antiAliasing) == "1" ? "1" : "0");
-            ini.Set("display", "fsr2", Value(antiAliasing) == "2" ? "1" : "0");
-            ini.Set("display", "fsr2_out", up == "fsr2" ? "window" : "game");
-            ini.Set("display", "dlss_out", up == "dlss" ? "window" : up == "dlss4k" ? "3840x2160" : "game");
-            ini.Set("display", "dlaa_preset", Value(dlssModel));
-            ini.Set("display", "framegen", Value(frameGen));
-            ini.Set("display", "sharpness", sharpness.Value.ToString());
-            ini.Set("display", "perf_overlay", Value(overlay));
-            ini.Set("display", "population", Value(population));
-            ini.Set("display", "people_shown", Value(peopleShown));
-            ini.Set("display", "people_detail", Value(peopleDetail));
-            ini.Set("display", "pokemon_detail", Value(pokemonDetail));
-            ini.Set("display", "ao", Value(ao));
-            ini.Set("display", "indirect_light", Value(indirectLight));
-            ini.Set("display", "shadow_res", Value(shadowRes));
-            ini.Set("display", "no_exclusives", noExclusives.Checked ? "1" : "0");
-            ini.Set("display", "no_trade_evo", noTradeEvo.Checked ? "1" : "0");
+            ini.SetDefault("display", "upscaler", up.StartsWith("dlss") || up == "fsr2" ? "fsr" : up, up != "fsr");   // present scaler when temporal upscaling is off
+            ini.SetDefault("display", "operation_mode", Value(opMode), Value(opMode) != "docked");
+            string dlaa = Value(antiAliasing) == "1" ? "1" : "0";
+            ini.SetDefault("display", "dlaa", dlaa, dlaa != "0");
+            string fsr2 = Value(antiAliasing) == "2" ? "1" : "0";
+            ini.SetDefault("display", "fsr2", fsr2, fsr2 != "0");
+            string fsr2Out = up == "fsr2" ? "window" : "game";
+            ini.SetDefault("display", "fsr2_out", fsr2Out, fsr2Out != "game");
+            string dlssOut = up == "dlss" ? "window" : up == "dlss4k" ? "3840x2160" : "game";
+            ini.SetDefault("display", "dlss_out", dlssOut, dlssOut != "game");
+            ini.SetDefault("display", "dlaa_preset", Value(dlssModel), Value(dlssModel) != "5");
+            ini.SetDefault("display", "framegen", Value(frameGen), Value(frameGen) != "0");
+            ini.SetDefault("display", "sharpness", sharpness.Value.ToString(), (int)sharpness.Value != 80);
+            ini.SetDefault("display", "perf_overlay", Value(overlay), Value(overlay) != "off");
+            ini.SetDefault("display", "population", Value(population), Value(population) != "switch");
+            ini.SetDefault("display", "people_shown", Value(peopleShown), Value(peopleShown) != "12");
+            ini.SetDefault("display", "people_detail", Value(peopleDetail), Value(peopleDetail) != "1");
+            ini.SetDefault("display", "pokemon_detail", Value(pokemonDetail), Value(pokemonDetail) != "1");
+            ini.SetDefault("display", "ao", Value(ao), Value(ao) != "0");
+            ini.SetDefault("display", "indirect_light", Value(indirectLight), Value(indirectLight) != "0");
+            ini.SetDefault("display", "shadow_res", Value(shadowRes), Value(shadowRes) != "0");
+            ini.SetDefault("display", "no_exclusives", noExclusives.Checked ? "1" : "0", noExclusives.Checked);
+            ini.SetDefault("display", "no_trade_evo", noTradeEvo.Checked ? "1" : "0", noTradeEvo.Checked);
             string level = Value(stutter);
-            ini.Set("performance", "acquire_ahead", level == "off" ? "0" : "1");
-            ini.Set("performance", "core_lazy", level == "aggressive" ? "1" : "0");
-            ini.Set("performance", "readback_guard", ini.Get("readback_guard") == "0" ? "0" : "1");
-            ini.Set("compatibility", "submit_defer", safeSubmit.Checked ? "0" : "1");
-            ini.Set("compatibility", "hot_cool", keepHotMemory.Checked ? "0" : "300");
+            ini.SetDefault("performance", "acquire_ahead", level == "off" ? "0" : "1", level != "off");
+            ini.SetDefault("performance", "core_lazy", level == "aggressive" ? "1" : "0", level != "off");
+            string guard = ini.Get("readback_guard") == "0" ? "0" : "1";   // 1 is the runtime default: keep an opt-out line, write nothing fresh
+            ini.SetDefault("performance", "readback_guard", guard, guard == "0");
+            ini.SetDefault("compatibility", "submit_defer", safeSubmit.Checked ? "0" : "1", safeSubmit.Checked);
+            ini.SetDefault("compatibility", "hot_cool", keepHotMemory.Checked ? "0" : "300", keepHotMemory.Checked);
+            ini.SetDefault("performance", "run_ahead", Value(runAhead), Value(runAhead) != "2");
+            ini.SetDefault("performance", "replay_async", replayAsync.Checked ? "1" : "0", !replayAsync.Checked);
             ini.Save();
             settingsNote.Text = "Saved. They apply the next time the game starts.";
         }
@@ -1241,7 +1268,7 @@ partial class MainForm : Form
                 notes.Text = release.Notes.Replace("\n", Environment.NewLine);
                 notes.Visible = release.Notes.Trim() != "";
             }
-            else updateStatus.Text = $"You have the newest version ({Program.Version}).";
+            else updateStatus.Text = $"You have the newest version ({Program.DisplayVersion}).";
         }
         catch (Exception e) { updateStatus.Text = "Could not check for updates: " + e.Message; }
         checkUpdate.Enabled = true;

@@ -8,6 +8,7 @@ level. The answer is clang's own view of the host (-march=native's predefined ma
 """
 
 import os
+import platform
 import subprocess
 
 
@@ -15,6 +16,8 @@ def march(clang):
     forced = os.environ.get('KARPUR_MARCH')
     if forced:
         return forced
+    if platform.machine().lower() in ('arm64', 'aarch64'):
+        return None   # The compiler default is the portable ARM64 baseline.
     if os.environ.get('KARPUR_PORTABLE_ZIG') == '1' and os.name != 'nt':
         try:
             flags = next(line.split(':', 1)[1].split() for line in open('/proc/cpuinfo') if line.startswith('flags'))

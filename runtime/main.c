@@ -260,15 +260,18 @@ static double now_s(void) { return (double)plat_now_ns() / 1e9; }
 static volatile int host_probe_hits;
 static void host_probe(Cpu *c) { host_probe_hits++; c->x[0] = 42; }
 
-// The instruction set extensions this build was compiled with (tools/cpu_march.py: x86-64-v3, or the build PC's own
-// CPU) must be present on the CPU it runs on: each one the compiler defined is checked.
+// The instruction set extensions this build was compiled with (tools/cpu_march.py) must be present on the CPU it runs
+// on: each one the compiler defined is checked.
+#if defined(__x86_64__) || defined(_M_X64)
 static void cpu_need(char *used, char *missing, size_t cap, const char *feat, int has) {
     size_t u = strlen(used), m = strlen(missing);
     snprintf(used + u, cap - u, "%s%s", u ? " " : "", feat);
     if (!has) snprintf(missing + m, cap - m, " %s", feat);
 }
+#endif
 
 static void check_cpu(void) {
+#if defined(__x86_64__) || defined(_M_X64)
     __builtin_cpu_init();
     char used[160] = "", missing[160] = "";
 #if defined(__SSE4_2__)
@@ -292,6 +295,11 @@ static void check_cpu(void) {
     printf("cpu: built for %s: %s\n", used[0] ? used : "the x86-64 baseline", missing[0] ? "MISSING" : "present");
     if (missing[0]) printf("cpu: missing:%s\n", missing);
     CHECK(!missing[0], "the lifted code needs instructions this CPU lacks");
+#elif defined(__aarch64__) || defined(__arm64__)
+    printf("cpu: built for the ARM64 baseline: present\n");
+#else
+#error "Unsupported host architecture"
+#endif
 }
 
 // Layout: ascending, no overlap, below 2^39, and inside the window mem_init reserved.

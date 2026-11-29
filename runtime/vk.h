@@ -410,7 +410,7 @@ void rdoc_init(void);                     // runtime/rdoc.c: TOTK_RDOC debug cap
 int rdoc_active(void);
 void rdoc_after_present(uint64_t frame);
 void vk_present_drain(void);               // returns once every queued present was submitted to gfx_queue
-int vk_replay_async(void);                 // TOTK_REPLAY_ASYNC (default 1): submissions replay on the replay thread
+int vk_replay_async(void);                 // TOTK_REPLAY_ASYNC (default: Windows 1, elsewhere 0): submissions replay on the replay thread
 void vk_program_release(const prog_t *p);
 int vk_pipeline_vs_writes_layer(const GfxShader *vs);   // KarPur: vk_pipeline.c, the vertex shader writes gl_Layer  // GfxBackend.program_release: vk_pipeline.c; weak no-op in vk_backend.c
 void vk_backend_shutdown(void);            // presents, vk_sync_shutdown, vk_mem_shutdown, vk_shutdown in that order
@@ -503,6 +503,9 @@ VkPipeline vk_pipeline_compute(const GfxShader *cs, const VkPipeInfo **info);
 // write masks and references; vertex buffers with vkCmdBindVertexBuffers2 (strides NULL when
 // vk_pipeline_vertex_input_dynamic(), else from VkPipeState.vstream).
 void vk_pipeline_set_dynamic(VkCommandBuffer cb, const VkPipeState *s);
+// Records only changed dynamic state; returns emitted command count and reports skipped full-set commands in saved.
+uint32_t vk_pipeline_set_dynamic_delta(VkCommandBuffer cb, const VkPipeState *s, const VkPipeState *previous,
+                                       uint32_t *saved);
 int vk_pipeline_vertex_input_dynamic(void);    // 1: vertex input is VK_EXT_vertex_input_dynamic_state
 // Translator answers from the bound state: attr_type from the vertex attribute formats (vs), frag_out_type from the
 // colour target formats (fs). Other fields are left as they are; either pointer may be NULL.

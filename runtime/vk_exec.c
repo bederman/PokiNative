@@ -1362,7 +1362,8 @@ static void maybe_split(VkExec *ex) {
     if (split_n < 0) {
         // A partial submit takes an early snapshot of shadow-backed vertex and instance buffers. Live host imports
         // can see the game's later writes, but the snapshot misses them, which can flicker during foliage streaming.
-        split_n = vk_mem_shadow_active() && !cfg_is_set("TOTK_SPLIT_DRAWS") ? 0 : cfg_int("TOTK_SPLIT_DRAWS");
+        // Late/racing hot-chunk tracking now handles that case, so honor the configured 64-draw default.
+        split_n = cfg_int("TOTK_SPLIT_DRAWS");
         if (split_n < 0) split_n = 0;
         int us = cfg_int("TOTK_SPLIT_US");
         split_ns = us > 0 ? (uint64_t)us * 1000 : 0;
@@ -1502,6 +1503,88 @@ static void walk(VkExec *ex, const op_hdr *h, int depth) {
     }
 }
 
+// ---- TOTK_STREAM_CHECK=1 (a diagnostic, off by default): how similar a submission's op stream is to the one the
+// previous submission of the same flight slot recorded - the premise of a frame-template replay (re-submit the
+// recorded Vulkan command buffer of the slot's previous frame and patch the ops that changed). exact: op kinds,
+// sizes and payload words, with call and jump targets excluded (they are host addresses and may move between
+// frames); data: like exact but an UpdateUniformBuffer's inline data words are skipped (TOTK_UBO_SNAPSHOT=1 copies
+// them at record time, so a replay-from-cache can re-point them - the metric a slice cache would be built on);
+// struct: op kinds and sizes only. Reported every 10 s, like the op-class report. Measured on the Steam Deck
+// (heavy scene, docs/progress.md logs47): exact 0.0%, data 0.0%, struct 0.0% in every window at 20k-69k
+// ops/submission - TotK rebuilds its op stream structurally every frame, so a command-buffer cache has nothing
+// to hit; the check is what established that cheaply.
+static int sc_on = -1;
+static uint64_t sc_subs, sc_exact, sc_struct, sc_data, sc_ops;
+static int64_t sc_t0;
+static struct { VkFence fence; uint64_t exact, dt, st; uint32_t ops, valid; } sc_prev[16];
+
+static void sc_walk(const op_hdr *h, int depth, uint64_t *exact, uint64_t *st, uint64_t *dt, uint32_t *ops) {
+    for (;;) {
+        if (h->size < sizeof *h || (h->size & 7) || h->op >= OP_COUNT_) return;   // corrupt: the real walk would fatal
+        const void *a = nvn_op_payload(h);
+        uint64_t m = (0x100000001b3 ^ h->op) * 0x100000001b3;
+        m = (m ^ (h->size << 8)) * 0x100000001b3;
+        *st = (*st ^ m) * 0x100000001b3;
+        *exact = (*exact ^ m) * 0x100000001b3;
+        *dt = (*dt ^ m) * 0x100000001b3;
+        (*ops)++;
+        if (h->op == OP_END) return;
+        if (h->op == OP_JUMP) {
+            h = nvn_op_first(((const p_jump *)a)->target);
+            continue;
+        }
+        if (h->op == OP_CALL) {
+            if (depth < CALL_DEPTH) sc_walk(nvn_op_first(((const p_jump *)a)->target), depth + 1, exact, st, dt, ops);
+        } else {
+            uint32_t body = h->size - (uint32_t)sizeof *h;
+            const uint64_t *w = a;
+            uint32_t nw = body / 8;
+            // the data metric (the decision number for a slice cache, reported by TOTK_STREAM_CHECK): like exact, but
+            // an UpdateUniformBuffer's inline data words are skipped - only its destination and size count. That is
+            // what a replay-from-cache with TOTK_UBO_SNAPSHOT=1 (the default: the data is copied at record time) can
+            // reuse: everything but the per-frame values. exact stays the strict bound (all payload words), struct
+            // the loose one (kinds+sizes only)
+            if (h->op == OP_UPDATE_UB && nw > 2) nw = 2;   // payload words 0..1 are dst and size
+            for (uint32_t i = 0; i < nw; i++) {
+                *exact = (*exact ^ w[i] * 0x100000001b3) * 0x100000001b3;
+                *dt = (*dt ^ w[i] * 0x100000001b3) * 0x100000001b3;
+            }
+        }
+        h = (const op_hdr *)((const uint8_t *)h + h->size);
+    }
+}
+
+static void sc_note(VkFence fence, const uint64_t *handles, int n) {
+    uint64_t exact = 0xcbf29ce484222325ull, st = 0xcbf29ce484222325ull, dt = 0xcbf29ce484222325ull;
+    uint32_t ops = 0;
+    for (int i = 0; i < n; i++) sc_walk(nvn_op_first(handles[i]), 0, &exact, &st, &dt, &ops);
+    sc_subs++;
+    sc_ops += ops;
+    int slot = -1;
+    for (int i = 0; i < 16 && slot < 0; i++) {
+        if (sc_prev[i].valid && sc_prev[i].fence == fence) slot = i;
+        else if (!sc_prev[i].valid) slot = -1 - i, i = 16;   // remember the first free slot, stop the scan
+    }
+    if (slot >= 0) {
+        sc_exact += sc_prev[slot].exact == exact && sc_prev[slot].ops == ops;
+        sc_data += sc_prev[slot].dt == dt && sc_prev[slot].ops == ops;
+        sc_struct += sc_prev[slot].st == st && sc_prev[slot].ops == ops;
+    }
+    if (slot < 0) slot = ~slot;
+    sc_prev[slot] = (typeof(sc_prev[0])){fence, exact, dt, st, ops, 1};
+    int64_t now = kern_now_ns();
+    if (!sc_t0) { sc_t0 = now; return; }
+    double s = (double)(now - sc_t0) / 1e9;
+    if (s < 10.0) return;
+    rt_log("vk_exec: stream check, last %.0f s: %llu submissions, exact %.1f%%, data %.1f%% (UBO data skipped), "
+           "struct %.1f%%, %.0f ops/submission",
+           s, (unsigned long long)sc_subs, sc_subs ? 100.0 * (double)sc_exact / (double)sc_subs : 0.0,
+           sc_subs ? 100.0 * (double)sc_data / (double)sc_subs : 0.0,
+           sc_subs ? 100.0 * (double)sc_struct / (double)sc_subs : 0.0, (double)sc_ops / (double)sc_subs);
+    sc_subs = sc_exact = sc_data = sc_struct = sc_ops = 0;
+    sc_t0 = now;
+}
+
 int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t fence) {
     VkExec *ex = &X;
     if (!x_ready) state_reset(ex), vk_dump_init(), x_ready = 1;
@@ -1520,6 +1603,11 @@ int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t 
     split_draws = part_start = 0;
     part_t0 = kern_now_ns();
     x_here = 1;
+    if (sc_on < 0) {
+        sc_on = rt_knob("STREAM_CHECK", "0") != 0;
+        if (sc_on) rt_log("vk_exec: op-stream similarity check on (TOTK_STREAM_CHECK)");
+    }
+    if (sc_on && n) sc_note((VkFence)fence, handles, n);
     uint64_t t0 = kern_now_ns();
     if (n) pt_stamp(ex, PT_OTHER);
     if (n) vk_mem_mirror_begin(), vk_usnap_begin(handles, n, fence);

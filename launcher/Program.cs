@@ -8,6 +8,23 @@ static class Program
     // The launcher's version (KarPurLauncher.csproj <Version>), shown top left and compared with GitHub releases.
     public static readonly Version Current = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 1, 0);
     public static string Version => Current.Revision > 0 ? Current.ToString(4) : Current.ToString(3);
+    static readonly Assembly LauncherAssembly = Assembly.GetExecutingAssembly();
+    static readonly string? BuildLabel = Metadata("KarPurBuildLabel");
+    static readonly string? SourceRevision = Metadata("KarPurSourceRevision");
+
+    static string? Metadata(string key) => LauncherAssembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+        .FirstOrDefault(attribute => attribute.Key == key)?.Value;
+
+    public static string BuildRevision =>
+        string.IsNullOrWhiteSpace(SourceRevision) ? Version : $"{Version}+{SourceRevision}";
+
+    public static string DisplayVersion
+    {
+        get
+        {
+            return string.IsNullOrWhiteSpace(BuildLabel) ? Version : $"{Version} ({BuildLabel})";
+        }
+    }
 
     public static string? PreviewColour;
     public static bool DesignCheck;   // --shot: a picture of the window only, nothing else runs

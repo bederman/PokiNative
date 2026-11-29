@@ -1,6 +1,6 @@
 // The in-game menu core: Dear ImGui state, the event queue the window adapter fills, gamepad navigation, the Vulkan back
-// end on our device and the menu's pages. Free of any window system (menu.h). ImGui runs on the present path only,
-// under gfx_present.c's present lock; the event functions only queue.
+// end on our device, the menu's pages and the modal software keyboard. Free of any window system (menu.h). ImGui runs on
+// the present path only, under gfx_present.c's present lock; the event functions only queue.
 //
 // The Vulkan set-up follows LAS Recomp's runtime/nvn/vulkan/imgui_glue.cpp (https://github.com/peiikai/LASRecomp @
 // da35b83a9611d046a9a681aae668d7085954d37f, MIT, Copyright (c) 2026 Peiikai): dynamic rendering into the swapchain
@@ -37,24 +37,30 @@ static int g_font_bad;
 
 extern "C" {
 #include "cfg.h"
+#include "fs.h"
 #include "input.h"
 #include "input_map.h"
 #include "perfmon.h"
 #include "platform/platform.h"
+#include "swkbd.h"
 #include "sysinfo.h"
 #include "ui/menu.h"
 #include "ui_text.h"
 // host.h and vk.h pull in cpu.h, which is C only: the functions the menu needs from them, as declared there.
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+void rt_fatal(const char *fmt, ...) __attribute__((noreturn, format(printf, 1, 2)));
+#if defined(__linux__)
+void gfx_window_text_input(int on);
+#endif
 void vk_queue_lock(void);
 void vk_queue_unlock(void);
 void res_sizes(unsigned out[2], unsigned scene[2]);
 double frame_step_limit_hz(void);
-extern const int rt_game_version;
 // fs.h (romfs.c): romfs-patches-xbox was next to romfs-index.bin at start, and was loaded.
 int romfs_xbox_prompts_ready(void);
 int romfs_xbox_prompts_active(void);
 extern const char rt_port_version[];
+extern const char rt_game_version_text[];
 }
 
 // Roboto Medium (Apache-2.0, ui/fonts/LICENSE-Roboto.txt) with Latin and Cyrillic glyphs.
@@ -101,26 +107,87 @@ static std::atomic<int> g_locked;
 extern "C" void menu_lock(void) { g_locked.store(1); }
 extern "C" int rt_knob(const char *name, const char *def);
 extern "C" void menu_open_controls(void);
-// F1 / Esc: the Controls page (key mapping, controller, rumble, mouse), the settings being the launcher's; TOTK_MENU_LOCK=0
-// opens the whole old menu instead
+// F1 / Esc opens the full settings menu; TOTK_MENU_LOCK=1 limits it to Controls for compatibility.
 extern "C" void menu_toggle(void) {
-    if (g_failed_flag()) return;
+    if (g_failed_flag() || menu_text_entry_active()) return;
     static int lock = -1;
-    if (lock < 0) lock = rt_knob("MENU_LOCK", "1");
+    if (lock < 0) lock = cfg_from_env("TOTK_MENU_LOCK") && rt_knob("MENU_LOCK", "0");
     if (lock) g_locked.store(1);
     if (g_locked.load() && !menu_is_open()) { menu_open_controls(); return; }
     change_open(-1);
 }
 
-// ---- events from the window adapter, queued while the menu is open; the present path hands them to ImGui
-enum { EV_KEY, EV_POS, EV_BUTTON, EV_WHEEL, EV_FOCUS, EV_MAX = 256 };
-struct Ev { int type, a, b; float x, y; };
+// ---- events from the window adapter, queued while the menu or text entry is open; the present path hands them to ImGui
+enum { EV_KEY, EV_POS, EV_BUTTON, EV_WHEEL, EV_FOCUS, EV_TEXT, EV_MAX = 256 };
+struct Ev { int type, a, b; float x, y; char text[32]; };
 static PlatMutex ev_lock = PLAT_MUTEX_INIT;
 static Ev ev_q[EV_MAX];
 static int ev_n;
 
+static std::atomic<int> g_text_entry_open;
+static PlatMutex g_text_entry_lock = PLAT_MUTEX_INIT;
+static PlatEvent g_text_entry_done;
+static PlatOnce g_text_entry_once = PLAT_ONCE_INIT;
+static SwkbdRequest g_text_entry_req;
+static char g_text_entry_prompt[0x101 * 4 + 1];
+static char g_text_entry_text[KB_LIMIT * 4 + 1];
+static int g_text_entry_result, g_text_entry_focused;
+
+static void text_entry_event_init(void *) { plat_event_init(&g_text_entry_done, 1, 0); }
+
+static void text_entry_finish(int accepted) {
+    plat_mutex_lock(&g_text_entry_lock);
+    if (!g_text_entry_open.load(std::memory_order_relaxed)) {
+        plat_mutex_unlock(&g_text_entry_lock);
+        return;
+    }
+    g_text_entry_result = accepted;
+    g_text_entry_open.store(0, std::memory_order_release);
+    plat_mutex_unlock(&g_text_entry_lock);
+    plat_event_set(&g_text_entry_done);
+}
+
+extern "C" int menu_text_entry_active(void) { return g_text_entry_open.load(std::memory_order_acquire); }
+
+extern "C" int menu_text_entry_run(const SwkbdRequest *req, uint16_t *out, size_t cap, size_t *n) {
+    if (!req || !out || !n) rt_fatal("swkbd: invalid SDL text-entry request");
+    plat_once(&g_text_entry_once, text_entry_event_init, NULL);
+    plat_mutex_lock(&g_text_entry_lock);
+    if (g_text_entry_open.load(std::memory_order_relaxed)) {
+        plat_mutex_unlock(&g_text_entry_lock);
+        rt_fatal("swkbd: overlapping SDL text-entry requests");
+    }
+    g_text_entry_req = *req;
+    swkbd_utf16_to_utf8(req->prompt, 0x100, g_text_entry_prompt, sizeof g_text_entry_prompt);
+    swkbd_utf16_to_utf8(req->initial, KB_LIMIT, g_text_entry_text, sizeof g_text_entry_text);
+    g_text_entry_focused = 0;
+    g_text_entry_result = 0;
+    plat_event_reset(&g_text_entry_done);
+    g_text_entry_open.store(1, std::memory_order_release);
+    plat_mutex_unlock(&g_text_entry_lock);
+
+    plat_mutex_lock(&ev_lock);
+    ev_n = 0;
+    plat_mutex_unlock(&ev_lock);
+    g_reset.store(1, std::memory_order_relaxed);
+#if defined(__linux__)
+    gfx_window_text_input(1);
+#endif
+    plat_event_wait(&g_text_entry_done);
+#if defined(__linux__)
+    gfx_window_text_input(0);
+#endif
+
+    plat_mutex_lock(&g_text_entry_lock);
+    int accepted = g_text_entry_result;
+    *n = accepted ? swkbd_utf8_to_utf16(g_text_entry_text, out, cap) : 0;
+    if (*n < cap) out[*n] = 0;
+    plat_mutex_unlock(&g_text_entry_lock);
+    return accepted;
+}
+
 static void push(Ev e) {
-    if (!menu_is_open()) return;
+    if (!menu_is_open() && !menu_text_entry_active()) return;
     plat_mutex_lock(&ev_lock);
     if (e.type == EV_POS && ev_n && ev_q[ev_n - 1].type == EV_POS) ev_q[ev_n - 1] = e;   // only the newest position
     else if (ev_n < EV_MAX) ev_q[ev_n++] = e;
@@ -132,6 +199,13 @@ extern "C" void menu_event_mouse_pos(float x, float y) { push({EV_POS, 0, 0, x, 
 extern "C" void menu_event_mouse_button(int button, int down) { push({EV_BUTTON, button, down, 0, 0}); }
 extern "C" void menu_event_wheel(float dx, float dy) { push({EV_WHEEL, 0, 0, dx, dy}); }
 extern "C" void menu_event_focus(int focused) { push({EV_FOCUS, focused, 0, 0, 0}); }
+extern "C" void menu_event_text(const char *text) {
+    if (!text) return;
+    Ev e = {};
+    e.type = EV_TEXT;
+    snprintf(e.text, sizeof e.text, "%s", text);
+    push(e);
+}
 
 static void drain_events(ImGuiIO &io) {
     Ev q[EV_MAX];
@@ -148,6 +222,7 @@ static void drain_events(ImGuiIO &io) {
         case EV_BUTTON: io.AddMouseButtonEvent(e.a, e.b != 0); break;
         case EV_WHEEL: io.AddMouseWheelEvent(e.x, e.y); break;
         case EV_FOCUS: io.AddFocusEvent(e.a != 0); break;
+        case EV_TEXT: io.AddInputCharactersUTF8(e.text); break;
         }
     }
 }
@@ -190,6 +265,69 @@ static void pad_events(ImGuiIO &io, int reset) {
         if ((b ^ pad_prev) & m) io.AddKeyEvent(k.key, (b & m) != 0);
     }
     pad_prev = b;
+}
+
+static size_t utf8_units(const char *s, size_t n) {
+    size_t units = 0;
+    for (size_t i = 0; i < n;) {
+        unsigned char c = (unsigned char)s[i];
+        size_t bytes = c < 0x80 ? 1 : (c & 0xe0) == 0xc0 ? 2 : (c & 0xf0) == 0xe0 ? 3 : 4;
+        units += bytes == 4 ? 2 : 1;
+        i += bytes < n - i ? bytes : n - i;
+    }
+    return units;
+}
+
+static int text_entry_filter(ImGuiInputTextCallbackData *data) {
+    const SwkbdRequest *req = (const SwkbdRequest *)data->UserData;
+    uint32_t c = data->EventChar;
+    if (c > 0x10ffff || (c > 0xffff && req->numeric) ||
+        (c <= 0xffff && !swkbd_allowed((uint16_t)c, req->disabled, req->numeric))) return 1;
+    int start = data->SelectionStart < 0 ? 0
+              : data->SelectionStart > data->BufTextLen ? data->BufTextLen : data->SelectionStart;
+    int end = data->SelectionEnd < start ? start
+            : data->SelectionEnd > data->BufTextLen ? data->BufTextLen : data->SelectionEnd;
+    size_t used = utf8_units(data->Buf, (size_t)start) +
+                  utf8_units(data->Buf + end, (size_t)(data->BufTextLen - end));
+    return used + (c > 0xffff ? 2 : 1) > (size_t)req->max_len;
+}
+
+static size_t text_entry_units(const char *text) {
+    uint16_t out[KB_LIMIT * 2];
+    return swkbd_utf8_to_utf16(text, out, sizeof out / sizeof *out);
+}
+
+static void layout_text_entry(uint32_t w, uint32_t h, float scale) {
+    ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), ImVec2((float)w, (float)h), IM_COL32(0, 0, 0, 160));
+    float ww = fminf(640 * scale, w * 0.9f), wh = fminf(260 * scale, h * 0.8f);
+    ImGui::SetNextWindowPos(ImVec2(w * 0.5f, h * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(ww, wh), ImGuiCond_Always);
+    ImGui::Begin("##software-keyboard", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize);
+    ImGui::TextColored(ImVec4(0.93f, 0.76f, 0.33f, 1), "%s", ui_text(UI_SWKBD_TITLE));
+    ImGui::TextWrapped("%s", g_text_entry_prompt[0] ? g_text_entry_prompt : ui_text(UI_SWKBD_PROMPT));
+    ImGui::Spacing();
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (!g_text_entry_focused) ImGui::SetKeyboardFocusHere();
+    ImGuiInputTextFlags flags = ImGuiInputTextFlags_CallbackCharFilter | ImGuiInputTextFlags_AutoSelectAll |
+                                ImGuiInputTextFlags_EnterReturnsTrue;
+    if (g_text_entry_req.password) flags |= ImGuiInputTextFlags_Password;
+    bool enter = ImGui::InputText("##name", g_text_entry_text, sizeof g_text_entry_text, flags, text_entry_filter,
+                                  &g_text_entry_req);
+    g_text_entry_focused = 1;
+    ImGui::TextDisabled("%s", ui_text(UI_SWKBD_PAD_HINT));
+    ImGui::Spacing();
+    bool can_accept = text_entry_units(g_text_entry_text) >= (size_t)g_text_entry_req.min_len;
+    if (!can_accept) ImGui::BeginDisabled();
+    bool accept = ImGui::Button(ui_text(UI_SWKBD_OK), ImVec2(ww * 0.42f, 0));
+    if (!can_accept) ImGui::EndDisabled();
+    ImGui::SameLine();
+    bool cancel = ImGui::Button(ui_text(UI_SWKBD_CANCEL), ImVec2(ww * 0.42f, 0));
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) || cancel)
+        text_entry_finish(0);
+    else if (can_accept && (enter || accept || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false)))
+        text_entry_finish(1);
+    ImGui::End();
 }
 
 // ---- ImGui and its Vulkan back end (present path)
@@ -381,7 +519,7 @@ extern "C" void menu_vk_release(void) {
 // TOTK_MENU_TEST_SET=<frame>:<key>=<value>[,<key>=<value>...][;<frame>:...]: cfg_set of each key (TOTK_ prefix
 // optional) at that presented frame; changes live settings with no input, menu open or not. totk.ini is written only by
 // the pseudo-key SAVE=1 (cfg_save, as a row change does; a failed write shows the menu's save note).
-enum { TAB_SCREEN, TAB_GAME, TAB_SOUND, TAB_CONTROLS, TAB_MENU, TAB_ADVANCED, TAB_COUNT };
+enum { TAB_GRAPHICS, TAB_SETTINGS, TAB_CONTROLS, TAB_ADVANCED, TAB_LOGS, TAB_COUNT };
 enum { TEST_PAGE_FRAMES = 30, TEST_SETS = 16 };
 struct TestSet { uint64_t frame; char key[64], value[64]; };
 static struct {
@@ -438,7 +576,7 @@ static void test_apply_sets(uint64_t frame) {
     }
 }
 
-// ---- the lists the Screen and Game tabs build
+// ---- the lists the Graphics and Settings tabs build
 enum { MAX_GPUS = 8 };
 static char g_gpu_names[MAX_GPUS][VK_MAX_PHYSICAL_DEVICE_NAME_SIZE];
 static int g_gpu_n = -1;   // -1: not listed yet
@@ -457,9 +595,10 @@ static void list_gpus(VkInstance inst) {
     g_gpu_n = (int)n;
 }
 
-// Window sizes: the common 16:9 sizes that fit the monitor, the 1920x1080 default and the current size.
-static const int kSizes[][2] = {{1280, 720}, {1366, 768}, {1600, 900}, {1920, 1080}, {2560, 1440}, {3200, 1800},
-                                {3840, 2160}};
+// Launcher window sizes plus the existing common 16:9 sizes.
+static const int kSizes[][2] = {{960, 720},  {1200, 800}, {1280, 720}, {1280, 800}, {1366, 768}, {1440, 1080},
+                                {1600, 900}, {1620, 1080}, {1920, 1080}, {1920, 1200}, {2560, 1080}, {2560, 1440},
+                                {3200, 1800}, {3440, 1440}, {3840, 2160}, {5120, 1440}, {720, 1280}, {1080, 1920}};
 enum { MAX_SIZES = sizeof kSizes / sizeof *kSizes + 1 };
 
 static void row_window_size(void) {
@@ -597,10 +736,22 @@ static void rows_color(void) {
     }
 }
 
-static void tab_screen(float scale) {
-    opt_begin("##screen", scale);
+static void tab_graphics(float scale) {
+    opt_begin("##graphics", scale);
     opt_toggle("TOTK_FULLSCREEN", UI_MENU_FULLSCREEN, UI_MENU_FULLSCREEN_DESC);
     row_window_size();
+    static const char *const output_values[] = {
+        "800x450", "854x480", "1280x720", "1920x1080", "2560x1440", "3840x2160", "2560x1080",
+        "3440x1440", "5120x1440", "1440x1080", "1620x1080", "1920x1200", "1080x1920"};
+    static const char *const output_names[] = {
+        "450p (800 x 450)", "480p (854 x 480)", "720p (1280 x 720)", "1920 x 1080", "1440p (2560 x 1440)",
+        "2160p / 4K (3840 x 2160)", "2560 x 1080 (21:9)", "3440 x 1440 (21:9)", "5120 x 1440 (32:9)",
+        "1440 x 1080 (4:3)", "1620 x 1080 (3:2)", "1920 x 1200 (16:10)", "1080 x 1920 (9:16)"};
+    if (opt_choice_list("TOTK_OUTPUT_RES", UI_MENU_OUTPUT_RES, output_values, output_names,
+                        (int)(sizeof output_values / sizeof *output_values), UI_MENU_OUTPUT_RES_DESC)) {
+        if (!cfg_from_env("TOTK_SVHOST_TEST")) cfg_set("TOTK_SVHOST_TEST", "1");
+        opt_save_soon();
+    }
     static const UiTextId present[] = {UI_MENU_PRESENT_MAILBOX, UI_MENU_PRESENT_VSYNC, UI_MENU_PRESENT_IMMEDIATE};
     opt_choice("TOTK_VK_PRESENT", UI_MENU_PRESENT, present, 3, UI_MENU_PRESENT_DESC, present_note());
     row_gpu();
@@ -619,23 +770,84 @@ static void tab_screen(float scale) {
     opt_slider("TOTK_SHARPNESS", UI_MENU_SHARPNESS, 0, 100, UI_MENU_SHARPNESS_DESC, 5, "%.0f %%");
     static const UiTextId aspect[] = {UI_MENU_ASPECT_FIT, UI_MENU_ASPECT_STRETCH};
     opt_choice("TOTK_ASPECT", UI_MENU_ASPECT, aspect, 2, UI_MENU_ASPECT_DESC);
+    static const UiTextId on_off[] = {UI_MENU_OFF, UI_MENU_ON};
+    if (opt_choice("TOTK_DLAA", UI_MENU_DLAA, on_off, 2, UI_MENU_DLAA_DESC)) {
+        if (cfg_bool("TOTK_DLAA") && !cfg_from_env("TOTK_FSR2")) cfg_set("TOTK_FSR2", "0");
+        opt_save_soon();
+    }
+    if (opt_choice("TOTK_FSR2", UI_MENU_FSR2, on_off, 2, UI_MENU_FSR2_DESC)) {
+        if (cfg_bool("TOTK_FSR2") && !cfg_from_env("TOTK_DLAA")) cfg_set("TOTK_DLAA", "0");
+        opt_save_soon();
+    }
+    static const char *const dlss_values[] = {"game", "window", "3840x2160"};
+    const char *dlss_names[] = {menu_text(UI_MENU_OUTPUT_RES), menu_text(UI_MENU_WINDOW_SIZE), "4K (3840 x 2160)"};
+    opt_choice_list("TOTK_DLSS_OUT", UI_MENU_DLSS_OUT, dlss_values, dlss_names, 3, UI_MENU_DLSS_OUT_DESC);
+    static const char *const fsr2_values[] = {"game", "window"};
+    const char *fsr2_names[] = {menu_text(UI_MENU_OUTPUT_RES), menu_text(UI_MENU_WINDOW_SIZE)};
+    opt_choice_list("TOTK_FSR2_OUT", UI_MENU_FSR2_OUT, fsr2_values, fsr2_names, 2, UI_MENU_FSR2_OUT_DESC);
+    static const char *const preset_values[] = {"5", "11"};
+    const char *preset_names[] = {menu_text(UI_MENU_DLSS_CNN), menu_text(UI_MENU_DLSS_TRANSFORMER)};
+    opt_choice_list("TOTK_DLAA_PRESET", UI_MENU_DLAA_PRESET, preset_values, preset_names, 2,
+                    UI_MENU_DLAA_PRESET_DESC);
+    static const char *const framegen_values[] = {"0", "2", "3", "4"};
+    const char *framegen_names[] = {menu_text(UI_MENU_OFF), menu_text(UI_MENU_FRAMEGEN_2X),
+                                    menu_text(UI_MENU_FRAMEGEN_3X), menu_text(UI_MENU_FRAMEGEN_4X)};
+    opt_choice_list("TOTK_FRAMEGEN", UI_MENU_FRAMEGEN, framegen_values, framegen_names, 4, UI_MENU_FRAMEGEN_DESC);
+    static const UiTextId levels[] = {UI_MENU_OFF, UI_MENU_QUALITY_LOW, UI_MENU_QUALITY_MEDIUM, UI_MENU_QUALITY_HIGH};
+    opt_choice("TOTK_AO", UI_MENU_AO, levels, 4, UI_MENU_AO_DESC);
+    opt_choice("TOTK_INDIRECT_LIGHT", UI_MENU_INDIRECT_LIGHT, levels, 4, UI_MENU_INDIRECT_LIGHT_DESC);
+    static const char *const shadow_values[] = {"0", "2048", "3072", "4096", "off"};
+    const char *shadow_names[] = {menu_text(UI_MENU_SHADOW_ORIGINAL), menu_text(UI_MENU_SHADOW_2X),
+                                  menu_text(UI_MENU_SHADOW_3X), menu_text(UI_MENU_SHADOW_4X),
+                                  menu_text(UI_MENU_OFF)};
+    opt_choice_list("TOTK_SHADOW_RES", UI_MENU_SHADOW_RES, shadow_values, shadow_names, 5, UI_MENU_SHADOW_RES_DESC);
     rows_color();
     opt_end();
 }
 
-static void tab_game(float scale) {
-    opt_begin("##game", scale);
+static void tab_settings(float scale) {
+    opt_begin("##settings", scale);
+    opt_group(UI_MENU_GROUP_GAME);
     row_fps_limit();   // Violet keeps its speed at any rate through the patch set fps_dt (frame_dt.c)
     row_game_lang();
     static const UiTextId mode[] = {UI_MENU_MODE_DOCKED, UI_MENU_MODE_HANDHELD};
     opt_choice("TOTK_OPERATION_MODE", UI_MENU_OPERATION_MODE, mode, 2, UI_MENU_OPERATION_MODE_DESC);
     opt_toggle("TOTK_ASSUME_FOCUS", UI_MENU_ASSUME_FOCUS, UI_MENU_ASSUME_FOCUS_DESC);
-    opt_end();
-}
 
-static void tab_sound(float scale) {
-    opt_begin("##sound", scale);
+    opt_group(UI_MENU_GROUP_POPULATION);
+    static const UiTextId population[] = {UI_MENU_POP_SWITCH, UI_MENU_POP_SWITCH2, UI_MENU_POP_ENHANCED,
+                                          UI_MENU_POP_EXTREME};
+    opt_choice("TOTK_POPULATION", UI_MENU_POPULATION, population, 4, UI_MENU_POPULATION_DESC);
+    static const char *const shown_values[] = {"12", "24", "36", "48"};
+    const char *shown_names[] = {"12", "24", "36", "48"};
+    opt_choice_list("TOTK_PEOPLE_SHOWN", UI_MENU_PEOPLE_SHOWN, shown_values, shown_names, 4,
+                    UI_MENU_PEOPLE_SHOWN_DESC);
+    static const char *const people_detail_values[] = {"1", "2", "4", "6", "8", "10"};
+    const char *people_detail_names[] = {"8 m", "16 m", "32 m", "48 m", "64 m", "80 m"};
+    opt_choice_list("TOTK_PEOPLE_DETAIL", UI_MENU_PEOPLE_DETAIL, people_detail_values, people_detail_names, 6,
+                    UI_MENU_PEOPLE_DETAIL_DESC);
+    static const char *const pokemon_detail_values[] = {"1", "2", "4", "6", "8"};
+    const char *pokemon_detail_names[] = {"10 m", "20 m", "40 m", "60 m", "80 m"};
+    opt_choice_list("TOTK_POKEMON_DETAIL", UI_MENU_POKEMON_DETAIL, pokemon_detail_values, pokemon_detail_names, 5,
+                    UI_MENU_POKEMON_DETAIL_DESC);
+    opt_toggle("TOTK_NO_EXCLUSIVES", UI_MENU_NO_EXCLUSIVES, UI_MENU_NO_EXCLUSIVES_DESC);
+    opt_toggle("TOTK_NO_TRADE_EVO", UI_MENU_NO_TRADE_EVO, UI_MENU_NO_TRADE_EVO_DESC);
+
+    opt_group(UI_MENU_GROUP_PERFORMANCE);
+    opt_toggle("TOTK_ACQUIRE_AHEAD", UI_MENU_ACQUIRE_AHEAD, UI_MENU_ACQUIRE_AHEAD_DESC);
+    opt_toggle("TOTK_CORE_LAZY", UI_MENU_CORE_LAZY, UI_MENU_CORE_LAZY_DESC);
+    opt_toggle("TOTK_SUBMIT_DEFER", UI_MENU_SUBMIT_DEFER, UI_MENU_SUBMIT_DEFER_DESC);
+    opt_slider("TOTK_RUN_AHEAD", UI_MENU_RUN_AHEAD, 0, 3, UI_MENU_RUN_AHEAD_DESC, 1, "%.0f");
+    static const char *const hot_values[] = {"300", "0"};
+    const char *hot_names[] = {menu_text(UI_MENU_HOT_MEMORY_COOL), menu_text(UI_MENU_HOT_MEMORY_KEEP)};
+    opt_choice_list("TOTK_HOT_COOL", UI_MENU_HOT_MEMORY, hot_values, hot_names, 2, UI_MENU_HOT_MEMORY_DESC);
+
+    opt_group(UI_MENU_GROUP_AUDIO);
     opt_slider("TOTK_VOLUME", UI_MENU_VOLUME, 0, 100, UI_MENU_VOLUME_DESC, 5, "%.0f %%");
+    opt_group(UI_MENU_GROUP_MENU);
+    static const UiTextId langs[] = {UI_MENU_MENU_LANG_AUTO, UI_MENU_LANGNAME_EN, UI_MENU_LANGNAME_RU,
+                                     UI_MENU_LANGNAME_DE};
+    opt_choice("TOTK_MENU_LANG", UI_MENU_MENU_LANG, langs, 4, UI_MENU_MENU_LANG_DESC);
     opt_end();
 }
 
@@ -657,8 +869,7 @@ static const char *pad_layout_note(void) {
 
 static void tab_controls(float scale) {
     opt_begin("##controls", scale);
-    // On the locked (default) F1/Esc page this is the only tab shown, so the performance overlay's own row
-    // (tab_screen, TAB_SCREEN) is otherwise unreachable without TOTK_MENU_LOCK=0.
+    // The Controls-only compatibility page has its own performance-overlay row.
     static const UiTextId perf[] = {UI_MENU_PERF_OFF, UI_MENU_PERF_FPS, UI_MENU_PERF_FULL};
     opt_choice("TOTK_PERF_OVERLAY", UI_MENU_PERF_OVERLAY, perf, 3, UI_MENU_PERF_OVERLAY_DESC);
     static const UiTextId layout[] = {UI_MENU_PAD_LAYOUT_AUTO, UI_MENU_PAD_LAYOUT_NINTENDO, UI_MENU_PAD_LAYOUT_XBOX,
@@ -673,13 +884,6 @@ static void tab_controls(float scale) {
     binds_rows(scale);
     opt_end();
     binds_after_page();
-}
-
-static void tab_menu(float scale) {
-    opt_begin("##menu", scale);
-    static const UiTextId langs[] = {UI_MENU_MENU_LANG_AUTO, UI_MENU_LANGNAME_EN, UI_MENU_LANGNAME_RU, UI_MENU_LANGNAME_DE};
-    opt_choice("TOTK_MENU_LANG", UI_MENU_MENU_LANG, langs, 4, UI_MENU_MENU_LANG_DESC);
-    opt_end();
 }
 
 // ---- Advanced: the testing and troubleshooting keys, the bug report helpers and the reset of every setting
@@ -720,6 +924,7 @@ static void reset_all(void) {
     const char *keys[128];
     int n = 0;
     for (const CfgMeta *m; n < 128 && (m = cfg_meta_at(n)); n++) keys[n] = m->key;
+    if (n < 128) keys[n++] = "SVHOST_TEST";   // output-resolution selection enables this internal host path
     int done = cfg_reset(keys, n);
     opt_save_soon();
     rt_log("menu: reset %d settings to their defaults", done);
@@ -736,7 +941,7 @@ static const char *action_value(const ActionNote &a, UiTextId done_text) {
 static void action_done(ActionNote &a, bool ok) { a = {plat_now_ns() + 3000000000ull, ok ? 1 : -1}; }
 
 static void tab_advanced(float scale) {
-    static ActionNote copy_note, log_note;
+    static ActionNote copy_note;
     opt_begin("##advanced", scale);
     opt_text(UI_MENU_ADV_WARNING, true);
 
@@ -780,6 +985,7 @@ static void tab_advanced(float scale) {
     opt_slider("TOTK_SPLIT_DRAWS", UI_MENU_SPLIT_DRAWS, 0, 1000, UI_MENU_SPLIT_DRAWS_DESC, 8, "%.0f");
 
     opt_group(UI_MENU_GROUP_VULKAN);
+    opt_toggle("TOTK_DYN_DELTA", UI_MENU_DYN_DELTA, UI_MENU_DYN_DELTA_DESC);
     if (!validation_layer_present() && !cfg_bool("TOTK_VK_VALIDATION")) opt_disable_next(UI_MENU_VK_VALIDATION_MISSING);
     opt_toggle("TOTK_VK_VALIDATION", UI_MENU_VK_VALIDATION, UI_MENU_VK_VALIDATION_DESC);
     static const UiTextId dyn[] = {UI_MENU_AUTO, UI_MENU_OFF, UI_MENU_ON};   // unset, 0, 1
@@ -797,11 +1003,6 @@ static void tab_advanced(float scale) {
         snprintf(rec_path, sizeof rec_path, "%s/input-record.txt", sysinfo_log_folder(dir, sizeof dir) ? dir : ".");
     }
     row_set_or_not("TOTK_INPUT_RECORD", UI_MENU_INPUT_RECORD, UI_MENU_INPUT_RECORD_DESC, rec_path);
-    if (opt_button("##open_log", UI_MENU_OPEN_LOG, UI_MENU_OPEN_LOG_DESC, action_value(log_note, UI_MENU_OPEN_LOG))) {
-        char dir[512];
-        bool ok = sysinfo_log_folder(dir, sizeof dir) && plat_open_folder(dir);
-        if (!ok) action_done(log_note, false);   // success shows as the opened folder
-    }
     if (opt_button("##copy_info", UI_MENU_COPY_INFO, UI_MENU_COPY_INFO_DESC,
                    action_value(copy_note, UI_MENU_COPY_INFO_DONE))) {
         static char text[16384];
@@ -840,21 +1041,47 @@ static void tab_advanced(float scale) {
     }
 }
 
-static const UiTextId kTabNames[TAB_COUNT] = {UI_MENU_TAB_SCREEN, UI_MENU_TAB_GAME, UI_MENU_TAB_SOUND,
-                                              UI_MENU_TAB_CONTROLS, UI_MENU_TAB_MENU, UI_MENU_TAB_ADVANCED};
+static void tab_logs(float scale) {
+    static ActionNote log_note;
+    opt_begin("##logs", scale);
+    opt_group(UI_MENU_GROUP_LOGS);
+    opt_text(UI_MENU_LOGS_HELP);
+    char dir[512];
+    if (sysinfo_log_folder(dir, sizeof dir)) {
+        opt_text(UI_MENU_LOG_PATH);
+        ImGui::TextWrapped("%s", dir);
+    } else {
+        opt_text(UI_MENU_LOG_PATH_UNAVAILABLE, true);
+    }
+    if (opt_button("##open_log_folder", UI_MENU_OPEN_LOG, UI_MENU_OPEN_LOG_DESC,
+                   action_value(log_note, UI_MENU_OPEN_LOG_DONE))) {
+        char path[512];
+        action_done(log_note, sysinfo_log_folder(path, sizeof path) && plat_open_folder(path));
+    }
+    opt_end();
+}
+
+static const UiTextId kTabNames[TAB_COUNT] = {UI_MENU_TAB_SCREEN, UI_MENU_TAB_GAME, UI_MENU_TAB_CONTROLS,
+                                              UI_MENU_TAB_ADVANCED, UI_MENU_TAB_LOGS};
 static int g_tab;               // the tab shown
 static int g_tab_request = -1;  // select this tab at the next layout; -1 none
 static std::atomic<int> g_tab_wanted{-1};   // menu_open_controls, from another thread
+static std::atomic<int> g_saves_view;   // the Saves page (TOTK_SAVE_SLOTS=1) takes the menu's place
 extern "C" void menu_open_controls(void) {
     if (g_failed_flag()) return;
+    g_saves_view.store(0);
     g_tab_wanted.store(TAB_CONTROLS);
+    set_open(1);
+}
+extern "C" void menu_open_saves(void) {
+    if (g_failed_flag() || !fs_slots_enabled()) return;
+    g_saves_view.store(1);
     set_open(1);
 }
 static int g_focus_page = -1;   // this tab's first row takes the cursor once it is shown; -1 none
 
-// ---- the Controls page: what is left of the menu once the PC settings page in the game's options has taken over the
-// other settings (menu_lock). It covers the screen in the look of the game's own option pages: a purple bar with the
-// title on top and one with the way back below, the rows on dark blue. TOTK_MENU_LOCK=0 keeps the whole menu.
+// ---- the Controls-only compatibility page. It covers the screen in the look of the game's own option pages: a purple
+// bar with the title on top and one with the way back below, the rows on dark blue. TOTK_MENU_LOCK=1 selects this page.
 static void layout_controls(uint32_t w, uint32_t h, float scale) {
     const float bar = floorf(84 * scale), foot = floorf(72 * scale), fw = (float)w, fh = (float)h;
     const ImU32 purple = IM_COL32(122, 40, 176, 255), yellow = IM_COL32(238, 194, 10, 255), white = IM_COL32(255, 255, 255, 255);
@@ -891,6 +1118,21 @@ static void layout_controls(uint32_t w, uint32_t h, float scale) {
     opt_reserve_bottom(foot + 24 * scale);
     tab_controls(scale);
     opt_game_look(false);
+    {
+        char hint[192];
+        if (fs_slots_enabled())
+            snprintf(hint, sizeof hint, "%s  |  L / R  %s", menu_text(UI_MENU_CONTROLS_ONLY),
+                     menu_text(UI_SAVES_OPEN));
+        else
+            snprintf(hint, sizeof hint, "%s", menu_text(UI_MENU_CONTROLS_ONLY));
+        dl->AddText(ImVec2(fw - 64 * scale - ImGui::CalcTextSize(hint).x, (bar - fs) * 0.5f), white, hint);
+    }
+    if (fs_slots_enabled()) {   // L / R opens the Saves page from Controls-only mode
+        if (!binds_modal() && !g_modal &&
+            (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) ||
+             ImGui::IsKeyPressed(ImGuiKey_Q, false) || ImGui::IsKeyPressed(ImGuiKey_E, false)))
+            g_saves_view.store(1);
+    }
 
     // the way back, right in the lower bar: the button's sign and the word, both click
     if (!cfg_last_save_ok())   // stays until a save succeeds; the settings hold for the session
@@ -945,9 +1187,229 @@ static void layout_controls(uint32_t w, uint32_t h, float scale) {
     ImGui::PopStyleVar(2);
 }
 
+// ---- the Saves page (TOTK_SAVE_SLOTS=1, fs_host.c "save slots"): the eight slots in the look of the Controls page.
+// A row opens its actions: load it or start a new game there (both restart the game), copy the last save there, name
+// it. L / R go back to the Controls page, B closes the menu ("Continue" with the slot in use).
+enum { SA_NONE, SA_LOAD, SA_NEW, SA_COPY };
+static int g_slot_sel = -1;    // the slot whose actions are open
+static int g_slot_ask;         // SA_*: the action waiting for its confirmation
+static char g_slot_msg[160];   // the last copy's result, under the list
+static char g_slot_edit[FS_SLOT_NAME];
+
+static void slot_label(int n, const FsSlotInfo *s, char *out, size_t cap) {
+    char base[64];
+    snprintf(base, sizeof base, menu_text(UI_SAVES_SLOT), n);
+    if (s->name[0]) snprintf(out, cap, "%s - %s", base, s->name);
+    else snprintf(out, cap, "%s", base);
+}
+
+static void slot_detail(const FsSlotInfo *s, char *out, size_t cap) {
+    *out = 0;
+    if (!s->used) {
+        snprintf(out, cap, "%s", menu_text(UI_SAVES_EMPTY));
+        return;
+    }
+    char when[64] = "";
+    if (s->saved > 1) {
+        time_t t = (time_t)s->saved;
+        struct tm tm;
+#ifdef _WIN32
+        if (localtime_s(&tm, &t) == 0) strftime(when, sizeof when, "%Y-%m-%d %H:%M", &tm);
+#else
+        if (localtime_r(&t, &tm)) strftime(when, sizeof when, "%Y-%m-%d %H:%M", &tm);
+#endif
+    }
+    if (*when) snprintf(out, cap, menu_text(UI_SAVES_SAVED), when);
+    if (s->active) {
+        size_t n = strlen(out);
+        snprintf(out + n, cap - n, "%s%s", n ? ",  " : "", menu_text(UI_SAVES_CURRENT));
+    }
+}
+
+static void layout_saves(uint32_t w, uint32_t h, float scale) {
+    const float bar = floorf(84 * scale), foot = floorf(72 * scale), fw = (float)w, fh = (float)h;
+    const ImU32 purple = IM_COL32(122, 40, 176, 255), yellow = IM_COL32(238, 194, 10, 255), white = IM_COL32(255, 255, 255, 255);
+    ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(fw, fh), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(64 * scale, 0));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.11f, 0.11f, 0.26f, 1));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0.16f, 0.16f, 0.34f, 1));
+    ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0.93f, 0.76f, 0.04f, 1));
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.48f, 0.16f, 0.69f, 1));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.56f, 0.22f, 0.78f, 1));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.93f, 0.76f, 0.04f, 1));
+    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.18f, 0.18f, 0.40f, 1));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.48f, 0.16f, 0.69f, 1));
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.93f, 0.76f, 0.04f, 1));
+    ImGui::Begin("##saves_page", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                                              ImGuiWindowFlags_NoSavedSettings);
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImFont *font = ImGui::GetFont();
+    float fs = ImGui::GetFontSize();
+    dl->AddRectFilled(ImVec2(0, 0), ImVec2(fw, bar), purple);
+    dl->AddRectFilled(ImVec2(0, 0), ImVec2(fw, 4 * scale), yellow);
+    dl->AddRectFilled(ImVec2(0, fh - foot), ImVec2(fw, fh), purple);
+    dl->AddRectFilled(ImVec2(0, fh - 4 * scale), ImVec2(fw, fh), yellow);
+    dl->AddText(font, fs * 1.6f, ImVec2(64 * scale, (bar - fs * 1.6f) * 0.5f + 2 * scale), white, menu_text(UI_SAVES_TITLE));
+    {
+        char hint[96];
+        snprintf(hint, sizeof hint, "L / R  %s", menu_text(UI_SAVES_CONTROLS));
+        dl->AddText(ImVec2(fw - 64 * scale - ImGui::CalcTextSize(hint).x, (bar - fs) * 0.5f), white, hint);
+    }
+    ImGui::SetCursorPosY(bar + 24 * scale);
+    ImGui::TextWrapped("%s", menu_text(UI_SAVES_HINT));
+    ImGui::Spacing();
+
+    static bool focus_row = true;
+    if (ImGui::IsWindowAppearing()) focus_row = true;
+    static FsSlotInfo slots[FS_SLOTS + 1];   // read again twice a second and after every action, not every frame
+    static uint64_t slots_read_ns;
+    static int slots_stamp = -1;
+    int active = fs_slot_active();
+    uint64_t now = plat_now_ns();
+    int stamp = g_slot_ask * 100 + g_slot_sel + (int)strlen(g_slot_msg) * 1000;
+    if (ImGui::IsWindowAppearing() || now - slots_read_ns > 500000000ull || stamp != slots_stamp) {
+        for (int n = 1; n <= FS_SLOTS; n++) fs_slot_info(n, &slots[n]);
+        slots_read_ns = now, slots_stamp = stamp;
+    }
+    float row_h = fs * 2.2f;
+    for (int n = 1; n <= FS_SLOTS; n++) {
+        char label[128], detail[128], id[16];
+        slot_label(n, &slots[n], label, sizeof label);
+        slot_detail(&slots[n], detail, sizeof detail);
+        snprintf(id, sizeof id, "##slot%d", n);
+        ImVec2 at = ImGui::GetCursorScreenPos();
+        float avail = ImGui::GetContentRegionAvail().x;
+        if (ImGui::Selectable(id, n == active, 0, ImVec2(0, row_h))) {
+            g_slot_sel = n;
+            g_slot_ask = SA_NONE;
+            snprintf(g_slot_edit, sizeof g_slot_edit, "%s", slots[n].name);
+            ImGui::OpenPopup("##slot_actions");
+        }
+        if (focus_row && n == active) {
+            ImGui::SetItemDefaultFocus();
+            ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+            ImGui::SetNavCursorVisible(true);
+            focus_row = false;
+        }
+        float ty = at.y + (row_h - fs) * 0.5f;
+        dl->AddText(ImVec2(at.x + 16 * scale, ty), slots[n].used ? white : IM_COL32(170, 170, 200, 255), label);
+        dl->AddText(ImVec2(at.x + avail - ImGui::CalcTextSize(detail).x - 16 * scale, ty),
+                    slots[n].active ? yellow : IM_COL32(200, 200, 225, 255), detail);
+    }
+    if (*g_slot_msg) {
+        ImGui::Spacing();
+        ImGui::TextColored(ImVec4(0.93f, 0.76f, 0.33f, 1), "%s", g_slot_msg);
+    }
+
+    // a slot's actions, then the confirmation of the one chosen
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    bool modal = false;
+    if (ImGui::BeginPopupModal("##slot_actions", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize)) {
+        modal = true;
+        int n = g_slot_sel >= 1 && g_slot_sel <= FS_SLOTS ? g_slot_sel : 1;
+        const FsSlotInfo *s = &slots[n];
+        char name[128];
+        slot_label(n, s, name, sizeof name);
+        const ImGuiStyle &st = ImGui::GetStyle();
+        float bw = fs * 18;
+        bool close = false;
+        static int ask_seen = SA_NONE;   // the confirmation just replaced the actions: Cancel takes the cursor
+        if (g_slot_ask == SA_NONE) {
+            ask_seen = SA_NONE;
+            ImGui::TextUnformatted(name);
+            ImGui::Spacing();
+            bool first = true;
+            auto button = [&](const char *text) {
+                bool hit = ImGui::Button(text, ImVec2(bw, 0));
+                if (first && ImGui::IsWindowAppearing()) ImGui::SetItemDefaultFocus();
+                first = false;
+                return hit;
+            };
+            if (s->used && !s->active && button(menu_text(UI_SAVES_LOAD))) g_slot_ask = SA_LOAD;
+            if (!s->used && button(menu_text(UI_SAVES_NEW_GAME))) g_slot_ask = SA_NEW;
+            if (!s->active && slots[active].used && button(menu_text(UI_SAVES_COPY))) g_slot_ask = SA_COPY;
+            ImGui::Spacing();
+            ImGui::SetNextItemWidth(bw - ImGui::CalcTextSize(menu_text(UI_SAVES_RENAME)).x - st.ItemInnerSpacing.x);
+            ImGui::InputText(menu_text(UI_SAVES_RENAME), g_slot_edit, sizeof g_slot_edit);
+            if (ImGui::IsItemDeactivatedAfterEdit()) fs_slot_rename(n, g_slot_edit);
+            ImGui::Spacing();
+            if (button(menu_text(UI_SAVES_CANCEL))) close = true;
+        } else {
+            char q[320];
+            UiTextId ask = g_slot_ask == SA_LOAD ? UI_SAVES_LOAD_CONFIRM
+                         : g_slot_ask == SA_NEW  ? UI_SAVES_NEW_CONFIRM
+                         : s->used               ? UI_SAVES_COPY_OVER
+                                                 : UI_SAVES_COPY_CONFIRM;
+            snprintf(q, sizeof q, menu_text(ask), name);
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + bw * 1.6f);
+            ImGui::TextUnformatted(q);
+            ImGui::PopTextWrapPos();
+            ImGui::Spacing();
+            const char *no = menu_text(UI_MENU_RESET_NO);
+            const char *yes = g_slot_ask == SA_LOAD ? menu_text(UI_SAVES_LOAD)
+                            : g_slot_ask == SA_NEW  ? menu_text(UI_SAVES_NEW_GAME)
+                                                    : menu_text(UI_SAVES_COPY);
+            float cw = fmaxf(ImGui::CalcTextSize(yes).x, ImGui::CalcTextSize(no).x) + st.FramePadding.x * 4;
+            if (ImGui::Button(no, ImVec2(cw, 0))) close = true;   // Cancel has the cursor first
+            if (ask_seen != g_slot_ask) {
+                ask_seen = g_slot_ask;
+                ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+                ImGui::SetNavCursorVisible(true);
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(yes, ImVec2(cw, 0))) {
+                if (g_slot_ask == SA_COPY) {
+                    if (fs_slot_copy(n) == 0) snprintf(g_slot_msg, sizeof g_slot_msg, menu_text(UI_SAVES_COPIED), name);
+                    else snprintf(g_slot_msg, sizeof g_slot_msg, "%s", menu_text(UI_SAVES_COPY_FAILED));
+                } else if (fs_slot_switch(n) == 0) {
+                    gfx_window_request_close();
+                }
+                close = true;
+            }
+        }
+        if (!ImGui::IsAnyItemActive() &&
+            (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))
+            close = true;
+        if (close) {
+            g_slot_ask = SA_NONE;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+
+    // the lower bar: "Continue: Save n" (B) on the right
+    char cont[160], cur[128];
+    slot_label(active, &slots[active], cur, sizeof cur);
+    snprintf(cont, sizeof cont, menu_text(UI_SAVES_CONTINUE), cur);
+    float tw = ImGui::CalcTextSize(cont).x, rad = fs * 0.62f, cy = fh - foot * 0.5f, x = fw - 64 * scale - tw;
+    float cx = x - rad - fs * 0.45f;
+    dl->AddCircleFilled(ImVec2(cx, cy), rad, white);
+    const ImFontGlyph *b = font->FindGlyph('B');
+    float k = fs / font->FontSize, text_y = cy - (b->Y0 + b->Y1) * 0.5f * k;
+    dl->AddText(ImVec2(cx - (b->X0 + b->X1) * 0.5f * k, text_y), purple, "B");
+    dl->AddText(ImVec2(x, text_y), white, cont);
+    ImGui::SetCursorScreenPos(ImVec2(cx - rad, fh - foot));
+    if (ImGui::InvisibleButton("##saves_back", ImVec2(fw - 64 * scale - (cx - rad), foot))) set_open(0);
+    if (!modal) {
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false))
+            set_open(0);
+        else if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) ||
+                 ImGui::IsKeyPressed(ImGuiKey_Q, false) || ImGui::IsKeyPressed(ImGuiKey_E, false)) {
+            g_saves_view.store(0);
+            g_tab_wanted.store(TAB_CONTROLS);
+        }
+    }
+    ImGui::End();
+    ImGui::PopStyleColor(9);
+    ImGui::PopStyleVar(2);
+}
+
 // ---- the window: title, tabs (L / R or Q / E switch), the page, and the bottom row with "Continue" and "Quit game".
 // B on the gamepad and Esc close it.
 static void layout_menu(uint32_t w, uint32_t h, float scale) {
+    if (g_saves_view.load() && fs_slots_enabled()) return layout_saves(w, h, scale);
     if (g_locked.load()) return layout_controls(w, h, scale);
     ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), ImVec2((float)w, (float)h), IM_COL32(0, 0, 0, 120));
     float ww = fminf(w * 0.88f, 1400 * scale), wh = fminf(h * 0.86f, 820 * scale);
@@ -957,9 +1419,8 @@ static void layout_menu(uint32_t w, uint32_t h, float scale) {
                                         ImGuiWindowFlags_NoSavedSettings);
     ImGui::TextColored(ImVec4(0.93f, 0.76f, 0.33f, 1), "%s", menu_text(UI_MENU_TITLE));
     // the port version and the game update, right-aligned on the title line: what a bug report needs first
-    char game[16], version[96];
-    snprintf(game, sizeof game, "%d.%d.%d", rt_game_version / 100, rt_game_version / 10 % 10, rt_game_version % 10);
-    snprintf(version, sizeof version, menu_text(UI_MENU_VERSION), rt_port_version, game);
+    char version[96];
+    snprintf(version, sizeof version, menu_text(UI_MENU_VERSION), rt_port_version, rt_game_version_text);
     ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - ImGui::CalcTextSize(version).x);
     ImGui::TextDisabled("%s", version);
 
@@ -972,7 +1433,7 @@ static void layout_menu(uint32_t w, uint32_t h, float scale) {
     if (g_tab_request >= 0) g_focus_page = g_tab_request;   // the new page's first row takes the cursor
 
     const ImGuiStyle &st = ImGui::GetStyle();
-    float bottom = ImGui::GetFrameHeight() + st.ItemSpacing.y * 2;
+    float bottom = ImGui::GetFrameHeight() + st.ItemSpacing.y * 2 + ImGui::GetTextLineHeightWithSpacing();
     if (ImGui::BeginTabBar("##tabs", ImGuiTabBarFlags_NoTabListScrollingButtons)) {
         for (int k = 0; k < TAB_COUNT; k++) {
             char label[128];
@@ -989,18 +1450,18 @@ static void layout_menu(uint32_t w, uint32_t h, float scale) {
             // buttons and the tabs (up from "Continue" went to the tabs, down from the tabs to "Continue")
             opt_reserve_bottom(bottom);
             switch (k) {
-            case TAB_SCREEN: tab_screen(scale); break;
-            case TAB_GAME: tab_game(scale); break;
-            case TAB_SOUND: tab_sound(scale); break;
+            case TAB_GRAPHICS: tab_graphics(scale); break;
+            case TAB_SETTINGS: tab_settings(scale); break;
             case TAB_CONTROLS: tab_controls(scale); break;
-            case TAB_MENU: tab_menu(scale); break;
             case TAB_ADVANCED: tab_advanced(scale); break;
+            case TAB_LOGS: tab_logs(scale); break;
             }
             ImGui::EndTabItem();
         }
         g_tab_request = -1;
         ImGui::EndTabBar();
     }
+    ImGui::TextDisabled(menu_text(UI_MENU_TAB_HINT), menu_text(kTabNames[g_tab]));
 
     // bottom row: the save status on the left, the two buttons on the right
     ImGui::Spacing();
@@ -1282,20 +1743,36 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     if (g_test.next_set < g_test.n_sets && frame >= g_test.sets[g_test.next_set].frame) test_apply_sets(frame);
     if (g_perf_save.exchange(0)) cfg_save();
     perf_tick(plat_now_ns(), t);
+    bool text_entry = menu_text_entry_active();
     bool open = g_open.load(std::memory_order_relaxed);
-    if (!open) {
+    if (!open && !text_entry) {
         if (g_save_pending) g_save_pending = opt_save_tick(1);   // closed: the last change goes to totk.ini now
-        if (g_test.at && !g_test.opened && frame >= g_test.at) {
+        static bool saves_shown;   // TOTK_SAVE_SLOTS: with two saves or more the Saves page greets the title screen once
+        if (!saves_shown && frame >= 90 && fs_slots_enabled()) {
+            saves_shown = true;
+            int used = 0;
+            for (int n = 1; n <= FS_SLOTS; n++) {
+                FsSlotInfo s;
+                used += fs_slot_info(n, &s) && s.used;
+            }
+            if (used >= 2 && !getenv("TOTK_SAVE_SLOT") && !getenv("TOTK_SAVE_SLOTS_QUIET")) {
+                menu_open_saves();
+                open = g_open.load(std::memory_order_relaxed);
+            }
+        }
+        if (open) {
+        } else if (g_test.at && !g_test.opened && frame >= g_test.at) {
             g_test.opened = frame;
             g_test.page = 0;
             g_tab_request = 0;
             set_open(1);
             open = true;
-        } else if (!g_perf_mode) {
+        } else if (!g_perf_mode && !text_entry) {
             return 0;
         }
     }
     if (g_failed_flag()) {
+        text_entry_finish(0);
         set_open(0);
         return 0;
     }
@@ -1305,6 +1782,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     if (!vk_up(t) || (g_font_scale != scale && !fonts_up(scale))) {
         rt_log("menu: Dear ImGui Vulkan back end set-up failed; the menu stays closed");
         g_failed.store(1);
+        text_entry_finish(0);
         set_open(0);
         return 0;
     }
@@ -1328,7 +1806,10 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     double dt = g_last_ns ? (t0 - g_last_ns) / 1e9 : 1 / 60.0;
     io.DeltaTime = (float)(dt < 1e-4 ? 1e-4 : dt > 0.1 ? 0.1 : dt);
     g_last_ns = t0;
-    if (!open) {   // the overlay alone: no input reaches ImGui
+    if (text_entry) {
+        drain_events(io);
+        pad_events(io, reset);
+    } else if (!open) {   // the overlay alone: no input reaches ImGui
     } else if (g_test.page < 0) {
         drain_events(io);
         pad_events(io, reset);
@@ -1339,8 +1820,13 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     }
     ImGui_ImplVulkan_NewFrame();
     ImGui::NewFrame();
-    if (open) layout_menu(t->width, t->height, scale);
-    perf_draw(t, scale);
+    if (text_entry) {
+        perf_draw(t, scale);
+        layout_text_entry(t->width, t->height, scale);
+    } else {
+        if (open) layout_menu(t->width, t->height, scale);
+        perf_draw(t, scale);
+    }
     ImGui::Render();
     if (open) g_save_pending = opt_save_tick(0);
     g_cost_ns += plat_now_ns() - t0;

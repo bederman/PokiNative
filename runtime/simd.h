@@ -10,8 +10,11 @@
 // correctly rounded (build x86 with -mfma).
 #pragma once
 #include <fenv.h>
-#include <immintrin.h>
 #include <math.h>
+
+#if defined(__x86_64__) || defined(_M_X64)
+#include <xmmintrin.h>
+#endif
 
 #include "cpu.h"
 
@@ -26,13 +29,13 @@ SIMD_VT(vu8, uint8_t) SIMD_VT(vs8, int8_t) SIMD_VT(vu16, uint16_t) SIMD_VT(vs16,
 SIMD_VT(vu32, uint32_t) SIMD_VT(vs32, int32_t) SIMD_VT(vu64, uint64_t) SIMD_VT(vs64, int64_t)
 SIMD_VT(vf32, float) SIMD_VT(vf64, double)
 
-// Fused multiply-add for the FP helpers (simd_fp.h). With the CPU's FMA (x86-64-v3 builds) one instruction. Without
-// it (x86-64-v2 builds for CPUs that lack AVX2/FMA, tools/cpu_march.py) __builtin_elementwise_fma became a call into
-// the C library's software fma, per lane for vectors; ARM code uses FMADD/FMLA everywhere, and a player's game ran at
+// Fused multiply-add for the FP helpers (simd_fp.h). With native FMA (x86-64-v3 or ARM64 builds) this is one
+// instruction. Without it (x86-64-v2 builds for CPUs that lack AVX2/FMA, tools/cpu_march.py)
+// __builtin_elementwise_fma became a call into the C library's software fma per vector lane; a player's game ran at
 // 1.5-16 FPS (issue #15). There: a float product is exact in double (24 + 24 bits < 53), so a*b+c in double rounded
 // once to float differs from the fused result only when that double sum itself rounds (rare, at most one float ulp);
 // doubles are multiplied and added unfused (the game's double math is rare).
-#if defined(__FMA__)
+#if defined(__FMA__) || defined(__ARM_FEATURE_FMA)
 #define KFMA(x, y, z) __builtin_elementwise_fma(x, y, z)
 #else
 typedef double simd_vd4 __attribute__((vector_size(32)));
@@ -232,6 +235,7 @@ SI int simd_fe_mode(uint64_t fpcr) {
 }
 
 // MXCSR rounding control (bits 13-14) without fesetround's x87 + SSE double write; ldmxcsr only on change.
+#if defined(__x86_64__) || defined(_M_X64)
 #define SIMD_RC_MASK 0x6000u
 SI unsigned simd_rm_set_rc(unsigned cur, unsigned rc) {
     if ((cur & SIMD_RC_MASK) != rc) _mm_setcsr((cur & ~SIMD_RC_MASK) | rc);
@@ -249,9 +253,30 @@ SI void simd_rm_leave(unsigned old) {
     unsigned cur = _mm_getcsr();
     if ((cur & SIMD_RC_MASK) != (old & SIMD_RC_MASK)) _mm_setcsr((cur & ~SIMD_RC_MASK) | (old & SIMD_RC_MASK));
 }
+#elif defined(__aarch64__) || defined(__arm64__)
+// The C lowering keeps guest FP state in Cpu; use the host rounding environment for its directed-rounding slow paths.
+SI int simd_rm_mode(uint64_t fpcr) {
+    static const int mode[4] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
+    return mode[(fpcr >> 22) & 3];
+}
+SI unsigned simd_rm_enter(uint64_t fpcr) {
+    int old = fegetround();
+    int want = simd_rm_mode(fpcr);
+    if (old != want) fesetround(want);
+    return old < 0 ? (unsigned)FE_TONEAREST : (unsigned)old;
+}
+SI void simd_rm_rz(void) {
+    fesetround(FE_TOWARDZERO);
+}
+SI void simd_rm_leave(unsigned old) {
+    if (fegetround() != (int)old) fesetround((int)old);
+}
+#else
+#error "SIMD C lowering needs an FP rounding implementation for this host"
+#endif
 
-// The thread's MXCSR mirrors the guest FPCR.FZ with RC = nearest whenever guest code runs (cpu.h rt_fpcr_sync), so
-// plain host FP gives the ARM result unless FPCR.RMode asks for directed rounding, which the slow paths handle.
+// On x86 the thread's MXCSR mirrors guest FPCR.FZ with RC = nearest (cpu.h rt_fpcr_sync). On ARM64 the host stays in
+// its default mode and guest FZ is handled explicitly; directed rounding goes through the slow paths above.
 SI int simd_directed(const Cpu *c) { return __builtin_expect((c->fpcr & FPCR_RM) != 0, 0); }
 
 #define F s

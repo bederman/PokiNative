@@ -8,12 +8,14 @@
     <AssemblyTitle>PokiNative Launcher</AssemblyTitle>
     <Product>PokiNative Launcher</Product>
     <RootNamespace>KarPurLinux</RootNamespace>
-    <Version>0.4.6.4</Version>
+    <Version>0.4.6.8</Version>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>false</PublishSingleFile>
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
+    <AssemblyMetadata Include="KarPurBuildLabel" Value="$(LauncherBuildLabel)" Condition="'$(LauncherBuildLabel)' != ''" />
+    <AssemblyMetadata Include="KarPurSourceRevision" Value="$(LauncherBuildRevision)" Condition="'$(LauncherBuildRevision)' != ''" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
     <AvaloniaResource Include="../launcher/assets/banner-*.jpg" Link="Assets/%(Filename)%(Extension)" />

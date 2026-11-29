@@ -71,6 +71,7 @@ _Static_assert(sizeof(nvn_mapping_t) == 0x28, "NVNmappingRequest stride");
 const pool_t *nvn_pool_find(uint64_t addr, uint64_t len);  // GPU-visible pool holding [addr, addr+len], NULL if none
 uint64_t nvn_new_serial(void);                             // next tex_t / prog_t serial, from 1
 uint64_t nvn_fence_last(void);                             // fence value of the newest submit (0 before the first)
+uint64_t nvn_run_ahead_fence(uint64_t fence, uint64_t call_pc, uint64_t main_base, int ahead);
 void nvn_inline_stats(uint64_t *ns, uint64_t *bytes);      // KarPur: CallCommands/CopyCommands copies so far (time, bytes)
 int nvn_depth_minus_w(void);                               // 1 after DeviceSetDepthMode(NEAR_IS_MINUS_W), else 0
 void nvn_guest_written(uint64_t addr, uint64_t size);      // the host or the game wrote pool storage: back end re-reads

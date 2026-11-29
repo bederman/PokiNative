@@ -507,6 +507,14 @@ static struct { uint64_t lr, n, ns, behind; } sw_tab[SW_N];
 static uint64_t sw_t0;
 static PlatMutex sw_lock = PLAT_MUTEX_INIT;
 
+// Violet 4.0.0's per-frame pacing wait; resource and application syncs remain strict.
+#define NVN_RUN_AHEAD_MAX 3
+uint64_t nvn_run_ahead_fence(uint64_t fence, uint64_t call_pc, uint64_t main_base, int ahead) {
+    if (ahead <= 0 || !fence || call_pc != main_base + 0xcd0eb0) return fence;
+    if (ahead > NVN_RUN_AHEAD_MAX) ahead = NVN_RUN_AHEAD_MAX;
+    return fence > (uint64_t)ahead ? fence - (uint64_t)ahead : 0;
+}
+
 static void sw_note(uint64_t lr, uint64_t ns, uint64_t behind) {
     plat_mutex_lock(&sw_lock);
     int k = -1;
@@ -536,6 +544,24 @@ static void sw_note(uint64_t lr, uint64_t ns, uint64_t behind) {
     plat_mutex_unlock(&sw_lock);
 }
 
+static uint64_t frame_sync_wait_fence(Cpu *c, uint64_t fence) {
+    static int ahead = -1, logged;
+    if (ahead < 0) {
+        ahead = cfg_int("TOTK_RUN_AHEAD");
+        if (ahead > NVN_RUN_AHEAD_MAX) ahead = NVN_RUN_AHEAD_MAX;
+    }
+    if (ahead <= 0 || !fence || c->x[30] < 4) return fence;
+    const RtLoaded *main = ldr_module(0);
+    if (!main) return fence;
+    uint64_t target = nvn_run_ahead_fence(fence, c->x[30] - 4, main->base, ahead);
+    if (target == fence) return fence;
+    if (!logged) {
+        rt_log("nvn: run-ahead allows up to %d submissions at main+0xcd0eb0", ahead);
+        logged = 1;
+    }
+    return target;
+}
+
 // NVNsyncWaitResult nvnSyncWait(const NVNsync *s, uint64_t timeout_ns): a sync never fenced reports a timeout at once;
 // a fenced one is released only after the back end completed that fence value
 NVN_API(nvnSyncWait) {
@@ -543,15 +569,21 @@ NVN_API(nvnSyncWait) {
     uint64_t timeout = arg_x(c, 1);
     if (!s->fenced) { ret_x(c, NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED); return; }
     const GfxBackend *b = gfx_backend();
-    if (b->fence_done() >= s->fence) { b->cpu_synced(s->fence); ret_x(c, NVN_SYNC_WAIT_RESULT_ALREADY_SIGNALED); return; }
+    uint64_t wait_fence = frame_sync_wait_fence(c, s->fence);
+    if (b->fence_done() >= wait_fence) {
+        if (wait_fence) b->cpu_synced(wait_fence);
+        ret_x(c, NVN_SYNC_WAIT_RESULT_ALREADY_SIGNALED);
+        return;
+    }
     int ok;
     uint64_t t0 = plat_now_ns(), last = nvn_fence_last();
     {
         NVN_BLOCKING();
-        ok = b->fence_wait(s->fence, timeout);
+        ok = b->fence_wait(wait_fence, timeout);
     }
-    if (rt_trace & RT_TRACE_PERF) sw_note(c->x[30], plat_now_ns() - t0, last > s->fence ? last - s->fence : 0);
-    if (ok) b->cpu_synced(s->fence);
+    if (rt_trace & RT_TRACE_PERF)
+        sw_note(c->x[30], plat_now_ns() - t0, last > wait_fence ? last - wait_fence : 0);
+    if (ok) b->cpu_synced(wait_fence);
     ret_x(c, ok ? NVN_SYNC_WAIT_RESULT_CONDITION_SATISFIED : NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED);
 }
 // void nvnEventBuilderSetDefaults(NVNeventBuilder *b)

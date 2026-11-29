@@ -1,12 +1,12 @@
-// The in-game menu (ui/menu.cpp, Dear ImGui) and its seams to the platform side: the window and its input (ui/menu_win.cpp
-// on Windows, ui/menu_sdl.cpp with SDL), the gamepad (input_pad_read, input.h) and the present path
-// (gfx_present.c). The menu core calls no window system: events come in through menu_event_*, the drawing happens in the
-// present path's command buffer.
+// The in-game menu and software keyboard (ui/menu.cpp, Dear ImGui) and their seams to the platform side: the window and
+// its input (ui/menu_win.cpp on Windows, ui/menu_sdl.cpp with SDL), the gamepad (input_pad_read, input.h) and the
+// present path (gfx_present.c). The UI core calls no window system: events come in through menu_event_*, the drawing
+// happens in the present path's command buffer.
 //
 // F1 or Esc on the keyboard and Minus and Plus held together (consumed in poll_merged, input_menu_gate in input.h) open it;
 // F1, Esc, B or "Continue" close it. While it is open the game gets no input (input_menu, input.h) and keeps running; the
-// cursor is released from the mouse camera. Tabs Screen, Game, Sound, Controls and Menu (L / R or Q / E switch them) hold
-// option rows (ui/option_rows.h) over the cfg settings; the bottom row has "Continue" and "Quit game".
+// cursor is released from the mouse camera. Tabs Graphics, Settings, Controls, Advanced and Logs (L / R or Q / E switch
+// them) hold option rows (ui/option_rows.h) over the cfg settings; the bottom row has "Continue" and "Quit game".
 // Test hooks (ui/menu.cpp): TOTK_MENU_TEST=<frame>[:<frames per page>] opens the menu at that presented frame and saves
 // one swapchain shot per tab into TOTK_MENU_TEST_DIR; TOTK_MENU_TEST_SET=<frame>:<key>=<value>[,...][;...] sets settings
 // at given frames without input (SAVE=1 writes totk.ini).
@@ -14,8 +14,11 @@
 // Threads: the event functions are called by the window thread, menu_toggle by whichever thread polls the pad, the
 // overlay functions by the present path under its lock. ImGui itself runs on the present path only.
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 #include <vulkan/vulkan.h>
+
+struct SwkbdRequest;
 
 #ifdef __cplusplus
 extern "C" {
@@ -24,10 +27,10 @@ extern "C" {
 // ---- state, any thread
 int menu_is_open(void);
 void menu_toggle(void);                   // F1 / Esc on the keyboard, Minus+Plus on the pad
-void menu_lock(void);                     // menu_toggle no longer opens the menu and only the Controls page is left:
-                                          // the PC settings page in the game's options has taken over (lua_mod.c);
-                                          // TOTK_MENU_LOCK=0 keeps the whole menu. Esc still releases the cursor.
+void menu_lock(void);                     // menu_toggle opens only Controls after the game's PC settings page is ready;
+                                          // TOTK_MENU_LOCK=0 keeps the full menu (default). Esc still releases the cursor.
 void menu_open_controls(void);            // opens the Controls page, locked or not: the PC settings page's "Controls"
+void menu_open_saves(void);               // opens the Saves page (TOTK_SAVE_SLOTS=1)
                                           // row (lua_mod.c open_controls)
 void menu_perf_cycle(void);               // F10: the performance overlay off, fps, full
 
@@ -38,6 +41,10 @@ void menu_event_mouse_pos(float x, float y);
 void menu_event_mouse_button(int button, int down);   // 0 left, 1 right, 2 middle
 void menu_event_wheel(float dx, float dy);
 void menu_event_focus(int focused);
+void menu_event_text(const char *text);
+int menu_text_entry_active(void);
+// Blocks the calling guest thread until the player accepts or cancels the software-keyboard request.
+int menu_text_entry_run(const struct SwkbdRequest *req, uint16_t *out, size_t cap, size_t *n);
 
 // ---- the overlay, drawn into the swapchain image after the game image (gfx_present.c, present lock held)
 typedef struct {

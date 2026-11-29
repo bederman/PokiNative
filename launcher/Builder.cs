@@ -69,14 +69,14 @@ class Builder
         Directory.CreateDirectory(root);
         using var logFile = new StreamWriter(Path.Combine(root, "launcher.log"), append: true, Encoding.UTF8);
         void L(string s) { lock (logFile) { logFile.WriteLine(s); logFile.Flush(); } Log?.Invoke(s); }
-        L($"=== {DateTime.Now:yyyy-MM-dd HH:mm:ss} launcher {Program.Version}{(repair ? " (repair)" : "")}");
+        L($"=== {DateTime.Now:yyyy-MM-dd HH:mm:ss} launcher {Program.DisplayVersion}{(repair ? " (repair)" : "")}");
 
         Status?.Invoke(repair ? "Restoring the project files" : "Unpacking the project files");
         // After an update everything we unpack is dated now, even where the bytes are unchanged: the objects of the
         // earlier build are newer than the files a release carries, and Ninja decides by date alone.
-        bool updated = BuiltWith(inp.Target) != Program.Version;
+        bool updated = BuiltWith(inp.Target) != Program.BuildRevision;
         await Task.Run(() => UnpackPayload(root, updated), cancel);
-        if (updated) L("project files unpacked and dated now: this folder was last built by another launcher version");
+        if (updated) L("project files unpacked and dated now: this folder was last built by another launcher revision");
         Percent?.Invoke(2);
         string python = await SetupPython(root, repair, L, cancel);
         Percent?.Invoke(SetupShare);
@@ -172,8 +172,8 @@ class Builder
     }
 
     // "violet", "scarlet" or "unknown": the game a build was made from (tools/setup_build.py, build/setup_info.json).
-    // The launcher version that last finished a build of this target (build\launcher_version.txt): a launcher replaced by
-    // hand (downloaded, copied) is not started with --updated, and the game stayed built from the older files.
+    // The launcher build revision that last finished a build of this target (build\launcher_version.txt): a launcher
+    // replaced by hand (downloaded, copied) is not started with --updated, and the game stayed built from older files.
     public static string BuiltWith(string target)
     {
         try { return File.ReadAllText(Path.Combine(Root(target), "build", "launcher_version.txt")).Trim(); }
@@ -182,7 +182,7 @@ class Builder
 
     public static void NoteBuilt(string target)
     {
-        try { File.WriteAllText(Path.Combine(Root(target), "build", "launcher_version.txt"), Program.Version); }
+        try { File.WriteAllText(Path.Combine(Root(target), "build", "launcher_version.txt"), Program.BuildRevision); }
         catch { }
     }
 

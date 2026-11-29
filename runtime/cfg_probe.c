@@ -32,11 +32,13 @@ int probe_cfg(void) {
         "lang =\r\n"
         "trace = a\r\n"
         "trace = b\r\n"
+        "dyn_delta = 1\r\n"
         "no_such_setting = 1\r\n"
         "no equals sign\r\n"
         "last = no newline at the end";
     plat_setenv("TOTK_LOCALE", NULL);
     plat_setenv("TOTK_FPS60", NULL);
+    plat_setenv("TOTK_DYN_DELTA", NULL);
     CHECK(plat_file_write(path, ini, sizeof ini - 1), "write the probe ini");
     CHECK(cfg_load(path) == 1, "load the probe ini");
     CHECK(EQ(cfg_get("TOTK_FPS60"), "0"), "value read, whitespace trimmed, lower-case key");
@@ -45,6 +47,7 @@ int probe_cfg(void) {
     CHECK(EQ(cfg_get("TOTK_LOCALE"), "de-DE"), "TOTK_ prefix accepted in the file");
     CHECK(cfg_get("TOTK_LANG") == NULL, "empty value is unset");
     CHECK(EQ(cfg_get("TOTK_TRACE"), "b"), "later line wins");
+    CHECK(cfg_bool("TOTK_DYN_DELTA"), "dynamic-state delta is configurable");
     CHECK(cfg_get("TOTK_CLOTH_REALTIME") == NULL, "absent key is NULL");
     CHECK(cfg_get("TOTK_comment") == NULL, "comment is not a key");
     CHECK(EQ(cfg_get("TOTK_NO_SUCH_SETTING"), "1"), "unknown key is still readable");
@@ -55,6 +58,11 @@ int probe_cfg(void) {
     plat_file_delete(path);
     CHECK(cfg_load(path) == 0, "missing file is not an error");
     CHECK(cfg_get("TOTK_FPS60") == NULL, "missing file leaves no keys");
+    CHECK(cfg_bool("TOTK_DYN_DELTA"), "dynamic-state delta defaults on");
+    plat_setenv("TOTK_DYN_DELTA", "0");
+    CHECK(!cfg_bool("TOTK_DYN_DELTA"), "dynamic-state delta can be disabled");
+    plat_setenv("TOTK_DYN_DELTA", NULL);
+    CHECK(cfg_bool("TOTK_DYN_DELTA"), "dynamic-state delta default returns when override is removed");
 
     // cfg_set / cfg_save: only changed lines move, comments stay, a missing key goes under its section
     static const char before[] =
@@ -142,6 +150,21 @@ int probe_cfg(void) {
     CHECK(m && EQ(m->def, "130") && EQ(m->values, "0..300"), "meta: rumble strength 130 in 0..300");
     m = cfg_meta("PERF_OVERLAY");
     CHECK(m && EQ(m->def, "off") && EQ(m->values, "off|fps|full") && m->live, "meta: perf_overlay is live, off by default");
+    m = cfg_meta("ACQUIRE_AHEAD");
+    CHECK(m && EQ(m->def, "0") && EQ(m->values, "0|1") && !m->live,
+          "meta: acquire_ahead is off by default and needs a restart");
+    m = cfg_meta("CORE_LAZY");
+    CHECK(m && EQ(m->def, "0") && EQ(m->values, "0|1") && !m->live,
+          "meta: core_lazy is off by default and needs a restart");
+    m = cfg_meta("SUBMIT_DEFER");
+    CHECK(m && EQ(m->def, "1") && EQ(m->values, "0|1") && !m->live,
+          "meta: submit_defer is on by default and needs a restart");
+    m = cfg_meta("RUN_AHEAD");
+    CHECK(m && EQ(m->def, "2") && EQ(m->values, "0..3") && !m->live,
+          "meta: run_ahead defaults to two submissions and needs a restart");
+    m = cfg_meta("HOT_COOL");
+    CHECK(m && EQ(m->def, "300") && EQ(m->values, "0|300") && !m->live,
+          "meta: hot_cool defaults to 300 and needs a restart");
     CHECK(cfg_meta("BIND_A") == NULL && cfg_meta("FPS_COUNTER") == NULL && cfg_meta("NO_SUCH") == NULL,
           "meta: keys the menu does not show are NULL");
 

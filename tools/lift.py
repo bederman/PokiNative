@@ -133,7 +133,9 @@ def main():
     sys.path.insert(0, str(ROOT / 'tools'))
     from cpu_march import march   # the CPU level of this PC (tools/cpu_march.py)
     level = march(clang)
-    if os.environ.get('KARPUR_PORTABLE_ZIG') == '1' and not WIN:
+    if level is None:
+        GEN_FLAGS[:] = [f for f in GEN_FLAGS if not f.startswith('-march=')]
+    elif os.environ.get('KARPUR_PORTABLE_ZIG') == '1' and not WIN:
         GEN_FLAGS[:] = [f'-mcpu={level.replace("-", "_")}' if f.startswith('-march=') else f for f in GEN_FLAGS]
     else:
         GEN_FLAGS[:] = [f'-march={level}' if f.startswith('-march=') else f for f in GEN_FLAGS]

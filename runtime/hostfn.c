@@ -9,6 +9,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef __APPLE__
+#include <mach-o/getsect.h>
+#include <mach-o/ldsyms.h>
+#endif
+
 #include "host.h"
 
 #define MAX_HOSTFN 4096   // dispatch.c holds HOST_CAP / 2 host functions
@@ -20,7 +25,7 @@ __attribute__((section(".ovr$a"), used)) static const RtHostEntry ovr_start[1];
 __attribute__((section(".ovr$z"), used)) static const RtHostEntry ovr_stop[1];
 __attribute__((section(".obs$a"), used)) static const RtHostEntry obs_start[1];
 __attribute__((section(".obs$z"), used)) static const RtHostEntry obs_stop[1];
-#else
+#elif !defined(__APPLE__)
 // ELF: the linker defines __start_<section> and __stop_<section> around a section named like a C identifier. Weak: a
 // build without observers has no such section, and both bounds are then NULL.
 extern const RtHostEntry __start_totk_ovr[] __attribute__((weak)), __stop_totk_ovr[] __attribute__((weak));
@@ -44,8 +49,24 @@ static RtHostEntry added[MAX_ADDED];
 static int nadded;
 static int sealed;
 
-static GuestFn table_find(const RtHostEntry *start, const RtHostEntry *stop, const char *name) {
+static void table_bounds(int observers, const RtHostEntry **start, const RtHostEntry **stop) {
+#ifdef __APPLE__
+    unsigned long size = 0;
+    const char *section = observers ? "totk_obs" : "totk_ovr";
+    const RtHostEntry *entries = (const RtHostEntry *)getsectiondata(&_mh_execute_header, "__DATA", section, &size);
+    *start = entries;
+    *stop = entries ? entries + size / sizeof(*entries) : entries;
+#else
+    *start = observers ? obs_start : ovr_start;
+    *stop = observers ? obs_stop : ovr_stop;
+#endif
+}
+
+static GuestFn table_find(int observers, const char *name) {
+    const RtHostEntry *start, *stop;
+    table_bounds(observers, &start, &stop);
     __asm__("" : "+r"(start), "+r"(stop));   // separate objects: keep the compiler from reasoning about them
+    if (!start || !stop) return NULL;
     for (const RtHostEntry *p = start; p < stop; p++)
         if (p->name && !strcmp(p->name, name)) return p->fn;
     return NULL;
@@ -54,27 +75,31 @@ static GuestFn table_find(const RtHostEntry *start, const RtHostEntry *stop, con
 GuestFn hostfn_override(const char *name) {
     for (int i = 0; i < nadded; i++)
         if (!strcmp(added[i].name, name)) return added[i].fn;
-    return table_find(ovr_start, ovr_stop, name);
+    return table_find(0, name);
 }
 
 GuestFn watch_observer(const char *name);   // KarPur: watch.c, KARPUR_WATCH
 GuestFn hostfn_observer(const char *name) {
-    GuestFn f = table_find(obs_start, obs_stop, name);
+    GuestFn f = table_find(1, name);
     return f ? f : watch_observer(name);
 }
 
 // Linked HOST_OVERRIDE / HOST_OBSERVER entries (the loader reports how many it installed).
 int hostfn_table_size(int observers) {
-    const RtHostEntry *p = observers ? obs_start : ovr_start, *e = observers ? obs_stop : ovr_stop;
+    const RtHostEntry *p, *e;
+    table_bounds(observers, &p, &e);
     __asm__("" : "+r"(p), "+r"(e));
+    if (!p || !e) return 0;
     int n = 0;
     for (; p < e; p++) n += p->name != NULL;
     return n;
 }
 
 const char *hostfn_table_name(int observers, int i) {
-    const RtHostEntry *p = observers ? obs_start : ovr_start, *e = observers ? obs_stop : ovr_stop;
+    const RtHostEntry *p, *e;
+    table_bounds(observers, &p, &e);
     __asm__("" : "+r"(p), "+r"(e));
+    if (!p || !e) return NULL;
     for (; p < e; p++)
         if (p->name && i-- == 0) return p->name;
     return NULL;

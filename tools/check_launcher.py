@@ -34,7 +34,7 @@ LAUNCHER = ROOT / 'launcher'
 STRICT = re.compile(r'\bcfg_(?:value|int|double|bool)\("TOTK_([A-Z_0-9]+)"\)')
 META_ROW = re.compile(r'\{"([A-Z_0-9]+)",\s*"[^"]*",\s*(?:"[^"]*"|NULL),\s*(?:LIVE|RESTART)\}')
 SECTION_ROW = re.compile(r'\{"([A-Z_0-9]+)",\s*"(display|language|audio|input|performance|diagnostics|compatibility|mods)"\}')
-INI_SET = re.compile(r'ini\.Set\("([a-z]+)",\s*"([a-z_0-9]+)"')
+INI_SET = re.compile(r'ini\.Set(?:Default)?\("([a-z]+)",\s*"([a-z_0-9]+)"')
 # A path under the toolchain's bin: how the build names an executable it calls.
 UCRT_EXE = re.compile(r"UCRT\s*/\s*'([A-Za-z0-9._+-]+\.exe)'")
 # Named in the build but never by a launcher build: llvm-ar serves --make-lib and llvm-windres --toolchain, both
@@ -139,8 +139,7 @@ def main():
     readback = (RUNTIME / 'readback_watch.c').read_text(encoding='utf-8')
     guard_default = re.search(r'guard\s*=\s*rt_knob\("READBACK_GUARD",\s*"1"\)', readback)
     guard_writer = re.compile(
-        r'ini\.Set\("performance",\s*"readback_guard",\s*'
-        r'ini\.Get\("readback_guard"\)\s*==\s*"0"\s*\?\s*"0"\s*:\s*"1"\s*\)'
+        r'ini\.SetDefault\("performance",\s*"readback_guard",\s*guard,\s*guard\s*==\s*"0"\s*\)'
     )
     guard_problems = []
     if not guard_default:
@@ -151,7 +150,7 @@ def main():
                            ('Linux', ROOT / 'launcher-linux' / 'Services.cs')):
         if not guard_writer.search(path.read_text(encoding='utf-8')):
             guard_problems.append(f'{platform} launcher does not write the default')
-    check('readback guard', guard_problems, 'enabled by default in runtime and both launchers')
+    check('readback guard', guard_problems, 'runtime default stays on; the launchers preserve an opt-out line')
 
     missing_tools = [t for t in build_tools() if not (ROOT / t).is_file()]
     isolated = []

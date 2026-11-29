@@ -93,10 +93,12 @@ typedef struct { const char *name; GuestFn fn; } RtHostEntry;
 #define RT_CAT(a, b) RT_CAT2(a, b)
 // File-scope declarations; fn must be declared before. The loader binds them by symbol name. The entries of every
 // object file meet in one section per kind, which hostfn.c walks: on PE/COFF ".ovr$m", which the linker sorts between
-// hostfn.c's ".ovr$a" and ".ovr$z" markers; on ELF "totk_ovr", which the linker brackets with __start_totk_ovr and
-// __stop_totk_ovr.
+// hostfn.c's ".ovr$a" and ".ovr$z" markers; on Mach-O "__DATA,totk_ovr", found through getsectiondata; on ELF
+// "totk_ovr", which the linker brackets with __start_totk_ovr and __stop_totk_ovr.
 #ifdef _WIN32
 #define RT_HOST_SECTION(kind) section("." #kind "$m")
+#elif defined(__APPLE__)
+#define RT_HOST_SECTION(kind) section("__DATA,totk_" #kind)
 #else
 #define RT_HOST_SECTION(kind) section("totk_" #kind)
 #endif
@@ -235,6 +237,7 @@ extern const int rt_plugin_count;
 extern const char rt_default_exefs[], rt_default_romfs[], rt_default_profile[];
 extern const uint64_t rt_application_id;                  // the base game's title ID (tools/build_game.py)
 extern const int rt_game_version;                          // the game build: 111 (1.1.1), 121 (1.2.1) or 143 (1.4.3)
+extern const char rt_game_version_text[];                  // display-only target version; does not select runtime constants
 extern const char rt_port_version[];                       // VERSION at the build's root: 0.1.0, 0.1.0+973c626 in a release
 #define RT_V111 (rt_game_version == 111)                    // 1.1.1: its own boot constants and data slots
 #define RT_V143 (rt_game_version >= 143)
