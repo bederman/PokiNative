@@ -10,7 +10,8 @@ Every milestone has a clear goal that can be checked. A milestone counts as done
 | ✅ **M3** | First sign of life | `karpur.exe` starts the game code, reads files from the RomFS and writes logs, still without a picture |
 | ✅ **M4** | First picture | The title screen is rendered through Vulkan |
 | ✅ **M5** | Playable | Walking around, battles, saving and loading work |
-| 🔄 **M6** | PC extras | Higher frame rate, a better picture, settings, an installer, smooth play on other PCs |
+| 🔄 **M6** | Polish | Higher frame rate, a better picture, settings, an installer, smooth play on other PCs |
+| ❌ **M7** | PC Extras | FSR 4,Steam Controller Support,Cheat Menu or Trainer,Ultrawide resolutions,Photo folder for the in-game camera , Mytery Gift support ,Easy Mod Loader,Portable Install |
 
 ## M6 in detail
 
@@ -28,7 +29,11 @@ Every milestone has a clear goal that can be checked. A milestone counts as done
 | 🔄 | Draw distance | The maintainer confirmed the first four model-detail choices for people and Pokémon. The playground now caps both model-detail ranges at 80 m and static town-person choices at 48, without changing pool capacities. Wild Pokémon spawn range and terrain/foliage distance remain separate work. |
 | ✅ | Launcher extras | A look per edition, the current team with icons from the player's own game, a Saves tab, a Mods tab (experimental; files a mod adds and code mods not yet), the launcher itself playable with a controller (#30), and a Graphics card / Docked-Handheld Mode setting |
 | 🔄 | Higher internal resolution and other shapes | The maintainer confirmed five 16:9 render-scale choices (480p through 2160p) in play without growing the game's GPU pool. 450p (800×450) is added for the 0.4.0 candidate and awaits a playtest. Experimental 21:9/32:9 and 4:3/3:2/16:10/9:16 choices have local checks; wider views still need LOD/culling and speech-bubble work, especially at 32:9. |
-| 🔄 | Linux and Steam Deck | The experimental native Linux runtime and Avalonia AppImage launcher build and run on Steam Deck. A Linux memory-sync change improved missing scenery in the maintainer's test. Render-scale, FSR 2, lighting and detail controls are in the 0.4.0 candidate, but the complete AppImage build and Linux gameplay still need testing; reports #71, #78 and #81 remain open. |
+| ✅ | Linux and Steam Deck | The experimental native Linux runtime and Avalonia AppImage launcher build and run on Steam Deck. A Linux memory-sync change improved missing scenery in the maintainer's test. Render-scale, FSR 2, lighting and detail controls are in the 0.4.0 candidate|
+
+## M7 in detail
+
+TBD
 
 ## How we work
 

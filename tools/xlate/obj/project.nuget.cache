@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "q7ZJI3TfguY=",
+  "dgSpecHash": "stAMzaATqaY=",
   "success": true,
-  "projectFilePath": "C:\\Users\\Admin\\Downloads\\PokiNative-main\\tools\\xlate\\totk_xlate.csproj",
+  "projectFilePath": "C:\\Users\\Admin\\Documents\\GitHub\\PokiNative-git\\tools\\xlate\\totk_xlate.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\Admin\\.nuget\\packages\\gommon\\2.8.1.2\\gommon.2.8.1.2.nupkg.sha512",
     "C:\\Users\\Admin\\.nuget\\packages\\humanizer\\3.0.10\\humanizer.3.0.10.nupkg.sha512",

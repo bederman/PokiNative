@@ -32,7 +32,7 @@ If your system cannot mount AppImages with FUSE, use the extraction fallback:
 
 ## Set up the game
 
-In **Setup**, choose an installation folder and select your own base game, update, and `prod.keys` files. An NSP base game also requires a folder containing system NCAs from your own console. An NSP DLC is optional. **Install / update / repair** extracts the embedded source package and runs the build steps. Completed steps are reused on the next attempt.
+In **Setup**, choose an installation folder and select your own base game and `prod.keys`. For an XCI or NSP base game, also select its 4.0.0 update; an NSP additionally needs your console's firmware folder. A RecompLauncher `.nup` contains the selected game title and update, so do not select a separate update; it needs the firmware folder for shared fonts. DLC may be in the NUP or selected as a separate NSP. **Install / update / repair** extracts the embedded source package and runs the build steps. Completed steps are reused on the next attempt.
 
 The AppImage includes Python 3.14 and its required packages, SDL3, hactool, the shader translator, a portable Zig/Clang compiler, Ninja, and the Vulkan, Opus, VPX, and Zstd development libraries needed to build the game. Installing the game on Steam Deck does not require `apt` or `pacman` commands. The first build still needs time and free disk space. Graphics output uses your system's Vulkan driver.
 
@@ -40,9 +40,11 @@ The installation folder needs at least 30 GB of free space. The game, generated 
 
 After a successful build, **Play** starts `build/game/karpur`. The launcher also places a runnable `KarPur-Linux-Launcher.AppImage` in the installation folder and creates application-menu and desktop shortcuts. To use an existing Linux installation, select its project folder in **Setup**. It must have the same `build/game` and `build/profile` structure.
 
+After installation, **Setup > Clean setup files** can remove the generated C, compiler/toolchain copies, and build-only source and intermediate files. It keeps the shader translator, executable and libraries, extracted game data, settings, saves, and shader caches. A later repair or update regenerates the removed build files and takes longer. The launcher package contains the build tools, so this can be done offline while that launcher is available; downloading the launcher again requires Internet access.
+
 ## RecompLauncher
 
-The Linux release includes `recomplauncher.json` both at the AppImage root and beside the folder-package launcher. RecompLauncher can collect your own XCI, the 4.0.0 update, and `prod.keys` (DLC is optional), run the same build headlessly, and start the built game. It cannot ask for the firmware folder needed by an NSP base game, so select an XCI for RecompLauncher setup; the regular Linux Setup page continues to support NSP with firmware.
+The Linux release includes `recomplauncher.json` both at the AppImage root and beside the folder-package launcher. RecompLauncher supports the XCI + update + `prod.keys` workflow, with optional DLC. It cannot request the firmware folder needed by NSP or NUP inputs, so use an XCI with RecompLauncher. The regular Linux Setup page supports NUP when you also select your console's firmware folder.
 
 ## Steam Deck controls
 

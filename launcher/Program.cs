@@ -63,15 +63,18 @@ static class Program
         var inp = new Inputs(Option(args, "--game") ?? "", Option(args, "--update") ?? "",
                              Option(args, "--dlc") ?? "", Option(args, "--keys") ?? "", target,
                              Option(args, "--firmware") ?? "");
-        if (!File.Exists(inp.Base)) return Fail("The base game (.xci or .nsp) given with --game was not found.");
+        if (!File.Exists(inp.Base)) return Fail("The base game (.xci, .nsp, or .nup) given with --game was not found.");
+        bool nup = inp.Base.EndsWith(".nup", StringComparison.OrdinalIgnoreCase);
         bool nsp = inp.Base.EndsWith(".nsp", StringComparison.OrdinalIgnoreCase);
-        if (!nsp && !inp.Base.EndsWith(".xci", StringComparison.OrdinalIgnoreCase))
-            return Fail("The base game must be an .xci or .nsp file.");
-        if (!File.Exists(inp.Update)) return Fail("The update (.nsp) given with --update was not found.");
+        bool xci = inp.Base.EndsWith(".xci", StringComparison.OrdinalIgnoreCase);
+        if (!nup && !nsp && !xci) return Fail("The base game must be an .xci, .nsp, or .nup file.");
+        if (nup && inp.Update != "") return Fail("The NUP package already supplies the game update; do not select a separate update.");
+        if (!nup && !File.Exists(inp.Update)) return Fail("The update (.nsp) given with --update was not found.");
         if (!File.Exists(inp.Keys)) return Fail("The prod.keys given with --keys was not found.");
         if (inp.Dlc != "" && !File.Exists(inp.Dlc)) return Fail("The DLC file given with --dlc was not found.");
         if (inp.Firmware != "" && !Directory.Exists(inp.Firmware)) return Fail("The firmware folder given with --firmware was not found.");
-        if (nsp && inp.Firmware == "") return Fail("An NSP base game needs --firmware <folder> with system .nca files.");
+        if ((nsp || nup) && inp.Firmware == "")
+            return Fail("An NSP or NUP base game needs --firmware <folder> with your console's system NCA files.");
         if (inp.Target == "") return Fail("No target folder.");
 
         string status = "Starting";

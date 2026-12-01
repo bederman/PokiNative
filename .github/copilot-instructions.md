@@ -3,6 +3,7 @@
 ## Language & Communication
 - Always respond in English, regardless of the language used in repository files, comments, or commit history.
 - Keep explanations concise, direct, and focused on actionable code changes.
+- When work is ready for GitHub Desktop, always provide a **GitHub Desktop Summary** and a **GitHub Desktop Description**. Include the changed files and a concise description of the behavior or rule changed, verification performed, and any remaining limitation or next step.
 
 ## Project Context
 - **Overview:** [Briefly describe what this project does in 1–2 sentences]

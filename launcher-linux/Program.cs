@@ -65,18 +65,20 @@ static class Program
             Firmware = Option(args, "--firmware") ?? "",
         };
         if (string.IsNullOrWhiteSpace(state.Target)) return Fail("The --target installation folder is required.");
-        if (!File.Exists(state.Base)) return Fail("The base game given with --game was not found.");
+        if (!File.Exists(state.Base)) return Fail("The base game (.xci, .nsp, or .nup) given with --game was not found.");
         string extension = Path.GetExtension(state.Base);
-        if (!extension.Equals(".xci", StringComparison.OrdinalIgnoreCase) &&
-            !extension.Equals(".nsp", StringComparison.OrdinalIgnoreCase))
-            return Fail("The base game must be an .xci or .nsp file.");
-        if (!File.Exists(state.Update)) return Fail("The update given with --update was not found.");
+        bool nup = extension.Equals(".nup", StringComparison.OrdinalIgnoreCase);
+        bool nsp = extension.Equals(".nsp", StringComparison.OrdinalIgnoreCase);
+        bool xci = extension.Equals(".xci", StringComparison.OrdinalIgnoreCase);
+        if (!nup && !nsp && !xci) return Fail("The base game must be an .xci, .nsp, or .nup file.");
+        if (nup && state.Update != "") return Fail("The NUP package already supplies the game update; do not select a separate update.");
+        if (!nup && !File.Exists(state.Update)) return Fail("The update given with --update was not found.");
         if (!File.Exists(state.Keys)) return Fail("The prod.keys file given with --keys was not found.");
         if (state.Dlc.Length > 0 && !File.Exists(state.Dlc)) return Fail("The DLC file was not found.");
         if (state.Firmware.Length > 0 && !Directory.Exists(state.Firmware))
             return Fail("The firmware folder was not found.");
-        if (extension.Equals(".nsp", StringComparison.OrdinalIgnoreCase) && state.Firmware.Length == 0)
-            return Fail("An NSP base game needs --firmware <folder> with system .nca files.");
+        if ((nsp || nup) && state.Firmware.Length == 0)
+            return Fail("An NSP or NUP base game needs --firmware <folder> with your console's system NCA files.");
 
         void Report(double fraction, string text) =>
             Console.WriteLine($"progress {Math.Clamp(fraction, 0, 1).ToString("0.00", CultureInfo.InvariantCulture)} {text}");

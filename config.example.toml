@@ -3,9 +3,9 @@
 # Keep the single quotes around every path: they let Windows backslashes through unchanged.
 
 [game]
-# Base game dump (NSP or XCI) from your own console
+# Base game dump (NSP or XCI) from your own console, or an updated RecompLauncher NUP package.
 base = 'D:\Switch\Dumps\Scarlet-or-Violet-base.nsp'
-# Latest update (NSP) from your own console
+# Latest update (NSP) from your own console. Set to '' only when base is a NUP that includes the update.
 update = 'D:\Switch\Dumps\Scarlet-or-Violet-update.nsp'
 # DLC (add-on content) from your own console: as many files as you have, or leave the list empty: dlc = []
 dlc = [

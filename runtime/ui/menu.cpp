@@ -706,6 +706,56 @@ static const char *present_note(void) {
     return note;
 }
 
+// The output resolution with the current value inserted where its area puts it when the fixed list lacks it (the Deck
+// profile ships 1280x800): without this the row shows the raw value and the first step lands on the first entry,
+// because opt_choice_list cannot find the value in its list. Also "in use: W x H" when the running scene still has
+// another size than the setting (res_init read TOTK_OUTPUT_RES at start; a change needs a restart).
+static bool row_output_res(void) {
+    static const char *const kRes[] = {
+        "800x450", "854x480", "1280x720", "1920x1080", "2560x1440", "3840x2160", "2560x1080",
+        "3440x1440", "5120x1440", "1440x1080", "1620x1080", "1920x1200", "1080x1920"};
+    static const char *const kResNames[] = {
+        "450p (800 x 450)", "480p (854 x 480)", "720p (1280 x 720)", "1920 x 1080", "1440p (2560 x 1440)",
+        "2160p / 4K (3840 x 2160)", "2560 x 1080 (21:9)", "3440 x 1440 (21:9)", "5120 x 1440 (32:9)",
+        "1440 x 1080 (4:3)", "1620 x 1080 (3:2)", "1920 x 1200 (16:10)", "1080 x 1920 (9:16)"};
+    const int K = (int)(sizeof kRes / sizeof *kRes);
+    int sz[K + 1][2], src[K + 1], n = 0, cw = 0, ch = 0;
+    int cur_ok = sscanf(cfg_value("TOTK_OUTPUT_RES"), "%dx%d", &cw, &ch) == 2;
+    bool listed = false;
+    for (int i = 0; i < K; i++) {
+        int w = 0, h = 0;
+        sscanf(kRes[i], "%dx%d", &w, &h);
+        if (cur_ok && w == cw && h == ch) listed = true;
+        sz[n][0] = w, sz[n][1] = h, src[n] = i, n++;
+    }
+    if (cur_ok && !listed) {   // the current size where its area puts it (row_window_size's pattern)
+        int at = n;
+        while (at > 0 && (long)sz[at - 1][0] * sz[at - 1][1] > (long)cw * ch) at--;
+        memmove(sz[at + 1], sz[at], sizeof sz[0] * (n - at));
+        memmove(src + at + 1, src + at, sizeof src[0] * (n - at));
+        sz[at][0] = cw, sz[at][1] = ch, src[at] = K, n++;
+    }
+    char vals[K + 1][24], shown[K + 1][40];
+    const char *pv[K + 1], *pn[K + 1];
+    for (int i = 0; i < n; i++) {
+        snprintf(vals[i], sizeof vals[i], "%dx%d", sz[i][0], sz[i][1]);
+        if (src[i] == K) snprintf(shown[i], sizeof shown[i], "%d × %d", sz[i][0], sz[i][1]);
+        else snprintf(shown[i], sizeof shown[i], "%s", kResNames[src[i]]);
+        pv[i] = vals[i], pn[i] = shown[i];
+    }
+    unsigned out[2], scene[2];
+    res_sizes(out, scene);
+    char now[24];
+    snprintf(now, sizeof now, "%ux%u", out[0], out[1]);
+    static char note[64];
+    const char *in_use = nullptr;
+    if (strcmp(now, cfg_value("TOTK_OUTPUT_RES"))) {
+        snprintf(note, sizeof note, menu_text(UI_MENU_PRESENT_IN_USE), now);
+        in_use = note;
+    }
+    return opt_choice_list("TOTK_OUTPUT_RES", UI_MENU_OUTPUT_RES, pv, pn, n, UI_MENU_OUTPUT_RES_DESC, -1, in_use);
+}
+
 // ---- the tabs
 // Colour adjustment (vk_color.c): a profile writes the four values (STS78721's presets, issue #136); moving one of them
 // makes the profile Custom.
@@ -740,15 +790,7 @@ static void tab_graphics(float scale) {
     opt_begin("##graphics", scale);
     opt_toggle("TOTK_FULLSCREEN", UI_MENU_FULLSCREEN, UI_MENU_FULLSCREEN_DESC);
     row_window_size();
-    static const char *const output_values[] = {
-        "800x450", "854x480", "1280x720", "1920x1080", "2560x1440", "3840x2160", "2560x1080",
-        "3440x1440", "5120x1440", "1440x1080", "1620x1080", "1920x1200", "1080x1920"};
-    static const char *const output_names[] = {
-        "450p (800 x 450)", "480p (854 x 480)", "720p (1280 x 720)", "1920 x 1080", "1440p (2560 x 1440)",
-        "2160p / 4K (3840 x 2160)", "2560 x 1080 (21:9)", "3440 x 1440 (21:9)", "5120 x 1440 (32:9)",
-        "1440 x 1080 (4:3)", "1620 x 1080 (3:2)", "1920 x 1200 (16:10)", "1080 x 1920 (9:16)"};
-    if (opt_choice_list("TOTK_OUTPUT_RES", UI_MENU_OUTPUT_RES, output_values, output_names,
-                        (int)(sizeof output_values / sizeof *output_values), UI_MENU_OUTPUT_RES_DESC)) {
+    if (row_output_res()) {
         if (!cfg_from_env("TOTK_SVHOST_TEST")) cfg_set("TOTK_SVHOST_TEST", "1");
         opt_save_soon();
     }

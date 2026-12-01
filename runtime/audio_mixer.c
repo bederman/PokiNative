@@ -168,16 +168,40 @@ static void SDLCALL sdl_pull(void *user, SDL_AudioStream *stream, int additional
     }
 }
 
+// What the audio backend is and what it can see - the facts a "no sound" report needs on Linux, where SDL may
+// silently fall back between pipewire, pulseaudio and alsa, and an empty device list means the session exposes no
+// playback device at all (the dummy device then opens without complaint and produces silence).
+static void log_backend(void) {
+    const char *drv = SDL_GetCurrentAudioDriver();
+    rt_log("audio: SDL audio driver '%s'", drv ? drv : "none");
+    int n = 0;
+    SDL_AudioDeviceID *devs = SDL_GetAudioPlaybackDevices(&n);
+    if (!devs) {
+        rt_log("audio: no playback devices visible (%s)", SDL_GetError());
+        return;
+    }
+    rt_log("audio: %d playback device%s visible", n, n == 1 ? "" : "s");
+    for (int i = 0; i < n && i < 8; i++) {
+        const char *name = SDL_GetAudioDeviceName(devs[i]);
+        rt_log("audio: playback %d: %s", i + 1, name ? name : "?");
+    }
+    if (n > 8) rt_log("audio: ... and %d more", n - 8);
+    SDL_free(devs);
+}
+
 static void output_open(Mixer *m, int rate) {
     const char *mode = cfg_get("TOTK_AUDIO");
     if ((mode && !strcmp(mode, "none")) || cfg_get("TOTK_AUDIO_OFF")) {
         rt_log("audio: TOTK_AUDIO=none: mixing without a device");
         return;
     }
+    const char *drv = cfg_get("TOTK_AUDIO_DRIVER");
+    if (drv && *drv) SDL_SetHint(SDL_HINT_AUDIO_DRIVER, drv);   // before the init, like SDL_AUDIODRIVER
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         rt_log("audio: SDL audio init failed (%s): mixing without sound", SDL_GetError());
         return;
     }
+    log_backend();
     SDL_AudioSpec spec = {SDL_AUDIO_F32, 2, rate};
     m->stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, sdl_pull, m);
     if (!m->stream) {
@@ -202,6 +226,70 @@ static void output_open(Mixer *m, int rate) {
     const char *name = SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(m->stream));
     rt_log("audio: SDL device '%s' opened, %d Hz stereo float, prefill %d ms, device period %d frames; the device paces "
            "rendering at %.1f ms queued", name ? name : "?", rate, m->prefill * 5, period, m->target * 1000.0 / rate);
+}
+
+// --probe-audio: what a "no sound" report needs, without the game. The SDL driver in use, the playback devices the
+// session exposes, then a 1 s 440 Hz tone on the default device - a reporter can say whether they hear it.
+int probe_audio(void) {
+    cfg_init();   // the ini, the host lines and the settings dump: the audio report carries its own context
+    const char *want = cfg_get("TOTK_AUDIO_DRIVER");
+    if (want && *want) {
+        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, want);
+        rt_log("probe-audio: trying the SDL audio driver '%s' (TOTK_AUDIO_DRIVER)", want);
+    }
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        rt_log("probe-audio: SDL audio init failed (%s)", SDL_GetError());
+        return 1;
+    }
+    const char *drv = SDL_GetCurrentAudioDriver();
+    rt_log("probe-audio: SDL audio driver '%s'", drv ? drv : "none");
+    int n = 0;
+    SDL_AudioDeviceID *devs = SDL_GetAudioPlaybackDevices(&n);
+    if (devs) {
+        rt_log("probe-audio: %d playback device%s visible", n, n == 1 ? "" : "s");
+        for (int i = 0; i < n; i++) {
+            const char *name = SDL_GetAudioDeviceName(devs[i]);
+            SDL_AudioSpec spec;
+            int frames = 0;
+            SDL_GetAudioDeviceFormat(devs[i], &spec, &frames);
+            rt_log("probe-audio: playback %d: %s (%d Hz x%u %s)", i + 1, name ? name : "?", spec.freq, spec.channels,
+                   SDL_GetAudioFormatName(spec.format));
+        }
+        SDL_free(devs);
+    } else {
+        rt_log("probe-audio: no playback devices visible (%s)", SDL_GetError());
+    }
+    if (!n) {
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+        return 1;
+    }
+    SDL_AudioSpec spec = {SDL_AUDIO_F32, 2, 48000};
+    SDL_AudioStream *s = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+    if (!s) {
+        rt_log("probe-audio: opening the default playback device failed (%s)", SDL_GetError());
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+        return 1;
+    }
+    const char *name = SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(s));
+    rt_log("probe-audio: playing a 1 s 440 Hz tone on '%s' (%d Hz stereo float) - you should hear it now",
+           name ? name : "?", 48000);
+    if (!SDL_ResumeAudioStreamDevice(s)) {
+        rt_log("probe-audio: starting the output failed (%s)", SDL_GetError());
+        SDL_DestroyAudioStream(s);
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+        return 1;
+    }
+    for (int i = 0; i < 48000; i++) {   // 1 s: 440 Hz on both channels, 12 dB below full scale
+        float v = 0.25f * sinf((float)i * (6.2831853f * 440.0f / 48000.0f));
+        float frame[2] = {v, v};
+        SDL_PutAudioStreamData(s, frame, sizeof frame);
+    }
+    SDL_Delay(1200);   // let the device take the tone
+    SDL_DestroyAudioStream(s);
+    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    rt_log("probe-audio: played 48000 frames; if you heard nothing, the session's default device is mute or routed "
+           "elsewhere - the mixer's census (TOTK_TRACE=audio) tells the next step");
+    return 0;
 }
 
 int64_t audio_mixer_pace_ns(AudioRenderer *r, uint64_t now) {

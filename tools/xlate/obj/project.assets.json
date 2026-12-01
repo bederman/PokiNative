@@ -1700,11 +1700,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "C:\\Users\\Admin\\Downloads\\PokiNative-main\\tools\\xlate\\totk_xlate.csproj",
+      "projectUniqueName": "C:\\Users\\Admin\\Documents\\GitHub\\PokiNative-git\\tools\\xlate\\totk_xlate.csproj",
       "projectName": "totk_xlate",
-      "projectPath": "C:\\Users\\Admin\\Downloads\\PokiNative-main\\tools\\xlate\\totk_xlate.csproj",
+      "projectPath": "C:\\Users\\Admin\\Documents\\GitHub\\PokiNative-git\\tools\\xlate\\totk_xlate.csproj",
       "packagesPath": "C:\\Users\\Admin\\.nuget\\packages\\",
-      "outputPath": "C:\\Users\\Admin\\Downloads\\PokiNative-main\\tools\\xlate\\obj\\",
+      "outputPath": "C:\\Users\\Admin\\Documents\\GitHub\\PokiNative-git\\tools\\xlate\\obj\\",
       "projectStyle": "PackageReference",
       "configFilePaths": [
         "C:\\Users\\Admin\\AppData\\Roaming\\NuGet\\NuGet.Config"
@@ -1720,11 +1720,11 @@
           "framework": "net10.0",
           "targetAlias": "net10.0",
           "projectReferences": {
-            "C:\\Users\\Admin\\Downloads\\PokiNative-main\\tools\\vendor\\ryujinx\\src\\Ryujinx.Common\\Ryujinx.Common.csproj": {
-              "projectPath": "C:\\Users\\Admin\\Downloads\\PokiNative-main\\tools\\vendor\\ryujinx\\src\\Ryujinx.Common\\Ryujinx.Common.csproj"
+            "C:\\Users\\Admin\\Documents\\GitHub\\PokiNative-git\\tools\\vendor\\ryujinx\\src\\Ryujinx.Common\\Ryujinx.Common.csproj": {
+              "projectPath": "C:\\Users\\Admin\\Documents\\GitHub\\PokiNative-git\\tools\\vendor\\ryujinx\\src\\Ryujinx.Common\\Ryujinx.Common.csproj"
             },
-            "C:\\Users\\Admin\\Downloads\\PokiNative-main\\tools\\vendor\\ryujinx\\src\\Ryujinx.Graphics.Shader\\Ryujinx.Graphics.Shader.csproj": {
-              "projectPath": "C:\\Users\\Admin\\Downloads\\PokiNative-main\\tools\\vendor\\ryujinx\\src\\Ryujinx.Graphics.Shader\\Ryujinx.Graphics.Shader.csproj"
+            "C:\\Users\\Admin\\Documents\\GitHub\\PokiNative-git\\tools\\vendor\\ryujinx\\src\\Ryujinx.Graphics.Shader\\Ryujinx.Graphics.Shader.csproj": {
+              "projectPath": "C:\\Users\\Admin\\Documents\\GitHub\\PokiNative-git\\tools\\vendor\\ryujinx\\src\\Ryujinx.Graphics.Shader\\Ryujinx.Graphics.Shader.csproj"
             }
           }
         }

@@ -90,6 +90,42 @@ def build_exes():
     return out - {'llvm-ar.exe', 'llvm-windres.exe'}
 
 
+def nvidia_runtime_problems():
+    installer = (LAUNCHER / 'NvidiaRuntimeInstaller.cs').read_text(encoding='utf-8')
+    runtime = (RUNTIME / 'vk_slfg.cpp').read_text(encoding='utf-8')
+    needs = re.search(r'static const wchar_t \*const need\[\]\s*=\s*\{(.*?)\};', runtime, re.S)
+    downloads = re.search(r'static readonly PinnedFile\[\] StreamlineRuntime\s*=\s*\{(.*?)\n    \};',
+                          installer, re.S)
+    licenses = re.search(r'static readonly PinnedFile\[\] StreamlineLicenses\s*=\s*\{(.*?)\n    \};',
+                         installer, re.S)
+    if not needs or not downloads or not licenses:
+        return ['runtime requirements or installer manifest could not be read']
+
+    required = set(re.findall(r'L"([^"]+\.dll)"', needs.group(1)))
+    runtime_files = re.findall(
+        r'new\("([^"]+\.dll)", "bin/x64/[^"]+",\s*\d+,\s*"([A-F0-9]{64})"\)',
+        downloads.group(1))
+    license_files = re.findall(
+        r'new\("([^"]+\.txt)", "[^"]+",\s*\d+,\s*"([A-F0-9]{64})"\)',
+        licenses.group(1))
+    problems = []
+    if required != {name for name, _ in runtime_files}:
+        problems.append('Streamline DLL download list does not match vk_slfg.cpp requirements')
+    if len(runtime_files) != len(required):
+        problems.append('Streamline DLL manifest has duplicate or unpinned entries')
+    if len(license_files) != 3 or len({name for name, _ in license_files}) != 3:
+        problems.append('Streamline license manifest must pin all three license files')
+    for name in ('StreamlineSize', 'StreamlineSha256', 'DlssSize', 'DlssSha256',
+                 'DlssLicenseSize', 'DlssLicenseSha256'):
+        if not re.search(rf'\b{name}\s*=', installer):
+            problems.append(f'{name} is missing')
+    main_form = (LAUNCHER / 'MainForm.cs').read_text(encoding='utf-8')
+    for product in ('NVIDIA DLSS Frame Generation', 'NVIDIA DLSS'):
+        if not re.search(rf'NvidiaLicenseDialog\.ShowFor\(this, "{re.escape(product)}"', main_form):
+            problems.append(f'{product} download has no explicit license-acceptance step')
+    return problems
+
+
 def left_out(paths):
     """The paths of the list that tools/make_launcher.py would not put into payload.zip.
 
@@ -188,6 +224,8 @@ def main():
     if not re.search(r'<SelfContained>\s*true\s*</SelfContained>', proj):
         wrong.append('SelfContained is not true: the player would need the .NET runtime installed')
     check('project', wrong, 'the build properties of the launcher')
+    check('NVIDIA runtime downloads', nvidia_runtime_problems(),
+          'pinned NVIDIA files match the runtime requirements and have an acceptance gate')
 
     if args.payload:
         result = subprocess.run([sys.executable, str(ROOT / 'tools' / 'check_launcher_payload.py')], cwd=ROOT)

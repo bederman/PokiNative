@@ -7,7 +7,7 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your own Pokémon Scarlet or Violet base game (.xci)",
+      "label": "Your own Pokémon Scarlet or Violet cartridge dump (.xci)",
       "role": "game",
       "formats": [{ "type": "file", "extensions": ["xci"], "requires": ["keys"] }]
     },
@@ -38,8 +38,8 @@
   "prepare": {
     "program": ["KarPur-Launcher.exe", "KarPur-Linux-Launcher.AppImage", "KarPur-Launcher-Linux"],
     "args": [
-      "--prepare", "--game", "{input:game}", "--update", "{input:update}",
-      "--keys", "{input:keys}", "--dlc={input:dlc}", "--target", "{install}"
+      "--prepare", "--game={input:game}", "--update={input:update}",
+      "--keys={input:keys}", "--dlc={input:dlc}", "--target", "{install}"
     ],
     "label": "Build PokiNative from your own game files",
     "timeout": 10800,

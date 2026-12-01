@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -15,6 +14,7 @@ partial class MainForm : Form
     readonly Button buildButton = Theme.Button("Build", true, Theme.GlyphBuild),
                     repairButton = Theme.Button("Repair", glyph: Theme.GlyphRepair),
                     cancelButton = Theme.Button("Cancel", glyph: Theme.GlyphStop),
+                    cleanupButton = Theme.Button("Clean setup files", glyph: Theme.GlyphSetup),
                     playButton = Theme.Button("Play", true, Theme.GlyphPlay);
     readonly Bar progress = new();
     readonly Label status = Theme.Label("Choose your files and a target folder, then press Build.", 9.5f, muted: true);
@@ -52,7 +52,7 @@ partial class MainForm : Form
                       gpu = Combo(), opMode = Combo(), shadowRes = Combo(), stutter = Combo(), runAhead = Combo();
     readonly Label gpuNote = Theme.Label("", 9.5f, muted: true);
     readonly Dictionary<Control, Label> rowLabels = new();
-    readonly Button addStreamline = Theme.Button("Add Streamline files", glyph: Theme.GlyphFolder);
+    readonly Button addStreamline = Theme.Button("Download NVIDIA FG files", glyph: Theme.GlyphSetup);
     readonly Label fgNote = Theme.Label("", 9.5f, muted: true);
     readonly Label stutterNote = Theme.Label(
         "Experimental timing changes that can smooth out the hitches when the game streams in Pokémon and "
@@ -99,6 +99,7 @@ partial class MainForm : Form
     string currentPage = "";
     CancellationTokenSource? cancel;
     readonly bool updated;
+    readonly Card cleanupCard = new Card { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
 
     static readonly string SettingsFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KarPur", "launcher.json");
@@ -203,6 +204,7 @@ partial class MainForm : Form
 
         buildButton.Click += async (_, _) => await Build(repair: false);
         repairButton.Click += async (_, _) => await Build(repair: true);
+        cleanupButton.Click += async (_, _) => await Cleanup();
         cancelButton.Click += (_, _) => cancel?.Cancel();
         cancelButton.Enabled = false;
         playButton.Click += (_, _) => Play();
@@ -211,7 +213,7 @@ partial class MainForm : Form
         sharpness.ValueChanged += (_, _) => sharpnessValue.Text = sharpness.Value.ToString();
         saveSettings.Click += (_, _) => SaveGameSettings();
         addDlss.Click += async (_, _) => await DownloadDlss();
-        addStreamline.Click += (_, _) => AddStreamline();
+        addStreamline.Click += async (_, _) => await DownloadFrameGeneration();
         frameGen.SelectedIndexChanged += (_, _) =>
         {
             // frame generation runs on DLAA's picture at the window's size: both follow when it is switched on
@@ -396,8 +398,8 @@ partial class MainForm : Form
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        FileRow(grid, "Base game (.xci or .nsp)", baseBox, () => PickFile(baseBox, "Base game (*.xci;*.nsp)|*.xci;*.nsp|XCI cartridge dump|*.xci|NSP base game (needs firmware)|*.nsp"));
-        FileRow(grid, "Update (.nsp)", updateBox, () => PickFile(updateBox, "Update as NSP|*.nsp"));
+        FileRow(grid, "Base game (.xci, .nsp, or .nup)", baseBox, () => PickFile(baseBox, "Base game (*.xci;*.nsp;*.nup)|*.xci;*.nsp;*.nup|XCI, NSP, or NUP game|*.xci;*.nsp;*.nup"));
+        FileRow(grid, "Update (.nsp; required unless using .nup)", updateBox, () => PickFile(updateBox, "Update as NSP|*.nsp"));
         FileRow(grid, "DLC (.nsp, optional)", dlcBox, () => PickFile(dlcBox, "DLC as NSP|*.nsp"));
         FileRow(grid, "prod.keys", keysBox, () => PickFile(keysBox, "Keys|*.keys|All files|*.*"));
         // Optional: the console's system NCAs for the shared fonts, when the base game is an NSP or an XCI converted from
@@ -414,9 +416,28 @@ partial class MainForm : Form
         var logPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 4, 0, 0), BackColor = Theme.Back };
         logPanel.Controls.Add(log);
 
+        var cleanupText = Theme.Label(
+            "Remove generated C, compiler files, and build-only source files. The game, game data, settings, saves, and shader caches stay.",
+            9.5f, muted: true);
+        cleanupText.Dock = DockStyle.Fill;
+        var cleanupRow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            BackColor = Theme.Card,
+            Padding = new Padding(8),
+        };
+        cleanupRow.Controls.Add(cleanupText);
+        cleanupRow.Controls.Add(cleanupButton);
+        cleanupCard.Controls.Clear();
+        cleanupCard.Controls.Add(cleanupRow);
+        cleanupCard.Visible = false;
+
         page.Controls.Add(logPanel);
         page.Controls.Add(Spacer(10));
         page.Controls.Add(CardOf(buttons, Spacer(16, Theme.Card), progress, statusPanel));
+        page.Controls.Add(Spacer(14));
+        page.Controls.Add(cleanupCard);
         page.Controls.Add(Spacer(14));
         page.Controls.Add(CardOf(grid));
         page.Controls.Add(Header("Setup", "Choose your own dumps and keys and a folder for the game. Everything stays on your PC."));
@@ -604,8 +625,8 @@ partial class MainForm : Form
         if (locked && Value(frameGen) != "0") Select(frameGen, "0", "0");
         bool built = targetBox.Text != "" && File.Exists(Builder.Exe(targetBox.Text));
         antiAliasing.Enabled = built;
-        dlssModel.Enabled = frameGen.Enabled = addStreamline.Enabled = built && !locked;
-        addDlss.Enabled = built && !locked && !dlssDownloading;
+        dlssModel.Enabled = frameGen.Enabled = built && !locked;
+        addStreamline.Enabled = addDlss.Enabled = built && !locked && !dlssDownloading && !frameGenDownloading;
         gpuNote.Text = locked
             ? $"DLAA, DLSS and Frame Generation need an NVIDIA card: locked while \"{name}\" is selected above. AMD FSR 2 remains available."
             : "";
@@ -664,6 +685,74 @@ partial class MainForm : Form
         Select(gpu, wantName, "");
         gpu.Enabled = true;
         UpdateGpuLock();
+    }
+
+    // The settings the game will really use, from --probe-settings (runtime/cfg_probe.c, no game files needed): rows
+    // whose value comes from the device profile or the table are re-selected to what the game resolves on this
+    // machine - the fallbacks above cannot know a Deck profile. Player-set ini values and environment overrides stay
+    // as the ini shows them (the game's F1 menu handles those). Cached per exe and its last write time.
+    Dictionary<string, (string Source, string Value)>? settingsCache;
+    string? settingsCacheExe, settingsCacheStamp;
+
+    async Task<Dictionary<string, (string Source, string Value)>?> ProbeSettings(string exe)
+    {
+        string stamp = File.GetLastWriteTimeUtc(exe).Ticks.ToString();
+        if (settingsCacheExe == exe && settingsCacheStamp == stamp && settingsCache != null) return settingsCache;
+        try
+        {
+            var psi = new ProcessStartInfo(exe, "--probe-settings")
+            {
+                WorkingDirectory = Path.GetDirectoryName(exe)!, RedirectStandardError = true, RedirectStandardOutput = true,
+                UseShellExecute = false, CreateNoWindow = true,
+            };
+            using var p = Process.Start(psi);
+            if (p == null) return null;
+            string output = await p.StandardOutput.ReadToEndAsync();
+            await p.StandardError.ReadToEndAsync();
+            await p.WaitForExitAsync();
+            if (p.ExitCode != 0 || !output.Contains("settings: ok")) return null;
+            var map = new Dictionary<string, (string Source, string Value)>();
+            foreach (Match m in Regex.Matches(output, @"^TOTK_([A-Z_0-9]+) (env|ini|profile|default) (\S+) (live|restart) (.*)\r?$", RegexOptions.Multiline))
+                map[m.Groups[1].Value] = (m.Groups[2].Value, m.Groups[5].Value);
+            if (map.Count == 0) return null;
+            settingsCache = map;
+            settingsCacheExe = exe;
+            settingsCacheStamp = stamp;
+            return map;
+        }
+        catch { return null; }
+    }
+
+    async Task ApplyProbeSettings(string exe)
+    {
+        var map = await ProbeSettings(exe);
+        if (map == null || targetBox.Text == "" || Builder.Exe(targetBox.Text) != exe) return;
+        void SelectProbe(ComboBox c, string key, string fallback)
+        {
+            if (!c.Enabled || !map.TryGetValue(key, out var f) || f.Value == "" || f.Source is not ("profile" or "default")) return;
+            var items = ((string Value, string Name)[])c.Tag!;
+            if (Array.FindIndex(items, x => x.Value.Equals(f.Value, StringComparison.OrdinalIgnoreCase)) < 0)
+                Fill(c, items.Append((f.Value, f.Value.Replace("x", " \u00d7 "))).ToArray());
+            Select(c, f.Value, fallback);
+        }
+        SelectProbe(fpsLimit, "FPS_LIMIT", "60");
+        SelectProbe(windowSize, "WINDOW_SIZE", "1920x1080");
+        SelectProbe(renderScale, "OUTPUT_RES", "1920x1080");
+        SelectProbe(present, "VK_PRESENT", "mailbox");
+        SelectProbe(opMode, "OPERATION_MODE", "docked");
+        SelectProbe(dlssModel, "DLAA_PRESET", "5");
+        SelectProbe(frameGen, "FRAMEGEN", "0");
+        SelectProbe(overlay, "PERF_OVERLAY", "off");
+        SelectProbe(population, "POPULATION", "switch");
+        SelectProbe(peopleShown, "PEOPLE_SHOWN", "12");
+        SelectProbe(shadowRes, "SHADOW_RES", "0");
+        SelectProbe(ao, "AO", "0");
+        SelectProbe(indirectLight, "INDIRECT_LIGHT", "0");
+        SelectProbe(runAhead, "RUN_AHEAD", "2");
+        if (map.TryGetValue("FULLSCREEN", out var fs) && fs.Source is "profile" or "default" && fs.Value != "")
+            fullscreen.Checked = fs.Value == "1";
+        if (map.TryGetValue("REPLAY_ASYNC", out var ra) && ra.Source is "profile" or "default" && ra.Value != "")
+            replayAsync.Checked = ra.Value == "1";
     }
 
     static void Fill(ComboBox c, (string Value, string Name)[] items)
@@ -841,7 +930,7 @@ partial class MainForm : Form
         using var d = new FolderBrowserDialog
         {
             Description = "The folder with your console's system files (.nca), e.g. an emulator's nand\\system\\Contents\\registered. " +
-                          "Only needed when your base game is an .nsp or was converted from one.",
+                          "Required for .nsp or .nup base games; an XCI includes these shared fonts.",
             UseDescriptionForTitle = true,
         };
         if (Directory.Exists(firmwareBox.Text)) d.InitialDirectory = firmwareBox.Text;
@@ -858,16 +947,19 @@ partial class MainForm : Form
     // Messages for what the player can fix before anything runs.
     string? CheckInputs()
     {
-        if (!File.Exists(baseBox.Text)) return "Please choose your base game (.xci or .nsp).";
+        if (!File.Exists(baseBox.Text)) return "Please choose your base game (.xci, .nsp, or .nup).";
+        bool nup = baseBox.Text.EndsWith(".nup", StringComparison.OrdinalIgnoreCase);
         bool nsp = baseBox.Text.EndsWith(".nsp", StringComparison.OrdinalIgnoreCase);
-        if (!baseBox.Text.EndsWith(".xci", StringComparison.OrdinalIgnoreCase) && !nsp)
-            return "The base game must be an .xci file (or an .nsp together with a firmware folder).";
+        bool xci = baseBox.Text.EndsWith(".xci", StringComparison.OrdinalIgnoreCase);
+        if (!nup && !nsp && !xci)
+            return "The base game must be an .xci, .nsp, or .nup file.";
         if (firmwareBox.Text != "" && !Directory.Exists(firmwareBox.Text))
-            return "The firmware folder was not found. Leave the field empty if your base game is a cartridge dump (.xci).";
-        if (nsp && firmwareBox.Text == "")
-            return "A base game as .nsp lacks the system fonts that a cartridge dump (.xci) carries. Choose the folder with your " +
-                   "console's system files (.nca) as \"Firmware folder\", or use an .xci.";
-        if (!File.Exists(updateBox.Text) || !updateBox.Text.EndsWith(".nsp", StringComparison.OrdinalIgnoreCase))
+            return "The firmware folder was not found. Leave it empty for an XCI base game.";
+        if ((nsp || nup) && firmwareBox.Text == "")
+            return "An .nsp or .nup does not include the shared system fonts. Choose the folder with your console's system files (.nca).";
+        if (nup && updateBox.Text != "")
+            return "The NUP package already supplies the game update. Clear the separate update field.";
+        if (!nup && (!File.Exists(updateBox.Text) || !updateBox.Text.EndsWith(".nsp", StringComparison.OrdinalIgnoreCase)))
             return "Please choose the update (.nsp).";
         if (dlcBox.Text != "" && (!File.Exists(dlcBox.Text) || !dlcBox.Text.EndsWith(".nsp", StringComparison.OrdinalIgnoreCase)))
             return "The DLC file was not found or is not an .nsp. Leave the field empty if you have no DLC.";
@@ -920,9 +1012,42 @@ partial class MainForm : Form
         }
     }
 
+    async Task Cleanup()
+    {
+        if (cancel != null || targetBox.Text == "" || !File.Exists(Builder.Exe(targetBox.Text))) return;
+        if (MessageBox.Show(this,
+                "This removes generated C, intermediate objects, copied compiler/tool files, and build source files.\n\n"
+                + "The game executable, required game data, settings, saves, and shader caches are preserved.\n\n"
+                + "A later rebuild will take longer because those files must be unpacked and generated again.",
+                "Free disk space?", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            return;
+
+        cleanupCard.Enabled = false;
+        log.Clear();
+        status.ForeColor = Theme.Muted;
+        status.Text = "Cleaning up build-only files …";
+        try
+        {
+            await Task.Run(() => Builder.CleanupBuildFiles(targetBox.Text));
+            status.Text = "Build-only files removed. The game, saves, and settings were kept.";
+            status.ForeColor = Theme.Text;
+        }
+        catch (Exception e)
+        {
+            status.Text = "Could not clean setup files: " + e.Message;
+            status.ForeColor = Theme.Error;
+            MessageBox.Show(this, e.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            cleanupCard.Enabled = true;
+            Refresh_();
+        }
+    }
+
     void SetBusy(bool busy)
     {
-        buildButton.Enabled = repairButton.Enabled = checkUpdate.Enabled = installUpdate.Enabled = !busy;
+        buildButton.Enabled = repairButton.Enabled = cleanupButton.Enabled = checkUpdate.Enabled = installUpdate.Enabled = !busy;
         cancelButton.Enabled = busy;
         playButton.Enabled = !busy && File.Exists(Builder.Exe(targetBox.Text));
         foreach (var t in new[] { baseBox, updateBox, dlcBox, keysBox, targetBox }) t.ReadOnly = busy;
@@ -935,6 +1060,8 @@ partial class MainForm : Form
         playButton.Enabled = cancel == null && built;
         repairButton.Enabled = cancel == null && built;
         buildButton.Enabled = cancel == null;
+        cleanupCard.Visible = built;
+        cleanupButton.Enabled = cancel == null;
         buildButton.Text = built ? "Rebuild" : "Build";
         if (cancel == null && status.ForeColor == Theme.Muted)
             status.Text = built ? "Ready to play. Rebuild or Repair only when something is missing or after a change."
@@ -1042,14 +1169,26 @@ partial class MainForm : Form
         DlssStatus();
         FgStatus();
         _ = DetectGpus(built ? Builder.Exe(targetBox.Text) : "", built ? ini.Get("gpu_name") : null);
+        if (built) _ = ApplyProbeSettings(Builder.Exe(targetBox.Text));
     }
 
-    // ---- DLSS Frame Generation: NVIDIA Streamline's files are NVIDIA's; the player adds their own copies next to
-    // karpur.exe (games with DLSS Frame Generation ship them). Windows' hardware-accelerated GPU scheduling must be on.
+    // ---- DLSS Frame Generation: Streamline is downloaded from NVIDIA only after the player accepts its licenses.
 
-    static readonly string[] StreamlineFiles =
-        { "sl.interposer.dll", "sl.common.dll", "sl.dlss_g.dll", "sl.reflex.dll", "sl.pcl.dll", "nvngx_dlssg.dll" };
+    static readonly string[] StreamlineFiles = NvidiaRuntimeInstaller.StreamlineRuntimeNames.ToArray();
+    static readonly (string Name, string Url)[] DlssLicenses =
+    {
+        ("NVIDIA DLSS SDK license", "https://github.com/NVIDIA/DLSS/blob/v310.9.16/LICENSE.txt"),
+    };
+    static readonly (string Name, string Url)[] FrameGenerationLicenses =
+    {
+        ("NVIDIA Streamline SDK license", "https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/license.txt"),
+        ("NVIDIA DLSS SDK license", "https://github.com/NVIDIA/DLSS/blob/v310.9.16/LICENSE.txt"),
+        ("NVIDIA NGX SDK license", "https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/external/ngx-sdk/license.txt"),
+        ("NVIDIA Reflex SDK license", "https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/external/reflex-sdk-vk/reflex.license.txt"),
+    };
     bool loadingGame;
+    bool dlssDownloading;
+    bool frameGenDownloading;
 
     static bool HagsOn()
     {
@@ -1067,8 +1206,8 @@ partial class MainForm : Form
         string dir = Path.GetDirectoryName(Builder.Exe(targetBox.Text))!;
         var missing = StreamlineFiles.Where(f => !File.Exists(Path.Combine(dir, f))).ToList();
         var notes = new List<string>();
-        if (missing.Count > 0) notes.Add("Missing next to karpur.exe: " + string.Join(", ", missing) + ". Add them with the button "
-                                         + "(a game with DLSS Frame Generation has them; PokiNative does not include them).");
+        if (missing.Count > 0) notes.Add("Missing next to karpur.exe: " + string.Join(", ", missing)
+                                         + ". Download them directly from NVIDIA with the button (about 320 MiB the first time).");
         if (!File.Exists(DlssPath())) notes.Add("Frame generation also needs nvngx_dlss.dll (Anti-aliasing above).");
         if (!HagsOn()) notes.Add("Turn on Windows' hardware-accelerated GPU scheduling (Settings > System > Display > Graphics) "
                                  + "and restart the PC.");
@@ -1077,48 +1216,11 @@ partial class MainForm : Form
                       + "Needs V-Sync off (Frame sync).";
     }
 
-    void AddStreamline()
-    {
-        using var dlg = new FolderBrowserDialog { Description = "Choose the folder that holds sl.interposer.dll and the other Streamline files" };
-        if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        string dir = Path.GetDirectoryName(Builder.Exe(targetBox.Text))!;
-        int copied = 0;
-        var notFound = new List<string>();
-        try
-        {
-            foreach (string f in StreamlineFiles)
-            {
-                string src = Path.Combine(dlg.SelectedPath, f);
-                if (!File.Exists(src)) { notFound.Add(f); continue; }
-                // a check against picking the wrong files, not a trust decision (see AddDlss): NVIDIA's certificate name
-                string signer;
-#pragma warning disable SYSLIB0057
-                try { signer = System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(src).Subject; }
-                catch { signer = ""; }
-#pragma warning restore SYSLIB0057
-                if (!signer.Contains("NVIDIA Corporation")) { notFound.Add(f + " (not signed by NVIDIA)"); continue; }
-                File.Copy(src, Path.Combine(dir, f), true);
-                copied++;
-            }
-            FgStatus();
-            settingsNote.Text = $"Copied {copied} Streamline file(s)." + (notFound.Count > 0 ? " Not in that folder: " + string.Join(", ", notFound) + "." : "");
-        }
-        catch (Exception e) { settingsNote.Text = "Could not copy: " + e.Message; }
-    }
-
-    // NVIDIA's release DLL is fetched only when the player presses the button. It is not bundled with KarPur.
-    // Pin the version, size and SHA-256 together so a changed or incomplete download never replaces a working DLL.
-    const string DlssVersion = "310.9.16";
-    const string DlssUrl = "https://raw.githubusercontent.com/NVIDIA/DLSS/v310.9.16/lib/Windows_x86_64/rel/nvngx_dlss.dll";
-    const long DlssSize = 58956912;
-    const string DlssSha256 = "D00B5B0AB29C3CA101B70C3A5ECB3A01B7EF33766A3383A28A18623083E6123E";
-    bool dlssDownloading;
-
     string DlssPath() => Path.Combine(Path.GetDirectoryName(Builder.Exe(targetBox.Text))!, "nvngx_dlss.dll");
 
     void DlssStatus()
     {
-        if (dlssDownloading) return;
+        if (dlssDownloading || frameGenDownloading) return;
         if (targetBox.Text == "" || !File.Exists(Builder.Exe(targetBox.Text))) { dlssNote.Text = ""; return; }
         if (Value(antiAliasing) == "2")
         {
@@ -1139,56 +1241,44 @@ partial class MainForm : Form
 
     async Task DownloadDlss()
     {
-        if (dlssDownloading || targetBox.Text == "" || !File.Exists(Builder.Exe(targetBox.Text))) return;
-        string destination = DlssPath();
-        var existing = File.Exists(destination) ? FileVersionInfo.GetVersionInfo(destination) : null;
-        if (existing != null && new Version(existing.FileMajorPart, existing.FileMinorPart, existing.FileBuildPart, existing.FilePrivatePart)
-            > new Version(310, 9, 16, 0))
-        {
-            dlssNote.Text = "A newer DLSS version is already installed. Kept that file.";
-            return;
-        }
-        string temporary = destination + "." + Guid.NewGuid().ToString("N") + ".download";
+        if (dlssDownloading || frameGenDownloading || targetBox.Text == "" || !File.Exists(Builder.Exe(targetBox.Text))) return;
+        if (!NvidiaLicenseDialog.ShowFor(this, "NVIDIA DLSS", DlssLicenses)) return;
         dlssDownloading = true;
-        addDlss.Enabled = false;
+        UpdateGpuLock();
         try
         {
-            dlssNote.Text = $"Downloading NVIDIA DLSS {DlssVersion} …";
-            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("KarPur-Launcher/" + Program.Version);
-            using var response = await http.GetAsync(DlssUrl, HttpCompletionOption.ResponseHeadersRead);
-            response.EnsureSuccessStatusCode();
-            await using var source = await response.Content.ReadAsStreamAsync();
-            await using var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1024 * 1024, true);
-            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            byte[] buffer = new byte[1024 * 1024];
-            long received = 0;
-            int shown = -5;
-            int count;
-            while ((count = await source.ReadAsync(buffer)) != 0)
-            {
-                received += count;
-                if (received > DlssSize) throw new InvalidDataException("NVIDIA's download is larger than expected.");
-                hash.AppendData(buffer, 0, count);
-                await output.WriteAsync(buffer.AsMemory(0, count));
-                int percent = (int)(received * 100 / DlssSize);
-                if (percent >= shown + 5) { dlssNote.Text = $"Downloading NVIDIA DLSS {DlssVersion}: {percent}%"; shown = percent; }
-            }
-            await output.FlushAsync();
-            if (received != DlssSize || !Convert.ToHexString(hash.GetHashAndReset()).Equals(DlssSha256, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("NVIDIA's download did not match its pinned size and SHA-256. The existing DLL was kept.");
-            output.Close();
-            File.Move(temporary, destination, true);
-            dlssDownloading = false;
+            string directory = Path.GetDirectoryName(Builder.Exe(targetBox.Text))!;
+            string result = await NvidiaRuntimeInstaller.InstallDlssAsync(directory, message => dlssNote.Text = message);
             DlssStatus();
             FgStatus();
-            settingsNote.Text = $"NVIDIA DLSS {DlssVersion} is ready. Choose DLAA or DLSS above and save settings to use it.";
+            settingsNote.Text = result + " Choose DLAA or DLSS above and save settings to use it.";
         }
-        catch (Exception e) { dlssNote.Text = "Could not download DLSS: " + e.Message; }
+        catch (Exception e) { dlssNote.Text = "NVIDIA DLSS operation failed: " + e.Message; }
         finally
         {
-            try { if (File.Exists(temporary)) File.Delete(temporary); } catch { }
             dlssDownloading = false;
+            UpdateGpuLock();
+        }
+    }
+
+    async Task DownloadFrameGeneration()
+    {
+        if (dlssDownloading || frameGenDownloading || targetBox.Text == "" || !File.Exists(Builder.Exe(targetBox.Text))) return;
+        if (!NvidiaLicenseDialog.ShowFor(this, "NVIDIA DLSS Frame Generation", FrameGenerationLicenses)) return;
+        frameGenDownloading = true;
+        UpdateGpuLock();
+        try
+        {
+            string directory = Path.GetDirectoryName(Builder.Exe(targetBox.Text))!;
+            string result = await NvidiaRuntimeInstaller.InstallFrameGenerationAsync(directory, message => fgNote.Text = message);
+            FgStatus();
+            DlssStatus();
+            settingsNote.Text = result + " Choose a frame-generation mode and save settings to use it.";
+        }
+        catch (Exception e) { fgNote.Text = "NVIDIA Frame Generation setup failed: " + e.Message; }
+        finally
+        {
+            frameGenDownloading = false;
             UpdateGpuLock();
         }
     }

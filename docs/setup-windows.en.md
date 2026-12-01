@@ -5,7 +5,7 @@ Deutsche Fassung: [setup-windows.md](setup-windows.md).
 This guide takes you from an empty PC to the running game, with no prior knowledge needed. You build everything yourself from your own game.
 
 **What you need:**
-- *Pokémon Violet* with update **4.0.0**, dumped from your own console, and `prod.keys` from the same console. How to get these is not covered here. Scarlet and other versions are not tested.
+- Either *Pokémon Violet* with update **4.0.0** as an XCI/NSP plus its separate update NSP, or an updated `.nup` package. You also need `prod.keys` and your console's firmware folder for NSP/NUP shared fonts. RecompLauncher setup accepts XCI only; NUP is supported by PokiNative's own launcher and manual setup. How to get these is not covered here. Scarlet and other versions are not tested.
 - Windows and a graphics card with a current Vulkan driver.
 - About **30 GB of free space** during setup. About 12 GB stay in use afterwards.
 - About 1 to 2 hours, most of it waiting.
@@ -122,7 +122,9 @@ copy config.example.toml config.local.toml
 notepad config.local.toml
 ```
 
-Enter the **paths** to the base game, the update and `prod.keys`, and save. If you have no DLC, write `dlc = []`. Git ignores this file, so it stays with you.
+Enter the **paths** to the base game, the update and `prod.keys`, and save. For a NUP package, set `update = ''`; the package supplies the game update. For NSP/NUP, select your firmware folder in the launcher or pass it to the setup tools. If you have no separate DLC, write `dlc = []`. Git ignores this file, so it stays with you.
+
+For NUP or NSP manual setup, you need to supply your firmware folder when extracting the shared fonts. For an XCI, the system fonts come from the cartridge image and no firmware argument is needed.
 
 ## 5. Unpack the game files
 
@@ -137,12 +139,18 @@ Expected output: a report between two lines of `=====`. A line with `error:` usu
 Get the system fonts (a few seconds):
 
 ```
-.venv\Scripts\python tools\extract_fonts.py
+.venv\Scripts\python tools\extract_fonts.py --firmware "D:\Switch\Firmware\registered"
 ```
 
 Expected output: among others, six lines from `font 0 standard: ... bytes` to `font 5 nintendo-extension: ... bytes`.
 
-Build the hactool tool, which merges the base game and the update (under a minute):
+If your base game is an XCI, run the command without `--firmware`:
+
+```
+.venv\Scripts\python tools\extract_fonts.py
+```
+
+For XCI/NSP inputs, build hactool, which merges the base game and update (under a minute). Skip this step for NUP:
 
 ```
 .venv\Scripts\python tools\build_hactool.py

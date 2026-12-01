@@ -66,13 +66,55 @@ Put(source, "bad source\n", oldSource);
 Unpack(false);
 Check(File.ReadAllText(source) == "new source\n" && File.GetLastWriteTimeUtc(source) > oldObject,
       "modified source is restored with current date");
+
+// The Windows cleanup action removes only rebuild-time directories and files.
+string cleanupTarget = Path.Combine(AppContext.BaseDirectory, "cleanup installation");
+string cleanupRoot = Path.Combine(cleanupTarget, "KarPur");
+void CleanupPut(string relative, string text) {
+    string path = Path.Combine(cleanupRoot, relative.Replace('/', Path.DirectorySeparatorChar));
+    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+    File.WriteAllText(path, text);
+}
+CleanupPut("build/game/karpur.exe", "synthetic game");
+CleanupPut("build/game/romfs-index.bin", "synthetic index");
+CleanupPut("build/game/shader-prepared.bin", "synthetic shader cache");
+CleanupPut("build/game/karpur.ini", "synthetic settings");
+CleanupPut("build/xlate/totk_xlate.exe", "synthetic shader translator");
+CleanupPut("build/setup_state.json", "synthetic setup state");
+CleanupPut("build/profile/save/user/main", "synthetic save");
+CleanupPut("generated/main/main_0000.c", "synthetic generated source");
+CleanupPut("build/lift/obj/main.o", "synthetic intermediate");
+CleanupPut("build/game/obj/runtime.o", "synthetic intermediate");
+CleanupPut("build/game/build.ninja", "synthetic build file");
+CleanupPut("tools/setup_build.py", "synthetic build source");
+CleanupPut("runtime/platform/windows.c", "synthetic runtime source");
+CleanupPut("toolchain/msys2/bin/clang.exe", "synthetic compiler");
+CleanupPut("python/python.exe", "synthetic Python");
+var cleanup = builder.GetMethod("CleanupBuildFiles", BindingFlags.Public | BindingFlags.Static)!;
+cleanup.Invoke(null, new object[] { cleanupTarget });
+Check(!Directory.Exists(Path.Combine(cleanupRoot, "generated")) &&
+      !Directory.Exists(Path.Combine(cleanupRoot, "build", "lift")) &&
+      !Directory.Exists(Path.Combine(cleanupRoot, "toolchain")) &&
+      !Directory.Exists(Path.Combine(cleanupRoot, "tools")) &&
+      !Directory.Exists(Path.Combine(cleanupRoot, "python")),
+      "Windows cleanup removes generated code, intermediates, tools and Python");
+Check(File.Exists(Path.Combine(cleanupRoot, "build", "xlate", "totk_xlate.exe")),
+      "Windows cleanup preserves the shader translator");
+Check(File.Exists(Path.Combine(cleanupRoot, "build", "game", "karpur.exe")) &&
+      File.Exists(Path.Combine(cleanupRoot, "build", "game", "romfs-index.bin")) &&
+      File.Exists(Path.Combine(cleanupRoot, "build", "game", "shader-prepared.bin")) &&
+      File.Exists(Path.Combine(cleanupRoot, "build", "game", "karpur.ini")) &&
+      File.Exists(Path.Combine(cleanupRoot, "build", "setup_state.json")) &&
+      File.Exists(Path.Combine(cleanupRoot, "build", "profile", "save", "user", "main")),
+      "Windows cleanup preserves executable, shader cache, settings, setup state and saves");
 Console.WriteLine("every payload check passed");
 '''
 
 
 def main():
     (ROOT / 'build').mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='launcher-payload-check-', dir=ROOT / 'build') as tmp:
+    with tempfile.TemporaryDirectory(prefix='launcher-payload-check-', dir=ROOT / 'build',
+                                     ignore_cleanup_errors=True) as tmp:
         work = Path(tmp)
         payload = work / 'payload.zip'
         with zipfile.ZipFile(payload, 'w') as archive:

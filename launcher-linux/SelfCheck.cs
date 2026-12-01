@@ -103,6 +103,70 @@ static class SelfCheck
             Check(start.ArgumentList.SequenceEqual(new[] { "--exefs", Path.Combine(root, "game", "extracted", "update", "exefs"),
                 "--romfs", Path.Combine(root, "game", "romfs"), "--profile", Install.Profile(root) }),
                 "native launch uses transferable game paths");
+            string cleanupRoot = Path.Combine(root, "cleanup-install");
+            void WriteCleanupFile(string relative, string contents)
+            {
+                string path = Path.Combine(cleanupRoot, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, contents);
+            }
+            WriteCleanupFile("build/game/karpur", "synthetic game");
+            WriteCleanupFile("build/game/romfs-index.bin", "synthetic index");
+            WriteCleanupFile("build/game/libSDL3.so.0", "synthetic runtime library");
+            WriteCleanupFile("build/game/shader-prepared.bin", "synthetic shader cache");
+            WriteCleanupFile("build/game/karpur.ini", "synthetic settings");
+            WriteCleanupFile("build/xlate/totk_xlate", "synthetic shader translator");
+            WriteCleanupFile("KarPur-Linux-Launcher.AppImage", "synthetic launcher");
+            WriteCleanupFile("build/setup_state.json", "synthetic setup state");
+            WriteCleanupFile("build/profile/save/user/main", "synthetic save");
+            WriteCleanupFile("game/extracted/update/exefs/main", "synthetic executable data");
+            WriteCleanupFile("game/romfs/romfs.bin", "synthetic game data");
+            WriteCleanupFile("game/firmware/shared-fonts/font.dat", "synthetic shared font");
+            WriteCleanupFile("game/dlc/1/content.bin", "synthetic optional DLC");
+            WriteCleanupFile("generated/main/main_0000.c", "synthetic generated source");
+            WriteCleanupFile("build/lift/obj/main.o", "synthetic intermediate");
+            WriteCleanupFile("build/game/obj/runtime.o", "synthetic intermediate");
+            WriteCleanupFile("build/game/build.ninja", "synthetic build file");
+            WriteCleanupFile("tools/setup_build.py", "synthetic build source");
+            WriteCleanupFile("recomp/gen.py", "synthetic build source");
+            WriteCleanupFile("runtime/platform/linux.c", "synthetic build source");
+            WriteCleanupFile("launcher-linux/MainWindow.cs", "synthetic launcher source");
+            WriteCleanupFile("toolchain/portable/bin/clang", "synthetic compiler");
+            WriteCleanupFile("build/xlate/totk_xlate", "synthetic translator");
+            Install.CleanupBuildFiles(cleanupRoot);
+            Check(!Directory.Exists(Path.Combine(cleanupRoot, "generated")) &&
+                !Directory.Exists(Path.Combine(cleanupRoot, "build", "lift")) &&
+                !Directory.Exists(Path.Combine(cleanupRoot, "toolchain")) &&
+                !Directory.Exists(Path.Combine(cleanupRoot, "tools")),
+                "build cleanup removes generated code, intermediates, and setup tools");
+            Check(File.Exists(Path.Combine(cleanupRoot, "build", "game", "karpur")) &&
+                File.Exists(Path.Combine(cleanupRoot, "build", "game", "romfs-index.bin")) &&
+                File.Exists(Path.Combine(cleanupRoot, "build", "game", "libSDL3.so.0")) &&
+                File.Exists(Path.Combine(cleanupRoot, "build", "game", "shader-prepared.bin")) &&
+                File.Exists(Path.Combine(cleanupRoot, "build", "game", "karpur.ini")) &&
+                File.Exists(Path.Combine(cleanupRoot, "build", "xlate", "totk_xlate")) &&
+                File.Exists(Path.Combine(cleanupRoot, "KarPur-Linux-Launcher.AppImage")) &&
+                File.Exists(Path.Combine(cleanupRoot, "build", "setup_state.json")) &&
+                File.Exists(Path.Combine(cleanupRoot, "build", "profile", "save", "user", "main")) &&
+                File.Exists(Path.Combine(cleanupRoot, "game", "extracted", "update", "exefs", "main")) &&
+                File.Exists(Path.Combine(cleanupRoot, "game", "romfs", "romfs.bin")) &&
+                File.Exists(Path.Combine(cleanupRoot, "game", "firmware", "shared-fonts", "font.dat")) &&
+                File.Exists(Path.Combine(cleanupRoot, "game", "dlc", "1", "content.bin")) &&
+                File.Exists(Path.Combine(cleanupRoot, "launcher-linux", "MainWindow.cs")),
+                "build cleanup preserves the launcher, runtime data, settings, shader cache, and saves");
+            bool refusedRootCleanup = false;
+            try { Install.CleanupBuildFiles("/"); }
+            catch (IOException) { refusedRootCleanup = true; }
+            Check(refusedRootCleanup, "build cleanup refuses filesystem roots");
+            string sourceRoot = Path.Combine(root, "source-checkout");
+            Directory.CreateDirectory(Path.Combine(sourceRoot, ".git"));
+            string sourceExe = Path.Combine(sourceRoot, "build", "game", "karpur");
+            Directory.CreateDirectory(Path.GetDirectoryName(sourceExe)!);
+            File.WriteAllText(sourceExe, "synthetic game");
+            bool refusedCheckoutCleanup = false;
+            try { Install.CleanupBuildFiles(sourceRoot); }
+            catch (IOException) { refusedCheckoutCleanup = true; }
+            Check(refusedCheckoutCleanup, "build cleanup refuses Git checkouts");
             Check(Install.StartInfo(root, true).Environment["KARPUR_DECK_CONTROLS"] == "1",
                 "Steam Deck launch enables the controller preset");
             Install.MarkPrepared(root);

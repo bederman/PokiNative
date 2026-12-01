@@ -10,7 +10,8 @@ Output for the launcher, one line each: "STEP <n> <total> <key>" when a step beg
 second run redoes what is missing or changed, which is the launcher's Repair and update), "LOG <text>" for everything the tools print (also in build/setup.log), "DONE <path of karpur.exe>" at the end, or
 "ERROR <step> <text>" and exit code 1. No key values are ever printed.
 
-  python tools/setup_build.py --base GAME.xci|GAME.nsp --update UPDATE.nsp [--dlc DLC.nsp] --keys prod.keys
+  python tools/setup_build.py --base GAME.xci|GAME.nsp --update UPDATE.nsp --keys prod.keys [--firmware FOLDER]
+  python tools/setup_build.py --base GAME.nup --keys prod.keys --firmware FOLDER [--dlc DLC.nsp]
 """
 
 import argparse
@@ -26,6 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 import toolchain_msys2  # noqa: E402
+import nup  # noqa: E402
 
 STATE = ROOT / 'build' / 'setup_state.json'
 LOG = ROOT / 'build' / 'setup.log'
@@ -66,15 +68,28 @@ def check(a):
     """The inputs are what they claim to be; nothing is read from them beyond a few header bytes."""
     if not a.base.is_file():
         raise StepError(f'base game not found: {a.base}')
+    is_nup = a.base.suffix.lower() == '.nup'
     is_xci = a.base.suffix.lower() == '.xci' and magic(a.base, 0x100, b'HEAD')
     is_nsp = a.base.suffix.lower() == '.nsp' and magic(a.base, 0, b'PFS0')
     if a.firmware and not a.firmware.is_dir():
         raise StepError(f'firmware folder not found: {a.firmware}')
-    if not is_xci and not (is_nsp and a.firmware):
+    if is_nup:
+        if a.update:
+            raise StepError('a NUP package already supplies the game update; do not select a separate update')
+        if not a.firmware:
+            raise StepError('a NUP package does not include the shared system fonts; select your firmware folder')
+        try:
+            with nup.Package(a.base) as package:
+                package.game_title()
+        except nup.NupError as e:
+            raise StepError(str(e)) from None
+    elif not is_xci and not (is_nsp and a.firmware):
         raise StepError('the base game must be an XCI dump (its system fonts come from the cartridge image); a base game '
-                        'as NSP needs a firmware folder too (the launcher\'s "Firmware folder": the folder of your '
-                        'console\'s system NCA files, e.g. an emulator\'s nand/system/Contents/registered)')
-    for kind, p in [('update', a.update)] + [('dlc', d) for d in a.dlc]:
+                        'as NSP needs a firmware folder too; a NUP package needs the folder of your console\'s system '
+                        'NCA files for shared fonts')
+    if not is_nup and not a.update:
+        raise StepError('an XCI or NSP base game needs its separate update (.nsp)')
+    for kind, p in ([('update', a.update)] if a.update else []) + [('dlc', d) for d in a.dlc]:
         if not p.is_file():
             raise StepError(f'{kind} not found: {p}')
         if p.suffix.lower() != '.nsp' or not magic(p, 0, b'PFS0'):
@@ -92,8 +107,9 @@ def check(a):
             raise StepError(f'{what} is missing ({p}): the release folder is incomplete')
     q = lambda p: "'" + str(p.resolve()) + "'" if WIN else json.dumps(str(p.resolve()), ensure_ascii=False)
     dlc = ', '.join(q(d) for d in a.dlc)
+    update = q(a.update) if a.update else '""'
     (ROOT / 'config.local.toml').write_text(
-        f'# Written by tools/setup_build.py\n[game]\nbase = {q(a.base)}\nupdate = {q(a.update)}\ndlc = [{dlc}]\n\n'
+        f'# Written by tools/setup_build.py\n[game]\nbase = {q(a.base)}\nupdate = {update}\ndlc = [{dlc}]\n\n'
         f'[keys]\nprod = {q(a.keys)}\n', encoding='utf-8')
 
 
@@ -188,10 +204,10 @@ def ninja_progress(line):
 # What each step reads from this folder (globs below ROOT): a release that changes them reruns the step, and the steps
 # that use its result (DEPENDENTS). What each step leaves: missing, the step runs again (the launcher's Repair).
 STEP_INPUTS = {
-    'extract': ['tools/extract.py', 'tools/switchfs.py', 'tools/nso.py'],
+    'extract': ['tools/extract.py', 'tools/switchfs.py', 'tools/nso.py', 'tools/nup.py'],
     'fonts': ['tools/extract_fonts.py'],
-    'romfs': ['tools/extract_romfs.py', 'tools/romfs_index.py'],
-    'dlc': ['tools/extract_dlc.py'],
+    'romfs': ['tools/extract_romfs.py', 'tools/romfs_index.py', 'tools/nup.py'],
+    'dlc': ['tools/extract_dlc.py', 'tools/nup.py'],
     'menu': ['tools/data/ui_patch_violet_4.0.0.txt'],
     'fps': ['tools/fps_patches.py', 'tools/sv_host_targets.py', 'tools/data/violet_host_targets_v400.txt'],
     'icon': ['tools/game_icon.py'],
@@ -206,10 +222,11 @@ STEP_OUTPUTS = {
     'menu': ['game/ui_patch.txt'],
     'fps': ['build/fps_patches.txt', 'build/sv_host_targets.txt', 'build/svhost_supported.txt'],
     'build': [EXE.relative_to(ROOT).as_posix()],
+    'lift': ['generated/layout.json'],
     'shaders': ['build/game/shader-prepared.bin'],
 }
 DEPENDENTS = {
-    'extract': ['fps', 'lift', 'build', 'selftest'],
+    'extract': ['romfs', 'dlc', 'fps', 'lift', 'build', 'selftest'],
     'romfs': ['build', 'selftest'],
     'fps': ['lift', 'build', 'selftest'],
     'icon': ['build', 'selftest'],
@@ -249,7 +266,8 @@ def cleanup():
 
 
 def fingerprint(a):
-    parts = [str(p.resolve()) + ':' + str(p.stat().st_size) for p in [a.base, a.update, *a.dlc, a.keys] if p.is_file()]
+    parts = [str(p.resolve()) + ':' + str(p.stat().st_size) + ':' + str(p.stat().st_mtime_ns)
+             for p in [a.base, a.update, *a.dlc, a.keys] if p and p.is_file()]
     if a.firmware:
         parts.append('firmware:' + str(a.firmware.resolve()))
     return hashlib.sha256('\n'.join(parts).encode()).hexdigest()
@@ -331,12 +349,12 @@ def lift_native(py, env):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument('--base', type=Path, required=True, help='base game XCI or NSP (NSP also needs --firmware)')
-    ap.add_argument('--update', type=Path, required=True, help='update NSP')
+    ap.add_argument('--base', type=Path, required=True, help='base game XCI, NSP, or RecompLauncher NUP package')
+    ap.add_argument('--update', type=Path, help='update NSP; included in a NUP package')
     ap.add_argument('--dlc', type=Path, action='append', default=[], help='DLC NSP (repeatable, optional)')
     ap.add_argument('--keys', type=Path, required=True, help='prod.keys')
-    ap.add_argument('--firmware', type=Path, help="folder of the console's system NCAs, for the shared fonts: needed with "
-                    'a base game as NSP or an XCI without them (a converted eShop dump), optional otherwise')
+    ap.add_argument('--firmware', type=Path, help="folder of the console's system NCAs for shared fonts; required for "
+                    'NSP/NUP and optional for XCI')
     ap.add_argument('--keep', action='store_true', help='keep the toolchain and the temporary files')
     a = ap.parse_args()
 

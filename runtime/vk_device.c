@@ -185,6 +185,11 @@ static int pick_device(void) {
         }
     free(qp);
     rt_log("vk: using gpu %d: %s", best, g_vk.props.deviceName);
+    VkPhysicalDeviceDriverProperties dp = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+    VkPhysicalDeviceProperties2 p2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &dp};
+    vkGetPhysicalDeviceProperties2(g_vk.phys, &p2);
+    if (dp.driverID)   // core since Vulkan 1.2; a driver that leaves it empty gets no line
+        rt_log("vk: driver %s %s, version 0x%08x", dp.driverName, dp.driverInfo, p2.properties.driverVersion);
     vk_mem_class_log(&g_vk.props, &g_vk.mem_props);
     return 1;
 }

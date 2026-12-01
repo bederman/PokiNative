@@ -1028,7 +1028,6 @@ FfxErrorCode CreateResourceVK(
     FFX_ASSERT(NULL != outResource);
 
     BackendContext_VK* backendContext = (BackendContext_VK*)backendInterface->scratchBuffer;
-    VkDevice vkDevice = reinterpret_cast<VkDevice>(backendContext->device);
 
     FFX_ASSERT(backendContext->nextStaticResource + 1 < backendContext->nextDynamicResource);
     outResource->internalIndex = backendContext->nextStaticResource++;

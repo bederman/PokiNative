@@ -4,10 +4,11 @@ Static recompilation of *Pokémon Scarlet & Violet* (Nintendo Switch, ARM64) int
 
 ## How this project works
 
-- The maintainer owns the game and a console, runs everything on a Windows PC (Ryzen 7 9800X3D, RTX 5080, 96 GB RAM) and is a beginner at programming. Explain steps to them in English, one command per code block, with the expected output, and assume nothing is installed that `docs/setup-windows.md` does not set up.
+- The maintainer owns the game and a console, runs everything on a Windows PC (Ryzen 7 7800X3D, RX 9070, 32 GB RAM or Ryzen 5 5600X3D, RTX 3080, 16GB RAM) and is a beginner at programming. Explain steps to them in English, one command per code block, with the expected output, and assume nothing is installed that `docs/setup-windows.md` does not set up.
 - Agents never see game files. Tools we write run on the maintainer's PC and print **reports** (versions, hashes, sizes, counts, addresses, symbol names, error messages) that the maintainer pastes back. Design every tool so that its output is useful as such a report and contains no game bytes or key values.
 - Agent sessions start without memory. Record decisions, findings and the next steps in `docs/progress.md` before ending a piece of work.
 - Document every change thoroughly: list the files changed, the behavior or rule changed, verification performed, any remaining limitation or follow-up, and the exact next step. Do not use vague summaries such as "fixed" or "updated" without evidence.
+- When work is ready for GitHub Desktop, always finish by providing a **GitHub Desktop Summary** and a **GitHub Desktop Description**. Include the changed files and a concise description of the behavior or rule changed, the verification performed, and the remaining limitation or next step when applicable.
 
 ## Game content boundary
 

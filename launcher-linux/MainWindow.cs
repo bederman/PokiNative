@@ -29,10 +29,13 @@ sealed class MainWindow : Window
     readonly List<Action> navigationPages = [];
     readonly List<string> log = [];
     readonly List<Control> operations = [];
+    readonly Canvas padLayer = new() { IsHitTestVisible = false };
     // The ring that marks the control the pad (or the keyboard) is on: keyboard focus alone is invisible on the
     // page's custom-styled controls, so pad users could not see which row the stick had reached (the Windows
-    // launcher draws a ring on every selectable control).
-    readonly Border padCursor = new() { IsHitTestVisible = false, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(9) };
+    // launcher draws a ring on every selectable control). An overlay over the content column, placed from the
+    // focused control's window position every pad tick - an adorner cached a pre-layout position and sat in the
+    // window's corner instead of over the control, and did not follow scrolling.
+    readonly Border padCursor = new() { IsHitTestVisible = false, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(11), IsVisible = false };
     Control? padCursorTarget;
     readonly Dictionary<string, TextBox> inputs = [];
     readonly Image sidebarLogo = new() { Height = 78, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left };
@@ -121,6 +124,8 @@ sealed class MainWindow : Window
         contentScroll.Margin = new Thickness(32, 30, 32, 20);
         contentScroll.HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled;
         Grid.SetColumn(contentScroll, 1); root.Children.Add(contentScroll);
+        Grid.SetColumn(padLayer, 1); root.Children.Add(padLayer);   // above the content, not hit-testable
+        padLayer.Children.Add(padCursor);
         cancel.Click += (_, _) => buildCancellation?.Cancel();
         var footer = Stack(progress, status, cancel);
         footer.Margin = new Thickness(270, 12, 32, 20);
@@ -163,8 +168,10 @@ sealed class MainWindow : Window
         {
             if (!File.Exists(Install.Game(state.Target)) ||
                 Install.BuiltWith(state.Target) == Program.GameBuildRevision) return;
-            if (!File.Exists(state.Base) || !File.Exists(state.Update) || !File.Exists(state.Keys) ||
-                (Path.GetExtension(state.Base).Equals(".nsp", StringComparison.OrdinalIgnoreCase) &&
+            string extension = Path.GetExtension(state.Base);
+            bool nup = extension.Equals(".nup", StringComparison.OrdinalIgnoreCase);
+            if (!File.Exists(state.Base) || (!nup && !File.Exists(state.Update)) || !File.Exists(state.Keys) ||
+                ((nup || extension.Equals(".nsp", StringComparison.OrdinalIgnoreCase)) &&
                  !Directory.Exists(state.Firmware)))
             {
                 Setup();
@@ -198,11 +205,8 @@ sealed class MainWindow : Window
     {
         var body = Stack(Text(eyebrow.ToUpperInvariant(), 12, "#B49CE1"), Text(title, 30));
         foreach (Control control in children) body.Children.Add(control);
-        if (padCursorTarget is not null)
-        {
-            AdornerLayer.SetAdorner(padCursorTarget, null);
-            padCursorTarget = null;
-        }
+        padCursorTarget = null;
+        padCursor.IsVisible = false;
         page.Content = body;
     }
     void SelectNavigation(int index)
@@ -215,6 +219,7 @@ sealed class MainWindow : Window
     void PollGamepad()
     {
         if (gamepad == null) return;
+        MovePadCursor();   // the ring follows scrolling and late layout without waiting for input
         if (!IsActive || !gamepad.TryRead(out uint now))
         {
             padHeld = 0;
@@ -321,24 +326,37 @@ sealed class MainWindow : Window
                 Math.Max(0, position.Value.Y + control.Bounds.Height - contentScroll.Viewport.Height));
     }
 
-    // Moves the pad cursor ring to the newly focused control of the page: an adorner sits over the control and
-    // follows it while the page scrolls. Controls outside the page (the sidebar's own highlight) clear the ring.
+    // Places the ring over the focused control: the overlay canvas covers the scroll viewport, so the control's
+    // position translated into the canvas is where the ring must sit, wherever the page is scrolled to. Called
+    // when focus moves and on every pad tick, so the ring follows scrolling and late layout.
+    void MovePadCursor()
+    {
+        if (padCursorTarget is not Control control) { padCursor.IsVisible = false; return; }
+        Point? p = control.TranslatePoint(new Point(0, 0), padLayer);
+        if (p is not Point pos) { padCursor.IsVisible = false; return; }
+        Canvas.SetLeft(padCursor, pos.X - 4);
+        Canvas.SetTop(padCursor, pos.Y - 4);
+        padCursor.Width = control.Bounds.Width + 8;
+        padCursor.Height = control.Bounds.Height + 8;
+        padCursor.IsVisible = true;
+    }
+
+    // Moves the pad cursor ring to the newly focused control of the page. Controls outside the page (the
+    // sidebar's own highlight) clear the ring.
     void TrackPadCursor(Control? control)
     {
-        if (padCursorTarget is not null)
-        {
-            AdornerLayer.SetAdorner(padCursorTarget, null);
-            padCursorTarget = null;
-        }
+        padCursorTarget = null;
+        padCursor.IsVisible = false;
         if (control is not (Button or CheckBox or ComboBox or Slider)) return;
         bool inPage = false;
         for (Visual? v = control; v is not null; v = v.GetVisualParent())
             if (v == page) { inPage = true; break; }
         if (!inPage) return;
-        AdornerLayer layer = AdornerLayer.GetAdornerLayer(control);
-        if (layer is null) return;
-        AdornerLayer.SetAdorner(control, padCursor);
         padCursorTarget = control;
+        MovePadCursor();
+        // focus fires before the fresh page's layout pass; without this the ring would size and place itself
+        // from the pre-layout bounds (it rendered as a small circle near the page's top-left corner)
+        Dispatcher.UIThread.Post(MovePadCursor, DispatcherPriority.Loaded);
     }
 
     void PadInPage(uint pressed)
@@ -606,17 +624,57 @@ sealed class MainWindow : Window
     {
         SelectNavigation(1);
         inputs.Clear();
-        Page("Setup", "Build your game on Linux",
+        var sections = new List<Control>
+        {
             Card(Stack(Text("Installation folder", 20), Pick("target", "Folder for PokiNative", state.Target, true, v => state.Target = v))),
             Card(Stack(Text("Your game files", 20),
-                Pick("base", "Base game (.xci or .nsp)", state.Base, false, v => state.Base = v, "xci", "nsp"),
-                Pick("update", "Update (.nsp)", state.Update, false, v => state.Update = v, "nsp"),
+                Pick("base", "Base game (.xci, .nsp, or .nup)", state.Base, false, v => state.Base = v, "xci", "nsp", "nup"),
+                Pick("update", "Update (.nsp; required unless using .nup)", state.Update, false, v => state.Update = v, "nsp"),
                 Pick("keys", "Your console's prod.keys", state.Keys, false, v => state.Keys = v, "keys"),
-                Pick("firmware", "Firmware folder (NSP or converted XCI)", state.Firmware, true, v => state.Firmware = v),
+                Pick("firmware", "Firmware folder (required for NSP or NUP)", state.Firmware, true, v => state.Firmware = v),
                 Pick("dlc", "DLC (.nsp, optional)", state.Dlc, false, v => state.Dlc = v, "nsp"))),
             Card(Stack(Text("Ready to build", 20),
                 Text("The AppImage includes the compiler, Python, and required development files. Select your own game files and allow at least 30 GB of free disk space. The first build can take a while.", 14, "#C1B7D1"))),
-            Action("Install / update / repair", Build, true));
+            Action("Install / update / repair", Build, true),
+        };
+        if (File.Exists(Install.Game(state.Target)))
+            sections.Add(Card(Stack(Text("Free disk space", 20),
+                Text("Remove generated code, compiler files, and build-only source files. The game, game data, settings, saves, and shader caches stay.", 14, "#C1B7D1"),
+                Action("Clean setup files", ConfirmCleanupBuildFiles))));
+        Page("Setup", "Build your game on Linux", sections.ToArray());
+    }
+
+    async Task ConfirmCleanupBuildFiles()
+    {
+        var yes = new Button { Content = "Clean setup files" };
+        var no = new Button { Content = "Cancel" };
+        var dialog = new Window
+        {
+            Title = "Free disk space?",
+            Width = 560,
+            Height = 300,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = Card(Stack(
+                Text("This removes generated C, intermediate objects, copied compiler/tool files, and build source files. The game executable, required game data, settings, saves, and shader caches are preserved."),
+                Text("A later rebuild will take longer because those files must be unpacked and generated again. The launcher package contains the build tools, so rebuilding can work offline while that launcher is available. If you no longer have it, download it again (Internet required).", 13, "#C1B7D1"),
+                yes, no)),
+        };
+        yes.Click += (_, _) => dialog.Close(true);
+        no.Click += (_, _) => dialog.Close(false);
+        if (!await dialog.ShowDialog<bool>(this)) return;
+        if (busy) return;
+        busy = true;
+        foreach (Control c in operations) c.IsEnabled = false;
+        try
+        {
+            await Task.Run(() => Install.CleanupBuildFiles(state.Target));
+            Report("Build-only files removed. The game, saves, and settings were kept.");
+        }
+        finally
+        {
+            busy = false;
+            foreach (Control c in operations) c.IsEnabled = true;
+        }
     }
     Task Build() => Build(fromSavedState: false);
 
@@ -633,11 +691,16 @@ sealed class MainWindow : Window
             state.Firmware = inputs["firmware"].Text?.Trim() ?? "";
             state.Dlc = inputs["dlc"].Text?.Trim() ?? "";
         }
-        if (!File.Exists(state.Base) || !File.Exists(state.Update) || !File.Exists(state.Keys))
-            throw new IOException("Select existing files for the base game, update, and prod.keys.");
-        if (Path.GetExtension(state.Base).Equals(".nsp", StringComparison.OrdinalIgnoreCase) &&
+        string baseExtension = Path.GetExtension(state.Base);
+        bool nup = baseExtension.Equals(".nup", StringComparison.OrdinalIgnoreCase);
+        bool nsp = baseExtension.Equals(".nsp", StringComparison.OrdinalIgnoreCase);
+        if (!File.Exists(state.Base) || (!nup && !File.Exists(state.Update)) || !File.Exists(state.Keys))
+            throw new IOException("Select the base game, its update unless it is a NUP package, and prod.keys.");
+        if (nup && state.Update.Length > 0)
+            throw new IOException("The NUP package already supplies the game update. Clear the separate update field.");
+        if ((nsp || nup) &&
             !Directory.Exists(state.Firmware))
-            throw new IOException("An NSP base game needs your console's firmware folder for shared fonts. Choose it in Setup.");
+            throw new IOException("An NSP or NUP base game needs your console's firmware folder for shared fonts. Choose it in Setup.");
         if (string.IsNullOrWhiteSpace(state.Target)) throw new IOException("Choose an installation folder.");
         state.Save();
         busy = true;
@@ -783,6 +846,46 @@ sealed class MainWindow : Window
                     "Launcher settings saved. Game settings can be saved after installation."); return Task.CompletedTask;
             }, true))));
         _ = DetectGpus(gpu, ini.Get("gpu_name") ?? "");
+        string gameExe = Install.Game(state.Target);
+        if (File.Exists(gameExe)) _ = ApplyProbe(gameExe);
+
+        // Rows whose value the game takes from the device profile or its own table are re-selected to the resolved
+        // value: the fallbacks above cannot know a Deck profile. Player-set ini values and environment overrides stay.
+        async Task ApplyProbe(string exe)
+        {
+            var map = await ProbeSettings(exe);
+            if (map == null) return;
+            void SelectProbe(ComboBox c, string key, string[] choices)
+            {
+                if (!c.IsEnabled || !map.TryGetValue(key, out var f) || f.Value == "" || f.Source is not ("profile" or "default")) return;
+                c.ItemsSource = choices.Contains(f.Value) ? choices : choices.Append(f.Value).ToArray();
+                c.SelectedItem = f.Value;
+            }
+            SelectProbe(fps, "FPS_LIMIT", ["30", "40", "45", "60", "90", "120", "144", "display"]);
+            SelectProbe(size, "WINDOW_SIZE", ["800x450", "854x480", "960x720", "1080x1920", "1200x800", "1280x720", "1280x800",
+                "1440x1080", "1600x900", "1620x1080", "1920x1080", "1920x1200", "2560x1080", "2560x1440",
+                "3440x1440", "3840x2160", "5120x1440"]);
+            SelectProbe(renderScale, "OUTPUT_RES", ["800x450", "854x480", "1280x720", "1920x1080", "2560x1440", "3840x2160",
+                "2560x1080", "3440x1440", "5120x1440", "1440x1080", "1620x1080", "1920x1200", "1080x1920"]);
+            SelectProbe(scale, "UPSCALER", ["fsr", "bilinear"]);
+            SelectProbe(present, "VK_PRESENT", ["mailbox", "fifo", "immediate"]);
+            SelectProbe(overlay, "PERF_OVERLAY", ["off", "fps", "full"]);
+            SelectProbe(shadow, "SHADOW_RES", ["0", "2048", "3072", "4096", "off"]);
+            SelectProbe(ao, "AO", ["0", "1", "2", "3"]);
+            SelectProbe(indirectLight, "INDIRECT_LIGHT", ["0", "1", "2", "3"]);
+            SelectProbe(population, "POPULATION", ["switch", "switch2", "enhanced", "extreme"]);
+            SelectProbe(peopleShown, "PEOPLE_SHOWN", ["12", "24", "36", "48"]);
+            SelectProbe(runAhead, "RUN_AHEAD", ["0", "1", "2", "3"]);
+            if (map.TryGetValue("FULLSCREEN", out var fs) && fs.Source is "profile" or "default" && fs.Value != "")
+            {
+                fullscreen.IsChecked = fs.Value == "1";
+                size.IsEnabled = fs.Value != "1";
+            }
+            if (map.TryGetValue("OPERATION_MODE", out var om) && om.Source is "profile" or "default" && om.Value != "")
+                handheld.IsChecked = om.Value == "handheld";
+            if (map.TryGetValue("REPLAY_ASYNC", out var ra) && ra.Source is "profile" or "default" && ra.Value != "")
+                replayAsync.IsChecked = ra.Value == "1";
+        }
     }
 
     void Controls()
@@ -822,6 +925,35 @@ sealed class MainWindow : Window
                     return Task.CompletedTask;
                 }, true))));
     }
+    // The settings the game will really use, from --probe-settings (runtime/cfg_probe.c, no game files needed):
+    // TOTK_<KEY> <source> <values> <live|restart> <value> per line, source env|ini|profile|default.
+    async Task<Dictionary<string, (string Source, string Value)>?> ProbeSettings(string exe)
+    {
+        try
+        {
+            var start = new System.Diagnostics.ProcessStartInfo(exe, "--probe-settings")
+            {
+                WorkingDirectory = state.Target, RedirectStandardError = true,
+                RedirectStandardOutput = true, UseShellExecute = false,
+            };
+            using var process = System.Diagnostics.Process.Start(start);
+            if (process == null) return null;
+            var output = process.StandardOutput.ReadToEndAsync();
+            var error = process.StandardError.ReadToEndAsync();
+            await Task.WhenAll(output, error, process.WaitForExitAsync());
+            if (process.ExitCode != 0 || !output.Result.Contains("settings: ok")) return null;
+            var map = new Dictionary<string, (string Source, string Value)>();
+            foreach (var line in output.Result.Split('\n'))
+            {
+                var parts = line.TrimEnd('\r').Split(' ', 5);
+                if (parts.Length == 5 && parts[0].StartsWith("TOTK_"))
+                    map[parts[0]["TOTK_".Length..]] = (parts[1], parts[4]);
+            }
+            return map.Count > 0 ? map : null;
+        }
+        catch { return null; }
+    }
+
     async Task DetectGpus(ComboBox combo, string selected)
     {
         string exe = Install.Game(state.Target);

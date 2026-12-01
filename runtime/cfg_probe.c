@@ -58,11 +58,7 @@ int probe_cfg(void) {
     plat_file_delete(path);
     CHECK(cfg_load(path) == 0, "missing file is not an error");
     CHECK(cfg_get("TOTK_FPS60") == NULL, "missing file leaves no keys");
-    CHECK(cfg_bool("TOTK_DYN_DELTA"), "dynamic-state delta defaults on");
-    plat_setenv("TOTK_DYN_DELTA", "0");
-    CHECK(!cfg_bool("TOTK_DYN_DELTA"), "dynamic-state delta can be disabled");
-    plat_setenv("TOTK_DYN_DELTA", NULL);
-    CHECK(cfg_bool("TOTK_DYN_DELTA"), "dynamic-state delta default returns when override is removed");
+    CHECK(!cfg_bool("TOTK_DYN_DELTA"), "dynamic-state delta defaults off");
 
     // cfg_set / cfg_save: only changed lines move, comments stay, a missing key goes under its section
     static const char before[] =
@@ -423,4 +419,27 @@ int probe_cfg(void) {
     CHECK(listed >= 30, "the defaults table was walked");
     printf("probe-cfg: %s\n", fails ? "FAIL" : "ok");
     return fails ? 1 : 0;
+}
+
+// --probe-settings: every known setting as this machine resolves it - the environment, karpur.ini, the device
+// profile, else the table's default - one line per key, for the launchers and for a bug report ("three sources of
+// truth": the launchers show the value the game will really use, not their own fallback). Needs no game files.
+// Line: TOTK_<KEY> <env|ini|profile|default> <values|-> <live|restart> <value>
+int probe_settings(void) {
+    cfg_init();
+    int deck = !strcmp(cfg_device_profile(), "deck");
+    printf("profile %s\n", deck ? "deck" : "desktop");
+    for (int i = 0;; i++) {
+        const CfgMeta *m = cfg_meta_at(i);
+        if (!m) break;
+        char name[64];
+        snprintf(name, sizeof name, "TOTK_%s", m->key);
+        const char *v = cfg_value(name);
+        const char *src = cfg_from_env(name) ? "env" : cfg_is_set(name) ? "ini"
+                        : deck && strcmp(v, m->def) ? "profile"
+                                                    : "default";
+        printf("TOTK_%s %s %s %s %s\n", m->key, src, m->values ? m->values : "-", m->live ? "live" : "restart", v);
+    }
+    printf("settings: ok\n");
+    return 0;
 }

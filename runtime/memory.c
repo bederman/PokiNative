@@ -569,14 +569,25 @@ static uint32_t alias_map(int unmap, uint64_t a, uint64_t n) {
     }
 out:
     plat_mutex_unlock(&lock);
-    if (r == R_LIMIT_REACHED)
+    if (r == R_LIMIT_REACHED) {
+        static int limit_explained;
         rt_log("MapPhysicalMemory %#llx+%#llx failed %#x (new %#llx, free %#llx, alias %#llx, heap %#llx, modules %#llx, pool %#llx)",
                (unsigned long long)a, (unsigned long long)n, r, (unsigned long long)fresh_bytes,
                (unsigned long long)headroom, (unsigned long long)alias_bytes, (unsigned long long)heap_size,
                (unsigned long long)image_used, (unsigned long long)L.pool);
-    else if (r) rt_log("%sMapPhysicalMemory %#llx+%#llx failed %#x (alias %#llx used, heap %#llx)", unmap ? "Un" : "",
-                       (unsigned long long)a, (unsigned long long)n, r, (unsigned long long)alias_bytes,
-                       (unsigned long long)heap_size);
+        if (__atomic_exchange_n(&limit_explained, 1, __ATOMIC_RELAXED) == 0)
+            rt_log("MapPhysicalMemory: this LimitReached is expected - the port models the retail application pool "
+                   "(%.1f GiB, the Switch's own limit) and the SDK probes past it at boot; every caller recovers",
+                   L.pool / 1073741824.0);
+    } else if (r) {
+        static int region_explained;
+        rt_log("%sMapPhysicalMemory %#llx+%#llx failed %#x (alias %#llx used, heap %#llx)", unmap ? "Un" : "",
+               (unsigned long long)a, (unsigned long long)n, r, (unsigned long long)alias_bytes,
+               (unsigned long long)heap_size);
+        if (r == R_INVALID_REGION && __atomic_exchange_n(&region_explained, 1, __ATOMIC_RELAXED) == 0)
+            rt_log("UnMapPhysicalMemory: this InvalidRegion is expected - the SDK releases a region the pool never "
+                   "mapped (its cleanup after a failed probe) and recovers");
+    }
     return r;
 }
 

@@ -29,6 +29,21 @@ void sysinfo_cpu_name(char *out, size_t n) {
 #endif
 }
 
+// Once per run, log what machine the game runs on: the host lines of sysinfo_text, straight to the log (rt_log). The
+// GPU joins later, when the Vulkan device is picked (vk_device.c).
+void sysinfo_log_host(void) {
+    static int done;
+    if (done) return;
+    done = 1;
+    char s[256];
+    rt_log("sys: OS: %s", plat_os_version(s, sizeof s) ? s : "unknown");
+    sysinfo_cpu_name(s, sizeof s);
+    rt_log("sys: CPU: %s, %u logical processors", s[0] ? s : "unknown", plat_cpu_count());
+    float used, total, proc;
+    plat_mem_info(&used, &total, &proc);
+    if (total > 0) rt_log("sys: RAM: %.1f GB, %.1f GB in use", total / 1024, used / 1024);
+}
+
 int sysinfo_log_folder(char *out, size_t n) {
     const char *log = rt_log_path();
     if (log) snprintf(out, n, "%s", log);
