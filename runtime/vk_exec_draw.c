@@ -2586,6 +2586,8 @@ static int vb_on(void) {
             rt_log("vk_exec: %s (TOTK_VB_VRAM=%llu)", vb_min_inv ? "small vertex streams in guest memory are copied to VRAM "
                    "before draws with this many vertex invocations" : "no VRAM ring for vertex streams",
                    (unsigned long long)vb_min_inv);
+        } else if (e && *e) {
+            rt_log("vk_exec: no VRAM ring for vertex streams (TOTK_VB_VRAM=%s)", e);   // the off arm's confirmation line
         }
     }
     return vb_min_inv != 0;
