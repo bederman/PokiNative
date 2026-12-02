@@ -49,6 +49,7 @@ static int nslots;
 static RtHostEntry added[MAX_ADDED];
 static int nadded;
 static int sealed;
+static int counting = 1;   // hostfn_set_counting: probe-hostfn measures the dispatch without the count; the game path always counts
 static volatile uint64_t timed_ns;   // TOTK_TRACE=host: fn time across all slots, read and reset per window
 static __thread int timed_depth;     // a nested host call counts into the outer call's time, not twice
 
@@ -183,10 +184,12 @@ static void hostfn_timed_entry(Cpu *c) {
     uint64_t i = (c->pc - RT_HOSTFN_BASE) >> 4;
     if (__builtin_expect((c->pc & 15) || i >= (uint64_t)nslots, 0)) bad_entry(c);
     Slot *s = &slots[i];
-    uint64_t n = __atomic_fetch_add(&s->calls, 1, __ATOMIC_RELAXED);
-    if (__builtin_expect(!n && (rt_trace & RT_TRACE_HOSTCALL), 0)) {
-        char lr[96];
-        rt_log("host call %s from %s", s->name, ldr_describe(c->x[30] - 4, lr, sizeof lr));
+    if (counting) {
+        uint64_t n = __atomic_fetch_add(&s->calls, 1, __ATOMIC_RELAXED);
+        if (__builtin_expect(!n && (rt_trace & RT_TRACE_HOSTCALL), 0)) {
+            char lr[96];
+            rt_log("host call %s from %s", s->name, ldr_describe(c->x[30] - 4, lr, sizeof lr));
+        }
     }
     if (timed_depth) {   // nested: the outer call's time covers it
         if (s->blocking) hostfn_blocking(c, s->fn);
@@ -209,10 +212,12 @@ static void hostfn_entry(Cpu *c) {
     uint64_t i = (c->pc - RT_HOSTFN_BASE) >> 4;
     if (__builtin_expect((c->pc & 15) || i >= (uint64_t)nslots, 0)) bad_entry(c);
     Slot *s = &slots[i];
-    uint64_t n = __atomic_fetch_add(&s->calls, 1, __ATOMIC_RELAXED);
-    if (__builtin_expect(!n && (rt_trace & RT_TRACE_HOSTCALL), 0)) {
-        char lr[96];
-        rt_log("host call %s from %s", s->name, ldr_describe(c->x[30] - 4, lr, sizeof lr));
+    if (counting) {
+        uint64_t n = __atomic_fetch_add(&s->calls, 1, __ATOMIC_RELAXED);
+        if (__builtin_expect(!n && (rt_trace & RT_TRACE_HOSTCALL), 0)) {
+            char lr[96];
+            rt_log("host call %s from %s", s->name, ldr_describe(c->x[30] - 4, lr, sizeof lr));
+        }
     }
     if (s->blocking) {
         hostfn_blocking(c, s->fn);
@@ -245,6 +250,8 @@ uint64_t hostfn_calls(void) {
     for (int i = 0; i < nslots; i++) n += __atomic_load_n(&slots[i].calls, __ATOMIC_RELAXED);
     return n;
 }
+
+void hostfn_set_counting(int on) { counting = on; }
 
 int hostfn_count(void) { return nslots; }
 
