@@ -15,6 +15,7 @@
 #endif
 
 #include "host.h"
+#include "cfg.h"
 
 #define MAX_HOSTFN 4096   // dispatch.c holds HOST_CAP / 2 host functions
 #define MAX_ADDED 64
@@ -42,6 +43,7 @@ typedef struct {
     uint64_t original;   // observers: the guest definition rt_original calls
     uint64_t calls;
     int blocking;        // runs with the virtual core given up (hostfn_blocking)
+    int hot;             // TOTK_HOTFN: no per-call count and no first-call trace (is_hot); the report shows no calls
     uint64_t ns;         // TOTK_TRACE=host: the time fn took, per slot
 } Slot;
 static Slot slots[MAX_HOSTFN];
@@ -50,6 +52,31 @@ static RtHostEntry added[MAX_ADDED];
 static int nadded;
 static int sealed;
 static int counting = 1;   // hostfn_set_counting: probe-hostfn measures the dispatch without the count; the game path always counts
+
+// The imports the all-threads captures pay the most dispatch cost through (logs86: ~33% of guest-thread samples):
+// the two getters are pure dispatch overhead, the events and the critical section add kernel work on top. A hot slot
+// skips the per-call count and the first-call trace (the tracked path and the report's timing stay); TOTK_HOTFN=0
+// restores full counting for a complete hostfn_report.
+static const char *const hot_names[] = {
+    "_ZN2nn2os16GetCurrentThreadEv",                                  // nn::os::GetCurrentThread()
+    "_ZN2nn2os11GetTlsValueENS0_7TlsSlotE",                           // nn::os::GetTlsValue(TlsSlot)
+    "_ZN2nn2os16SignalLightEventEPNS0_14LightEventTypeE",             // nn::os::SignalLightEvent(LightEventType*)
+    "_ZN2nn2os14WaitLightEventEPNS0_14LightEventTypeE",               // nn::os::WaitLightEvent(LightEventType*)
+    "_ZN2nn2os6detail36InternalCriticalSectionImplByHorizon5EnterEv",  // ...::InternalCriticalSectionImplByHorizon::Enter()
+};
+
+static int hot_marking = -1;   // -1: TOTK_HOTFN not read yet (the first registration reads it)
+
+static int is_hot(const char *name) {
+    if (hot_marking < 0) {
+        const char *e = cfg_get("TOTK_HOTFN");
+        hot_marking = e && !strcmp(e, "0") ? 0 : 1;
+    }
+    if (!hot_marking) return 0;
+    for (size_t i = 0; i < sizeof hot_names / sizeof *hot_names; i++)
+        if (!strcmp(hot_names[i], name)) return 1;
+    return 0;
+}
 static volatile uint64_t timed_ns;   // TOTK_TRACE=host: fn time across all slots, read and reset per window
 static __thread int timed_depth;     // a nested host call counts into the outer call's time, not twice
 
@@ -128,7 +155,7 @@ uint64_t hostfn_register(const char *name, GuestFn fn) {
     if (nslots == MAX_HOSTFN) rt_fatal("hostfn_register: more than %d host functions", MAX_HOSTFN);
     uint64_t a = slot_addr(nslots);
     if (a >= RT_RET_HOST) rt_fatal("hostfn_register: host-function window full");
-    slots[nslots] = (Slot){.name = name, .fn = fn, .blocking = !strncmp(name, "_ZN2nn2fs", 9)};
+    slots[nslots] = (Slot){.name = name, .fn = fn, .blocking = !strncmp(name, "_ZN2nn2fs", 9), .hot = is_hot(name)};
     rt_register_host(a, rt_trace & RT_TRACE_HOSTCALL ? hostfn_timed_entry : hostfn_entry);
     nslots++;
     return a;
@@ -184,11 +211,13 @@ static void hostfn_timed_entry(Cpu *c) {
     uint64_t i = (c->pc - RT_HOSTFN_BASE) >> 4;
     if (__builtin_expect((c->pc & 15) || i >= (uint64_t)nslots, 0)) bad_entry(c);
     Slot *s = &slots[i];
-    if (counting) {
-        uint64_t n = __atomic_fetch_add(&s->calls, 1, __ATOMIC_RELAXED);
-        if (__builtin_expect(!n && (rt_trace & RT_TRACE_HOSTCALL), 0)) {
-            char lr[96];
-            rt_log("host call %s from %s", s->name, ldr_describe(c->x[30] - 4, lr, sizeof lr));
+    if (!s->hot) {
+        if (counting) {
+            uint64_t n = __atomic_fetch_add(&s->calls, 1, __ATOMIC_RELAXED);
+            if (__builtin_expect(!n && (rt_trace & RT_TRACE_HOSTCALL), 0)) {
+                char lr[96];
+                rt_log("host call %s from %s", s->name, ldr_describe(c->x[30] - 4, lr, sizeof lr));
+            }
         }
     }
     if (timed_depth) {   // nested: the outer call's time covers it
@@ -212,11 +241,13 @@ static void hostfn_entry(Cpu *c) {
     uint64_t i = (c->pc - RT_HOSTFN_BASE) >> 4;
     if (__builtin_expect((c->pc & 15) || i >= (uint64_t)nslots, 0)) bad_entry(c);
     Slot *s = &slots[i];
-    if (counting) {
-        uint64_t n = __atomic_fetch_add(&s->calls, 1, __ATOMIC_RELAXED);
-        if (__builtin_expect(!n && (rt_trace & RT_TRACE_HOSTCALL), 0)) {
-            char lr[96];
-            rt_log("host call %s from %s", s->name, ldr_describe(c->x[30] - 4, lr, sizeof lr));
+    if (!s->hot) {
+        if (counting) {
+            uint64_t n = __atomic_fetch_add(&s->calls, 1, __ATOMIC_RELAXED);
+            if (__builtin_expect(!n && (rt_trace & RT_TRACE_HOSTCALL), 0)) {
+                char lr[96];
+                rt_log("host call %s from %s", s->name, ldr_describe(c->x[30] - 4, lr, sizeof lr));
+            }
         }
     }
     if (s->blocking) {
@@ -280,7 +311,7 @@ void hostfn_report(void) {
     static const Slot *order[MAX_HOSTFN];
     int n = 0;
     for (int i = 0; i < nslots; i++)
-        if (__atomic_load_n(&slots[i].calls, __ATOMIC_RELAXED)) order[n++] = &slots[i];
+        if (__atomic_load_n(&slots[i].calls, __ATOMIC_RELAXED) || slots[i].ns) order[n++] = &slots[i];
     int timed = 0;
     for (int i = 0; i < nslots; i++)
         if (slots[i].ns) timed = 1;
