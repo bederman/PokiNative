@@ -411,6 +411,17 @@ static int create_device(void) {
 // are spelled out with their registry values so older Vulkan headers build it too.
 typedef struct { VkStructureType sType; void *pNext; VkBool32 placed, range_placed, unmap_reserve; } KpPlacedFeatures;
 typedef struct { VkStructureType sType; void *pNext; VkDeviceSize min_align; } KpPlacedProps;
+int vk_rebar_host_visible(void) {   // 1 when a device-local heap is also host-visible and cached: unified memory or BAR
+    VkPhysicalDeviceMemoryProperties mp;
+    vkGetPhysicalDeviceMemoryProperties(g_vk.phys, &mp);
+    const VkMemoryPropertyFlags want = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                                       VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+    for (uint32_t i = 0; i < mp.memoryTypeCount; i++) {
+        VkMemoryPropertyFlags f = mp.memoryTypes[i].propertyFlags;
+        if ((f & want) == want && mp.memoryHeaps[mp.memoryTypes[i].heapIndex].size >= (1ull << 30)) return 1;
+    }
+    return 0;
+}
 static void rebar_report(int has_placed) {
     VkPhysicalDeviceMemoryProperties mp;
     vkGetPhysicalDeviceMemoryProperties(g_vk.phys, &mp);
