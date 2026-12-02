@@ -715,6 +715,9 @@ static uint64_t g_pc_slow_n;
 static PcSample g_pc_thr[PC_SLOTS];
 static uint64_t g_pc_thr_n;
 static uint64_t g_pc_stale;   // samples dropped because their pc sat on a host-function address with no call in flight
+static uint64_t g_pc_lift_start, g_pc_lift_body;   // lifted samples at a function's first instruction vs inside it
+static PcSample g_pc_slow_thr[PC_SLOTS];   // the all-threads window since the last frame end (long-frame report)
+static uint64_t g_pc_slow_thr_n;
 
 static void pc_add_to(PcSample *tab, uint64_t pc) {
     uint32_t i = (uint32_t)(((pc >> 2) * 0x9E3779B97F4A7C15ull) >> 40) & (PC_SLOTS - 1);
@@ -734,6 +737,26 @@ static void pc_add_to(PcSample *tab, uint64_t pc) {
     tab[floor] = (PcSample){pc, 1};
 }
 
+// Whether pc is a lifted function's first instruction: a pin from a finished call sits there (logs89 put
+// SignalLightEvent's whole all-thread share on its entry), executing code spreads through the body.
+static int pc_fn_start(uint64_t pc) {
+    static RtModule mods[16];
+    static int n;
+    if (!n) n = rt_linked_modules(mods, 16);
+    for (int i = 0; i < n; i++) {
+        const RtModule *m = &mods[i];
+        if (pc < m->base || pc >= m->base + m->size || !m->count) continue;
+        uint64_t lo = 0, hi = m->count - 1;
+        while (lo <= hi) {
+            uint64_t mid = (lo + hi) / 2;
+            if (m->addrs[mid] == pc) return 1;
+            if (m->addrs[mid] < pc) lo = mid + 1;
+            else hi = mid - 1;
+        }
+    }
+    return 0;
+}
+
 // A sample whose pc sits on a host-function address names executing code only while a call to that slot is in
 // flight (hostfn_inflight); past the return the Cpu's pc stays pinned there until the next dispatch - the logs88
 // capture still put 14% of all-thread samples on the two nn::os getters whose timed total was 2% of the run.
@@ -745,6 +768,7 @@ static int pc_live(uint64_t pc) {
 
 static void pc_sample_add(uint64_t pc) {
     if (!pc_live(pc)) return;
+    if (pc_fn_start(pc)) g_pc_lift_start++; else g_pc_lift_body++;
     pc_add_to(g_pc_samples, pc);
     pc_add_to(g_pc_slow, pc);
     g_pc_slow_n++;
@@ -776,8 +800,11 @@ static void pc_sampler(void *arg) {
             if (t == g_render || !t->cur || t->cur_core < 0) continue;
             if (t->wkind == W_NONE) {
                 if (!pc_live(t->cur->pc)) continue;
+                if (pc_fn_start(t->cur->pc)) g_pc_lift_start++; else g_pc_lift_body++;
                 pc_add_to(g_pc_thr, t->cur->pc);
+                pc_add_to(g_pc_slow_thr, t->cur->pc);
                 g_pc_thr_n++;
+                g_pc_slow_thr_n++;
             }
         }
         unlock();
@@ -830,38 +857,56 @@ void kern_pc_report(void) {
         }
     }
     lock();
-    uint64_t stale = g_pc_stale;
-    g_pc_stale = 0;
+    uint64_t stale = g_pc_stale, lift_start = g_pc_lift_start, lift_body = g_pc_lift_body;
+    g_pc_stale = g_pc_lift_start = g_pc_lift_body = 0;
     unlock();
     if (stale)
         rt_log("pc-samples: %llu more samples sat on host-function addresses with no call in flight (stale pc) and "
                "are not counted above",
                (unsigned long long)stale);
+    if (lift_start + lift_body)
+        rt_log("pc-samples: %llu of %llu lifted samples sat at a function's first instruction (a pin left by the "
+               "last call); the rest spread through function bodies",
+               (unsigned long long)lift_start, (unsigned long long)(lift_start + lift_body));
 }
 
 // The presenting thread reached the end of a frame that took frame_ns: every frame clears the
-// since-last-frame histogram, and a frame of 150 ms or more reports what it executed - the
-// battle-entry and scene-load stalls the run-wide histogram hides under the by-design pacing.
+// since-last-frame histograms, and a frame of 150 ms or more reports what the presenting thread ran and - the
+// new part - what the other guest threads ran during the same window: the battle-entry and scene-load stalls
+// are the game's own loading work on its main thread, which the presenting thread only paces through, so the
+// presenting-only report showed nothing during them (logs88: a 2063 ms frame with a single sample).
 void kern_pc_frame_end(uint64_t frame_ns) {
     if (!(rt_trace & RT_TRACE_SCHED)) return;
     lock();
-    uint64_t total = g_pc_slow_n;
-    PcSample s[PC_SLOTS];
-    int n = 0;
-    if (total) {
-        for (int i = 0; i < PC_SLOTS; i++)
-            if (g_pc_slow[i].pc) s[n++] = g_pc_slow[i];
-        memset(g_pc_slow, 0, sizeof g_pc_slow);
-        g_pc_slow_n = 0;
+    uint64_t total = g_pc_slow_n, thr_total = g_pc_slow_thr_n;
+    PcSample s[PC_SLOTS], ts[PC_SLOTS];
+    int n = 0, tn = 0;
+    for (int i = 0; i < PC_SLOTS; i++) {
+        if (g_pc_slow[i].pc) s[n++] = g_pc_slow[i];
+        if (g_pc_slow_thr[i].pc) ts[tn++] = g_pc_slow_thr[i];
     }
+    memset(g_pc_slow, 0, sizeof g_pc_slow);
+    memset(g_pc_slow_thr, 0, sizeof g_pc_slow_thr);
+    g_pc_slow_n = g_pc_slow_thr_n = 0;
     unlock();
-    if (frame_ns < 150ull * 1000000ull || !n) return;
-    qsort(s, n, sizeof *s, pc_by_n);
-    rt_log("pc-samples: the %.1f ms frame ran %llu samples; the hottest lifted code:", frame_ns / 1e6,
-           (unsigned long long)total);
-    for (int i = 0; i < n && i < 5; i++) {
-        char d[96];
-        rt_log("  %5.1f%%  %s", 100.0 * s[i].n / total, ldr_describe(s[i].pc, d, sizeof d));
+    if (frame_ns < 150ull * 1000000ull) return;
+    if (n) {
+        qsort(s, n, sizeof *s, pc_by_n);
+        rt_log("pc-samples: the %.1f ms frame ran %llu samples on the presenting thread; the hottest lifted code:",
+               frame_ns / 1e6, (unsigned long long)total);
+        for (int i = 0; i < n && i < 5; i++) {
+            char d[96];
+            rt_log("  %5.1f%%  %s", 100.0 * s[i].n / total, ldr_describe(s[i].pc, d, sizeof d));
+        }
+    }
+    if (tn) {
+        qsort(ts, tn, sizeof *ts, pc_by_n);
+        rt_log("pc-samples:   the same window, other threads: %llu samples; the hottest lifted code:",
+               (unsigned long long)thr_total);
+        for (int i = 0; i < tn && i < 8; i++) {
+            char d[96];
+            rt_log("  %5.1f%%  %s", 100.0 * ts[i].n / thr_total, ldr_describe(ts[i].pc, d, sizeof d));
+        }
     }
 }
 
