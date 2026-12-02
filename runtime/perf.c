@@ -259,6 +259,11 @@ void perf_upload_peak(uint64_t bytes) {
     if (bytes > upload_peak) upload_peak = bytes;
 }
 
+static int cmp_u32(const void *a, const void *b) {
+    uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+    return x < y ? -1 : x > y;
+}
+
 void perf_present(uint64_t frame) {
     static uint64_t last, sum, max, n, win_start, ab_b;
     static int64_t win_prev[PERF_CNT_N];
@@ -293,6 +298,30 @@ void perf_present(uint64_t frame) {
                    frame_ns[PERF_TEX] / 1e6, frame_ns[PERF_ASTC] / 1e6, frame_ns[PERF_FENCE] / 1e6,
                    frame_ns[PERF_PACE] / 1e6);
         kern_pc_frame_end(d);
+        // The frame-time distribution over ~15 s: the slow-frame lines above name individual bad frames and why they
+        // blocked, this line names the experienced pacing - the average and how deep the tail went, no threshold
+        // involved. The 50 ms bar only decides which frames get a line of their own; every frame feeds this one.
+        static uint64_t dist_t0, dist_sum;
+        static uint32_t dist_us[2048], dist_n, dist_over[4];
+        uint32_t us = (uint32_t)(d / 1000ull);
+        dist_sum += d;
+        dist_over[0] += us > 25000, dist_over[1] += us > 33333, dist_over[2] += us > 50000, dist_over[3] += us > 100000;
+        if (dist_n < (uint32_t)(sizeof dist_us / sizeof *dist_us)) dist_us[dist_n++] = us;
+        if (!dist_t0) dist_t0 = now;
+        if (now - dist_t0 >= 15000000000ull) {
+            if (dist_n >= 32) {
+                uint32_t s[sizeof dist_us / sizeof *dist_us];
+                memcpy(s, dist_us, (size_t)dist_n * sizeof *s);
+                qsort(s, dist_n, sizeof *s, cmp_u32);
+                rt_log("perf: last %.1f s: %u frames, avg %.1f ms, p50 %.1f p95 %.1f p99 %.1f max %.1f; over 25 ms %u, "
+                       "over 33 ms %u, over 50 ms %u, over 100 ms %u",
+                       (now - dist_t0) / 1e9, dist_n, dist_sum / dist_n / 1e6, s[dist_n / 2] / 1e3,
+                       s[dist_n * 95 / 100] / 1e3, s[dist_n * 99 / 100] / 1e3, s[dist_n - 1] / 1e3,
+                       dist_over[0], dist_over[1], dist_over[2], dist_over[3]);
+            }
+            dist_t0 = 0, dist_sum = 0, dist_n = 0;
+            memset(dist_over, 0, sizeof dist_over);
+        }
     }
     memset(frame_ns, 0, sizeof frame_ns);
     last = now;

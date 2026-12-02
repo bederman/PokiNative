@@ -372,6 +372,7 @@ static void crash_handler(const PlatCrash *x) {
         // when the guest died, with the frame chains. Lock-free (see kern_pc_report_crash), and it logs
         // through the same channel as everything above.
         kern_pc_report_crash();
+        if (rt_trace & RT_TRACE_HOSTCALL) hostfn_report();
     } else {
         rt_logf_force("  not on a guest thread\n");
     }
