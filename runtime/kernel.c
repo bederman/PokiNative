@@ -757,9 +757,12 @@ static void pc_sampler(void *arg) {
         }
         // The other guest threads: the scene and battle loads run on the game's main thread, and this is
         // where their time sits - the presenting thread only paces through those windows. Skipped: the
-        // presenting thread itself (it has its own histogram) and everything not running or blocked.
+        // presenting thread itself and everything blocked on a kernel wait. A thread without a core is
+        // skipped too: its cur->pc is stale (the logs87 A/B put 15-22% of all-thread samples on the two
+        // nn::os getters whose timed total was 0.2% of the run - coreless workers keep the pc of their last
+        // getter call), so only a thread that currently holds a core names executing code.
         for (t = g_all; t; t = t->all) {
-            if (t == g_render || !t->cur) continue;
+            if (t == g_render || !t->cur || t->cur_core < 0) continue;
             if (t->wkind == W_NONE) {
                 pc_add_to(g_pc_thr, t->cur->pc);
                 g_pc_thr_n++;
