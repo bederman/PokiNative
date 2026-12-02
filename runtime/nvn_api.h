@@ -84,6 +84,8 @@ void nvn_submit_prepare(const uint64_t *handles, int n);   // weak no-op; the co
 void nvn_submit_prepare_async(const uint64_t *handles, uint64_t *out, int n);
 void nvn_submit_ns_take(uint64_t *prepare, uint64_t *backend);   // per-window ns of the submit path: our
                                                                  // nvn_submit_prepare, then the backend's vkQueueSubmit
+// run-wide totals, never reset (read alongside the pc report's sample shares at exit)
+void nvn_submit_ns_all(uint64_t *prepare, uint64_t *backend);
 int gfx_replay_async(void);                                // 1: the back end replays submissions on its own thread
 uint64_t gfx_replayed_submits(void);                       // newest submit number (nvn_submit_count) replayed
 #define NVN_HANDLE_TEX(h) ((int)((h) & 0xfffff))           // combined texture handle = texture id | sampler id << 20

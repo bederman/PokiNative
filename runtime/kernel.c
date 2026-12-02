@@ -19,6 +19,7 @@
 #include "cfg.h"
 #include "host.h"
 #include "kernel.h"
+#include "nvn_api.h"
 #include "platform/platform.h"
 
 #define R_OK 0u
@@ -737,24 +738,31 @@ static void pc_add_to(PcSample *tab, uint64_t pc) {
     tab[floor] = (PcSample){pc, 1};
 }
 
-// Whether pc is a lifted function's first instruction: a pin from a finished call sits there (logs89 put
-// SignalLightEvent's whole all-thread share on its entry), executing code spreads through the body.
-static int pc_fn_start(uint64_t pc) {
+// The dispatched entry of the lifted function (or merged region) containing pc, 0 when pc lies outside
+// every linked module's code. Large guest functions share one lifted entry, so a frame inside such a
+// region names the region's entry, not the guest function that happens to own the address.
+static uint64_t pc_fn_of(uint64_t pc) {
     static RtModule mods[16];
     static int n;
     if (!n) n = rt_linked_modules(mods, 16);
     for (int i = 0; i < n; i++) {
         const RtModule *m = &mods[i];
         if (pc < m->base || pc >= m->base + m->size || !m->count) continue;
-        uint64_t lo = 0, hi = m->count - 1;
+        uint64_t lo = 0, hi = m->count - 1, best = 0;
         while (lo <= hi) {
             uint64_t mid = (lo + hi) / 2;
-            if (m->addrs[mid] == pc) return 1;
-            if (m->addrs[mid] < pc) lo = mid + 1;
+            if (m->addrs[mid] <= pc) { best = m->addrs[mid]; lo = mid + 1; }
             else hi = mid - 1;
         }
+        return best;
     }
     return 0;
+}
+
+// Whether pc is a lifted function's first instruction: a pin from a finished call sits there (logs89 put
+// SignalLightEvent's whole all-thread share on its entry), executing code spreads through the body.
+static int pc_fn_start(uint64_t pc) {
+    return pc_fn_of(pc) == pc;
 }
 
 // A sample whose pc sits on a host-function address names executing code only while a call to that slot is in
@@ -774,6 +782,42 @@ static void pc_sample_add(uint64_t pc) {
     g_pc_slow_n++;
 }
 
+// Frame chains. The Cpu's pc only names the last dispatched entry - inside lifted code it stays pinned
+// there for the whole call, and after the return it pins the callee's entry. The guest frame chain fixes
+// this: every lifted prologue stores [fp] = caller fp and [fp + 8] = the return address into the caller,
+// so a walk from the thread's fp names every function on the stack, the callers that pc sampling cannot
+// see. Depth 0 is the pinned pc's own function; each frame beyond it attributes the sample to the caller
+// at its saved return address. Frames are validated against the thread's stack range and the linked
+// modules before any load, so a corrupt or foreign chain just ends the walk.
+static PcSample g_pc_frames[PC_SLOTS];     // run-wide, every sampled thread
+static uint64_t g_pc_frames_n;
+static PcSample g_pc_slow_frames[PC_SLOTS];   // the since-last-frame window (the long-frame report)
+static uint64_t g_pc_slow_frames_n;
+
+static void pc_frames_add(RtThread *t, uint64_t pc) {
+    Cpu *c = t->cur;
+    uint64_t f = pc_fn_of(pc);
+    if (f) {
+        pc_add_to(g_pc_frames, f);
+        pc_add_to(g_pc_slow_frames, f);
+        g_pc_frames_n++;
+        g_pc_slow_frames_n++;
+    }
+    uint64_t fp = c->x[29];
+    for (int i = 0; i < 8 && fp; i++) {
+        if (fp & 7 || fp >= t->stack_top || fp < t->stack_top - 0x2000000ull || !plat_mem_readable(fp, 16)) return;
+        uint64_t lr = LD64(fp + 8), nfp = LD64(fp);
+        f = pc_fn_of(lr);
+        if (!f) return;
+        pc_add_to(g_pc_frames, f);
+        pc_add_to(g_pc_slow_frames, f);
+        g_pc_frames_n++;
+        g_pc_slow_frames_n++;
+        if (nfp <= fp) return;
+        fp = nfp;
+    }
+}
+
 static void pc_sampler(void *arg) {
     (void)arg;
     g_pc_start = kern_now_ns();
@@ -785,6 +829,7 @@ static void pc_sampler(void *arg) {
         if (t && t->cur) {
             if (t->wkind == W_NONE) {
                 pc_sample_add(t->cur->pc);
+                pc_frames_add(t, t->cur->pc);
                 g_pc_n++;
             } else {
                 g_pc_blocked++;
@@ -803,6 +848,7 @@ static void pc_sampler(void *arg) {
                 if (pc_fn_start(t->cur->pc)) g_pc_lift_start++; else g_pc_lift_body++;
                 pc_add_to(g_pc_thr, t->cur->pc);
                 pc_add_to(g_pc_slow_thr, t->cur->pc);
+                pc_frames_add(t, t->cur->pc);
                 g_pc_thr_n++;
                 g_pc_slow_thr_n++;
             }
@@ -817,27 +863,30 @@ static int pc_by_n(const void *a, const void *b) {
 }
 
 // The exit report: the hottest pcs of the presenting thread, named through the map. The histogram has a single
-// writer (the sampler), so the copy under the lock is consistent.
-void kern_pc_report(void) {
+// writer (the sampler), so the copy under the lock is consistent. The crash variant (kern_pc_report_crash, run
+// from the crash reporter) reads without the kernel mutex: the crashing thread may hold it, and blocking inside
+// the crash reporter risks a hang - a torn read only skews a report that names orders of magnitude anyway.
+static void pc_report(int crashed) {
     if (!(rt_trace & RT_TRACE_SCHED)) return;
-    lock();
+    int l = !crashed;
+    if (l) lock();
     PcSample s[PC_SLOTS];
     int n = 0;
     for (int i = 0; i < PC_SLOTS; i++)
         if (g_pc_samples[i].pc) s[n++] = g_pc_samples[i];
     uint64_t total = g_pc_n, blocked = g_pc_blocked, span = g_pc_start ? kern_now_ns() - g_pc_start : 0;
-    unlock();
-    if (!n) {
-        rt_log("pc-samples: none (the presenting thread had not started or stayed blocked)");
-        return;
-    }
-    qsort(s, n, sizeof *s, pc_by_n);
-    rt_log("pc-samples: %llu of the presenting thread over %.1f s (%llu samples while blocked, not counted); the "
-           "hottest lifted code:",
-           (unsigned long long)total, span / 1e9, (unsigned long long)blocked);
-    for (int i = 0; i < n && i < 8; i++) {
-        char d[96];
-        rt_log("  %5.1f%%  %s", 100.0 * s[i].n / total, ldr_describe(s[i].pc, d, sizeof d));
+    if (l) unlock();
+    if (n) {
+        qsort(s, n, sizeof *s, pc_by_n);
+        rt_log("pc-samples: %llu of the presenting thread over %.1f s (%llu samples while blocked, not counted); the "
+               "hottest lifted code:",
+               (unsigned long long)total, span / 1e9, (unsigned long long)blocked);
+        for (int i = 0; i < n && i < 8; i++) {
+            char d[96];
+            rt_log("  %5.1f%%  %s", 100.0 * s[i].n / total, ldr_describe(s[i].pc, d, sizeof d));
+        }
+    } else {
+        rt_log("pc-samples: the presenting thread had not started, stayed blocked, or never presented");
     }
     // The other guest threads: where the scene and battle loads actually ran.
     int tn = 0;
@@ -856,10 +905,32 @@ void kern_pc_report(void) {
             rt_log("  %5.1f%%  %s", 100.0 * ts[i].n / ttotal, ldr_describe(ts[i].pc, d, sizeof d));
         }
     }
-    lock();
+    // The same samples, attributed through the guest frame chains: every function that was on a stack,
+    // including the callers that the pinned pc cannot name. Frame counts sum over stack depth, so a
+    // function high in many chains accumulates heavily; read the list as where executing code lives.
+    int fn = 0;
+    PcSample fs[PC_SLOTS];
+    uint64_t ftotal = g_pc_frames_n;
+    for (int i = 0; i < PC_SLOTS; i++)
+        if (g_pc_frames[i].pc) fs[fn++] = g_pc_frames[i];
+    if (fn) {
+        qsort(fs, fn, sizeof *fs, pc_by_n);
+        rt_log("pc-samples: frame chains, %llu samples over stack depth; the hottest stack frames:",
+               (unsigned long long)ftotal);
+        for (int i = 0; i < fn && i < 8; i++) {
+            char d[96];
+            rt_log("  %5.1f%%  %s", 100.0 * fs[i].n / ftotal, ldr_describe(fs[i].pc, d, sizeof d));
+        }
+    }
+    // The run's submit-path totals against the sample shares above: the logs90 contradiction (40.6% of the
+    // presenting samples inside nvnQueueSubmitCommands against ~5-14% per-window wall) reads correctly only
+    // against a run-wide wall.
+    uint64_t sp, sb;
+    nvn_submit_ns_all(&sp, &sb);
+    if (sp || sb)
+        rt_log("pc-samples: the run's submit path: prepare %.1f ms, backend %.1f ms", sp / 1e6, sb / 1e6);
     uint64_t stale = g_pc_stale, lift_start = g_pc_lift_start, lift_body = g_pc_lift_body;
-    g_pc_stale = g_pc_lift_start = g_pc_lift_body = 0;
-    unlock();
+    if (l) g_pc_stale = g_pc_lift_start = g_pc_lift_body = 0;
     if (stale)
         rt_log("pc-samples: %llu more samples sat on host-function addresses with no call in flight (stale pc) and "
                "are not counted above",
@@ -870,6 +941,11 @@ void kern_pc_report(void) {
                (unsigned long long)lift_start, (unsigned long long)(lift_start + lift_body));
 }
 
+void kern_pc_report(void) { pc_report(0); }
+
+// The crash reporter's variant: same histograms, no locking (see above).
+void kern_pc_report_crash(void) { pc_report(1); }
+
 // The presenting thread reached the end of a frame that took frame_ns: every frame clears the
 // since-last-frame histograms, and a frame of 150 ms or more reports what the presenting thread ran and - the
 // new part - what the other guest threads ran during the same window: the battle-entry and scene-load stalls
@@ -878,16 +954,18 @@ void kern_pc_report(void) {
 void kern_pc_frame_end(uint64_t frame_ns) {
     if (!(rt_trace & RT_TRACE_SCHED)) return;
     lock();
-    uint64_t total = g_pc_slow_n, thr_total = g_pc_slow_thr_n;
-    PcSample s[PC_SLOTS], ts[PC_SLOTS];
-    int n = 0, tn = 0;
+    uint64_t total = g_pc_slow_n, thr_total = g_pc_slow_thr_n, fr_total = g_pc_slow_frames_n;
+    PcSample s[PC_SLOTS], ts[PC_SLOTS], fs[PC_SLOTS];
+    int n = 0, tn = 0, fn = 0;
     for (int i = 0; i < PC_SLOTS; i++) {
         if (g_pc_slow[i].pc) s[n++] = g_pc_slow[i];
         if (g_pc_slow_thr[i].pc) ts[tn++] = g_pc_slow_thr[i];
+        if (g_pc_slow_frames[i].pc) fs[fn++] = g_pc_slow_frames[i];
     }
     memset(g_pc_slow, 0, sizeof g_pc_slow);
     memset(g_pc_slow_thr, 0, sizeof g_pc_slow_thr);
-    g_pc_slow_n = g_pc_slow_thr_n = 0;
+    memset(g_pc_slow_frames, 0, sizeof g_pc_slow_frames);
+    g_pc_slow_n = g_pc_slow_thr_n = g_pc_slow_frames_n = 0;
     unlock();
     if (frame_ns < 150ull * 1000000ull) return;
     if (n) {
@@ -906,6 +984,16 @@ void kern_pc_frame_end(uint64_t frame_ns) {
         for (int i = 0; i < tn && i < 8; i++) {
             char d[96];
             rt_log("  %5.1f%%  %s", 100.0 * ts[i].n / thr_total, ldr_describe(ts[i].pc, d, sizeof d));
+        }
+    }
+    if (fn) {
+        qsort(fs, fn, sizeof *fs, pc_by_n);
+        rt_log("pc-samples:   the same window, frame chains: %llu samples over stack depth; the hottest stack "
+               "frames:",
+               (unsigned long long)fr_total);
+        for (int i = 0; i < fn && i < 5; i++) {
+            char d[96];
+            rt_log("  %5.1f%%  %s", 100.0 * fs[i].n / fr_total, ldr_describe(fs[i].pc, d, sizeof d));
         }
     }
 }

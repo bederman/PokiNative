@@ -343,6 +343,34 @@ static void crash_handler(const PlatCrash *x) {
             if (next <= fp || next - fp > (64u << 20)) break;
             fp = next;
         }
+        // The fault address's memory state: RESERVED-but-uncommitted names our commit gap, FREE names a
+        // pointer the game computed past its reservations; committed states name a stale mapping.
+        if (x->addr) {
+            uint64_t end = 0;
+            int st = plat_mem_state(x->addr, x->addr + (1ull << 32), &end);
+            const char *names[] = { "free (not reserved by us)", "reserved (uncommitted)", "none (guard)",
+                                    "read-only", "read-write" };
+            rt_logf("  fault address %#llx: %s through %#llx\n", (unsigned long long)x->addr, names[st + 2],
+                    (unsigned long long)end);
+            const RtGuestLayout *lay = mem_layout();
+            rt_logf("  guest memory: heap %#llx+%#llx, alias %#llx+%#llx, pool %#llx\n",
+                    (unsigned long long)lay->heap.base, (unsigned long long)lay->heap.size,
+                    (unsigned long long)lay->alias.base, (unsigned long long)lay->alias.size,
+                    (unsigned long long)lay->pool);
+            for (int r = 0; r < 2; r++) {   // the allocator object lives in a register; dump what reads
+                uint64_t a = c->x[r ? 19 : 0];
+                if (!a || !readable(a, 32)) continue;
+                const uint8_t *p = (const uint8_t *)(uintptr_t)a;
+                char hex[80];
+                int o = 0;
+                for (int i = 0; i < 32; i++) o += snprintf(hex + o, sizeof hex - (size_t)o, "%s%02x", i % 8 ? "" : " ", p[i]);
+                rt_logf("  object at x%d %#llx: %s\n", r ? 19 : 0, (unsigned long long)a, hex);
+            }
+        }
+        // The pc sampler's histograms at the moment of the crash: what every sampled thread was running
+        // when the guest died, with the frame chains. Lock-free (see kern_pc_report_crash), and it logs
+        // through the same channel as everything above.
+        kern_pc_report_crash();
     } else {
         rt_logf_force("  not on a guest thread\n");
     }

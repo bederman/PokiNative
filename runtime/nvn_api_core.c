@@ -693,10 +693,16 @@ static uint64_t lod_entered, lod_issued, lod_fence[LOD_RING];
 // 41.4% inside nvnQueueSubmitCommands with only 2.2 ms replay per frame, so most of the submit time is unexplained -
 // this split names the part.
 static uint64_t g_submit_prepare_ns, g_submit_backend_ns;
+static uint64_t g_submit_prepare_all_ns, g_submit_backend_all_ns;   // never reset: the run-wide totals
 
 void nvn_submit_ns_take(uint64_t *prepare, uint64_t *backend) {
     *prepare = __atomic_exchange_n(&g_submit_prepare_ns, 0, __ATOMIC_RELAXED);
     *backend = __atomic_exchange_n(&g_submit_backend_ns, 0, __ATOMIC_RELAXED);
+}
+
+void nvn_submit_ns_all(uint64_t *prepare, uint64_t *backend) {
+    *prepare = __atomic_load_n(&g_submit_prepare_all_ns, __ATOMIC_RELAXED);
+    *backend = __atomic_load_n(&g_submit_backend_all_ns, __ATOMIC_RELAXED);
 }
 
 NVN_API(nvnQueueSubmitCommands) {
@@ -720,6 +726,8 @@ NVN_API(nvnQueueSubmitCommands) {
         f = gfx_backend()->submit(hs, n);
         __atomic_fetch_add(&g_submit_prepare_ns, t1 - t0, __ATOMIC_RELAXED);
         __atomic_fetch_add(&g_submit_backend_ns, kern_now_ns() - t1, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&g_submit_prepare_all_ns, t1 - t0, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&g_submit_backend_all_ns, kern_now_ns() - t1, __ATOMIC_RELAXED);
         plat_mutex_unlock(&submit_lock);
         if (hs != local) free(hs);
     } else {
@@ -729,6 +737,8 @@ NVN_API(nvnQueueSubmitCommands) {
         f = gfx_backend()->submit(h, n);
         __atomic_fetch_add(&g_submit_prepare_ns, t1 - t0, __ATOMIC_RELAXED);
         __atomic_fetch_add(&g_submit_backend_ns, kern_now_ns() - t1, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&g_submit_prepare_all_ns, t1 - t0, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&g_submit_backend_all_ns, kern_now_ns() - t1, __ATOMIC_RELAXED);
     }
     uint64_t prev = __atomic_load_n(&last_fence, __ATOMIC_RELAXED);
     while (f > prev && !__atomic_compare_exchange_n(&last_fence, &prev, f, 1, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {}
