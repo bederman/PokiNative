@@ -120,6 +120,8 @@ void hostfn_seal(void);                                    // build the dispatch
                                                            // linked module); idempotent; registration ends here
 uint64_t hostfn_calls(void);                               // host-function calls so far, all threads
 void hostfn_set_counting(int on);                          // probe-hostfn: skip the per-call count; the game path always counts
+int hostfn_inflight(uint64_t addr);                        // calls in flight at a host-function address (0 past the end); the
+                                                           // pc sampler drops samples pinned there with no call in flight
 uint64_t hostfn_ns_take(void);                             // TOTK_TRACE=host: host-function time since the last take
 int hostfn_count(void);                                    // registered host functions (slots); fixed after hostfn_seal
 const char *hostfn_slot_name(int i);                       // name of slot i, NULL past the end

@@ -44,6 +44,7 @@ typedef struct {
     uint64_t calls;
     int blocking;        // runs with the virtual core given up (hostfn_blocking)
     int hot;             // TOTK_HOTFN: no per-call count and no first-call trace (is_hot); the report shows no calls
+    int inflight;        // calls in flight on the tracked path (hostfn_tracked); the pc sampler's stale check reads it
     uint64_t ns;         // TOTK_TRACE=host: the time fn took, per slot
 } Slot;
 static Slot slots[MAX_HOSTFN];
@@ -182,12 +183,16 @@ __attribute__((noinline, noreturn, cold)) static void bad_entry(Cpu *c) {
 }
 
 // kern_host_track: the call counted in the thread's host depth. Not a tail call, so the host stack holds this frame
-// while fn runs; longjmp out of fn (ExitThread) leaves the depth raised on a thread that ends.
-__attribute__((noinline)) static void hostfn_tracked(Cpu *c, GuestFn fn) {
+// while fn runs; longjmp out of fn (ExitThread) leaves the depth raised on a thread that ends. The slot's inflight
+// count brackets the call for the pc sampler's stale check (kernel.c): a pc on a slot address with no call in flight
+// is a stale pin, not executing code.
+__attribute__((noinline)) static void hostfn_tracked(Cpu *c, Slot *s) {
     void *t = c->thread;
     int *d = kern_host_depth(t);
     __atomic_store_n(d, *d + 1, __ATOMIC_RELAXED);
-    fn(c);
+    __atomic_add_fetch(&s->inflight, 1, __ATOMIC_RELAXED);
+    s->fn(c);
+    __atomic_sub_fetch(&s->inflight, 1, __ATOMIC_RELAXED);
     int n = *d - 1;
     __atomic_store_n(d, n, __ATOMIC_RELAXED);
     if (!n && kern_preempt_pending(t)) kern_host_left(t);
@@ -196,10 +201,10 @@ __attribute__((noinline)) static void hostfn_tracked(Cpu *c, GuestFn fn) {
 // nn::fs: the call waits for the disk and the OS, and on the Switch it is an IPC request that blocks its thread, so
 // the thread gives its virtual core up for it. TOTK_CORE_DIAG found the game's loader threads (priority 58) holding
 // a core through CloseFile and CreateCacheStorage while job workers and better threads waited 2-6 ms for it.
-__attribute__((noinline)) static void hostfn_blocking(Cpu *c, GuestFn fn) {
+__attribute__((noinline)) static void hostfn_blocking(Cpu *c, Slot *s) {
     int away = kern_core_away();
-    if (kern_host_track && c->thread) hostfn_tracked(c, fn);
-    else fn(c);
+    if (kern_host_track && c->thread) hostfn_tracked(c, s);
+    else s->fn(c);
     kern_core_back(&away);
 }
 
@@ -221,15 +226,15 @@ static void hostfn_timed_entry(Cpu *c) {
         }
     }
     if (timed_depth) {   // nested: the outer call's time covers it
-        if (s->blocking) hostfn_blocking(c, s->fn);
-        else if (kern_host_track && c->thread) hostfn_tracked(c, s->fn);
+        if (s->blocking) hostfn_blocking(c, s);
+        else if (kern_host_track && c->thread) hostfn_tracked(c, s);
         else s->fn(c);
         return;
     }
     timed_depth = 1;
     uint64_t t0 = kern_now_ns();
-    if (s->blocking) hostfn_blocking(c, s->fn);
-    else if (kern_host_track && c->thread) hostfn_tracked(c, s->fn);
+    if (s->blocking) hostfn_blocking(c, s);
+    else if (kern_host_track && c->thread) hostfn_tracked(c, s);
     else s->fn(c);
     uint64_t dt = kern_now_ns() - t0;
     timed_depth = 0;
@@ -251,11 +256,11 @@ static void hostfn_entry(Cpu *c) {
         }
     }
     if (s->blocking) {
-        hostfn_blocking(c, s->fn);
+        hostfn_blocking(c, s);
         return;
     }
     if (__builtin_expect(kern_host_track && c->thread, 0)) {
-        hostfn_tracked(c, s->fn);
+        hostfn_tracked(c, s);
         return;
     }
     __attribute__((musttail)) return s->fn(c);
@@ -283,6 +288,15 @@ uint64_t hostfn_calls(void) {
 }
 
 void hostfn_set_counting(int on) { counting = on; }
+
+// The pc sampler's stale check: a sample whose pc sits on a host-function address names executing code only while a
+// call to that slot is in flight; past the return, the Cpu's pc stays pinned there until the next dispatch. 0 for
+// any address that is not a slot, and for slots on the untracked path (probes), which the sampler does not profile.
+int hostfn_inflight(uint64_t addr) {
+    uint64_t i = (addr - RT_HOSTFN_BASE) >> 4;
+    if ((addr & 15) || i >= (uint64_t)nslots) return 0;
+    return __atomic_load_n(&slots[i].inflight, __ATOMIC_RELAXED);
+}
 
 int hostfn_count(void) { return nslots; }
 

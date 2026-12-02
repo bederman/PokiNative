@@ -714,6 +714,7 @@ static uint64_t g_pc_slow_n;
 // their time sits - the presenting thread only paces through those windows.
 static PcSample g_pc_thr[PC_SLOTS];
 static uint64_t g_pc_thr_n;
+static uint64_t g_pc_stale;   // samples dropped because their pc sat on a host-function address with no call in flight
 
 static void pc_add_to(PcSample *tab, uint64_t pc) {
     uint32_t i = (uint32_t)(((pc >> 2) * 0x9E3779B97F4A7C15ull) >> 40) & (PC_SLOTS - 1);
@@ -733,7 +734,17 @@ static void pc_add_to(PcSample *tab, uint64_t pc) {
     tab[floor] = (PcSample){pc, 1};
 }
 
+// A sample whose pc sits on a host-function address names executing code only while a call to that slot is in
+// flight (hostfn_inflight); past the return the Cpu's pc stays pinned there until the next dispatch - the logs88
+// capture still put 14% of all-thread samples on the two nn::os getters whose timed total was 2% of the run.
+static int pc_live(uint64_t pc) {
+    if (!hostfn_name(pc) || hostfn_inflight(pc)) return 1;
+    g_pc_stale++;
+    return 0;
+}
+
 static void pc_sample_add(uint64_t pc) {
+    if (!pc_live(pc)) return;
     pc_add_to(g_pc_samples, pc);
     pc_add_to(g_pc_slow, pc);
     g_pc_slow_n++;
@@ -764,6 +775,7 @@ static void pc_sampler(void *arg) {
         for (t = g_all; t; t = t->all) {
             if (t == g_render || !t->cur || t->cur_core < 0) continue;
             if (t->wkind == W_NONE) {
+                if (!pc_live(t->cur->pc)) continue;
                 pc_add_to(g_pc_thr, t->cur->pc);
                 g_pc_thr_n++;
             }
@@ -817,6 +829,14 @@ void kern_pc_report(void) {
             rt_log("  %5.1f%%  %s", 100.0 * ts[i].n / ttotal, ldr_describe(ts[i].pc, d, sizeof d));
         }
     }
+    lock();
+    uint64_t stale = g_pc_stale;
+    g_pc_stale = 0;
+    unlock();
+    if (stale)
+        rt_log("pc-samples: %llu more samples sat on host-function addresses with no call in flight (stale pc) and "
+               "are not counted above",
+               (unsigned long long)stale);
 }
 
 // The presenting thread reached the end of a frame that took frame_ns: every frame clears the
