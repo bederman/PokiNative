@@ -51,6 +51,8 @@ static uint64_t mods_lo, mods_hi;   // fixed module window
 static PlatMutex lock = PLAT_MUTEX_INIT;
 static uint64_t heap_size, alias_bytes;
 static uint8_t *alias_pages;        // 1 per mapped 4 KiB page of the alias region
+static uint8_t *alias_seen;         // 1 per page that was ever mapped (stays set across unmaps)
+static uint64_t alias_hi;           // the highest page index ever mapped, ALIAS_PAGES when none
 typedef struct { uint64_t dst, src, size; } StackMap;
 static StackMap stack_maps[MAX_STACK_MAPS];
 static unsigned nstack_maps;
@@ -320,6 +322,8 @@ void mem_init(void) {
     plat_mem_fault_hook(thaw_fault);   // before the crash handler
     alias_pages = calloc(ALIAS_PAGES, 1);
     if (!alias_pages) rt_fatal("memory: cannot allocate the alias page map");
+    alias_seen = calloc(ALIAS_PAGES, 1);
+    if (!alias_seen) rt_fatal("memory: cannot allocate the alias history map");
     // totk.ini is read here, once the address space is claimed and before the first setting: the pool size below
     // depends on TOTK_APP_POOL and on the resolution settings (resolution.c decides them once, on this first call).
     cfg_init();
@@ -532,6 +536,10 @@ static void alias_runs(uint64_t first, uint64_t count, uint8_t want, int do_comm
         if (do_commit) commit(a, n, "physical memory");
         else decommit(a, n, "physical memory");
         memset(alias_pages + first + i, !want, j - i);
+        if (do_commit) {
+            memset(alias_seen + first + i, 1, j - i);
+            if (first + j - 1 > alias_hi) alias_hi = first + j - 1;
+        }
         i = j;
     }
 }
@@ -593,6 +601,29 @@ out:
 
 uint32_t mem_map_physical(uint64_t a, uint64_t n) { return alias_map(0, a, n); }
 uint32_t mem_unmap_physical(uint64_t a, uint64_t n) { return alias_map(1, a, n); }
+
+// The crash reporter's question about a fault address in the alias region: is the page currently mapped,
+// was it ever mapped (then freed), and where does the mapped/history frontier sit - this separates a
+// never-mapped page (the allocator handed out an address it never arranged to back) from a page freed
+// under us (a bookkeeping desync of our own). Locked, and only ever called on the crash path.
+void mem_alias_fault_info(uint64_t a) {
+    if (a < L.alias.base || a >= L.alias.base + L.alias.size) return;
+    plat_mutex_lock(&lock);
+    uint64_t first = (a - L.alias.base) / PAGE;
+    int cur = alias_pages ? alias_pages[first] : -1, seen = alias_seen ? alias_seen[first] : -1;
+    uint64_t hi = alias_hi < ALIAS_PAGES ? L.alias.base + (alias_hi + 1) * PAGE : 0;
+    uint64_t below = 0, above = 0;
+    if (alias_seen) {
+        for (uint64_t i = first; i-- > 0 && !below;)
+            if (alias_seen[i]) below = L.alias.base + (i + 1) * PAGE;
+        for (uint64_t i = first + 1; i < ALIAS_PAGES && !above; i++)
+            if (alias_seen[i]) above = L.alias.base + i * PAGE;
+    }
+    plat_mutex_unlock(&lock);
+    rt_log("alias: the fault page is %s, was %s mapped; mapped high-water %#llx, nearest history below %#llx above %#llx",
+           cur > 0 ? "mapped" : cur == 0 ? "unmapped" : "?", seen > 0 ? "once" : "never",
+           (unsigned long long)hi, (unsigned long long)below, (unsigned long long)above);
+}
 
 // ---- 0x06 QueryMemory
 // The region around a that no known region covers: everything else below 2^39 belongs to the host and is reported

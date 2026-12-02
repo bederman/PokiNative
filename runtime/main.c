@@ -352,6 +352,7 @@ static void crash_handler(const PlatCrash *x) {
                                     "read-only", "read-write" };
             rt_logf("  fault address %#llx: %s through %#llx\n", (unsigned long long)x->addr, names[st + 2],
                     (unsigned long long)end);
+            mem_alias_fault_info(x->addr);
             const RtGuestLayout *lay = mem_layout();
             rt_logf("  guest memory: heap %#llx+%#llx, alias %#llx+%#llx, pool %#llx\n",
                     (unsigned long long)lay->heap.base, (unsigned long long)lay->heap.size,
