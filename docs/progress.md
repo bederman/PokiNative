@@ -1,5 +1,14 @@
 # Progress
 
+## Consolidate AI agent repository rules (2026-12-03)
+
+- Merged the Copilot-specific guidance and shared project rules into `.github/copilot-instructions.md`, which is now the canonical rule set for Copilot and other AI coding agents. Replaced its template project context with the verified project overview, technologies, and validation entry points.
+- Reduced `CLAUDE.md` to a pointer to the shared rules plus the requirement to read the roadmap and progress log at each session start, preventing the two agent instruction files from drifting apart.
+- Changed files: [.github/copilot-instructions.md](../.github/copilot-instructions.md), [CLAUDE.md](../CLAUDE.md), and this progress record.
+- Verification: documentation-only change; reviewed both files and checked the diff for whitespace errors.
+- Remaining limitation: agents must follow the pointer in `CLAUDE.md` and load the canonical Copilot instructions file.
+- Next: keep future repository-wide agent-rule changes in `.github/copilot-instructions.md`; change `CLAUDE.md` only for the shared-file pointer or Claude-specific bootstrapping.
+
 ## Apply script frame-step patch to mod overlays (2026-12-03)
 
 - `TOTK_SCRIPT_STEP` now also scans `.blua` files served from RomFS overlays, so replacement scripts receive the same frame-rate-aware 1/30-to-frame-step conversion as original RomFS and Oodle-decoded data.
