@@ -34,7 +34,7 @@
       "label": "prod.keys from your own Nintendo Switch",
       "help": "Your console's keys unlock an encrypted .xci or .nsp, its update and DLC, and the system fonts in your firmware. A .nup on its own needs none, but a firmware or DLC added to it does.",
       "role": "key",
-      "shared": "switch.prod-keys"
+      "formats": [{ "type": "file", "extensions": ["keys"] }]
     },
     {
       "id": "firmware",
