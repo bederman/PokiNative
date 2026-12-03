@@ -340,6 +340,8 @@ int64_t plat_file_pwrite(PlatFile *f, const void *buf, uint32_t n, uint64_t off)
 int plat_file_set_size(PlatFile *f, uint64_t size);       // PLAT_FS_*
 int plat_file_fsync(PlatFile *f);                         // the file's data to the disk; 1 on success
 int plat_temp_dir(char *out, size_t cap);                 // the user's temporary directory, no trailing separator
+int plat_pictures_dir(char *out, size_t cap);             // the user's picture folder (Windows: Pictures, Linux: XDG), no
+                                                          // trailing separator; 0 when there is none, so callers fall back
 int plat_exe_path(char *out, size_t cap);                 // path of the running executable; 0 on failure
 uintptr_t plat_exe_base(void);                            // where the executable is loaded
 // The module (executable or library) holding code address addr: its file name without directories into name, its load
