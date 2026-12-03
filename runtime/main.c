@@ -25,6 +25,7 @@
 
 #include "cfg.h"
 #include "host.h"
+#include "photo.h"
 #include "platform/platform.h"
 #include "sha256.h"
 
@@ -421,6 +422,19 @@ static void check_memory(void) {
     printf("memory: heap, physical memory, stack move, QueryMemory, GetInfo: %s\n", failures > before ? "FAIL" : "ok");
 }
 
+// The photo file name (photo.h): pokinative_YYYY-MM-DD_HH-MM-SS.png, a digit at every X.
+static int photo_name_ok(const char *path) {
+    const char *name = strrchr(path, '/');
+    name = name ? name + 1 : path;
+    if (strncmp(name, "pokinative_", 11)) return 0;
+    static const char shape[] = "XXXX-XX-XX_XX-XX-XX.png";
+    const char *s = name + 11;
+    if (strlen(s) != sizeof shape - 1) return 0;
+    for (size_t i = 0; shape[i]; i++)
+        if (shape[i] == 'X' ? (s[i] < '0' || s[i] > '9') : s[i] != shape[i]) return 0;
+    return 1;
+}
+
 static int selftest(void) {
     static RtModule mods[MAX_MODULES];
     int n = rt_linked_modules(mods, MAX_MODULES);
@@ -454,6 +468,32 @@ static int selftest(void) {
     mem_kernel_free(k1, 0x200);
     CHECK(mem_kernel_alloc(0x200, 16) == k1, "a freed kernel-region block is not reused");
     check_memory();
+
+    // The photo album (photo.h): one present consumes the request, and the file name is the local time of the save,
+    // so two photos in the same second share a name and the latest one wins. The folder here is a scratch one in
+    // the system's temporary directory; the file the test writes stands for the photo a present saves.
+    CHECK(!rt_photo_pending(), "no photo is pending without a request");
+    rt_photo_request();
+    CHECK(rt_photo_pending() && !rt_photo_pending(), "one present consumes the photo request");
+    char pdir[PLAT_PATH_MAX], pdir_got[PLAT_PATH_MAX], p1[PLAT_PATH_MAX], p2[PLAT_PATH_MAX];
+    if (plat_temp_dir(pdir, sizeof pdir)) {
+        strncat(pdir, "/karpur-photo-selftest", sizeof pdir - strlen(pdir) - 1);
+        plat_setenv("TOTK_PHOTOS_DIR", pdir);
+        rt_photo_dir(pdir_got, sizeof pdir_got);
+        CHECK(!strcmp(pdir_got, pdir), "TOTK_PHOTOS_DIR chooses the photo folder");
+        rt_photo_path(pdir, p1, sizeof p1);
+        CHECK(photo_name_ok(p1), "a photo file is named pokinative_YYYY-MM-DD_HH-MM-SS.png for the local time");
+        plat_file_write(p1, "", 1);   // the present wrote its photo
+        rt_photo_path(pdir, p2, sizeof p2);
+        CHECK(!strcmp(p1, p2), "a photo in the same second takes the same name: the latest one wins");
+        plat_fs_unlink(p1);
+        plat_setenv("TOTK_PHOTOS_DIR", NULL);
+    }
+    char pics[PLAT_PATH_MAX];
+    int have_pics = plat_pictures_dir(pics, sizeof pics);
+    rt_photo_dir(pdir_got, sizeof pdir_got);
+    if (have_pics) CHECK(!strcmp(pdir_got, pics), "the photo folder default is the system's picture folder");
+    else CHECK(strstr(pdir_got, "photos"), "without a system picture folder the photos go beside the saves");
 
     float used, total, proc;
     plat_mem_info(&used, &total, &proc);
