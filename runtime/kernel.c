@@ -133,6 +133,37 @@ static uint64_t g_main_stack;
 static void lock(void) { plat_mutex_lock(&G); }
 static void unlock(void) { plat_mutex_unlock(&G); }
 
+// The spin configuration, read once (block_inner calls it under the lock): the wait spin after joining the wait
+// list, and the try-lock count the global lock spins first. PokeV-Recomp #58's block_current/klock.
+static uint64_t g_spin_ns;
+static int g_klock_spins = -1;
+static uint64_t g_spin_wakes, g_spin_sleeps;
+
+static void spin_config(void) {
+    static int done;
+    if (done) return;
+    done = 1;
+    const char *e = cfg_get("TOTK_KWAIT_SPIN_US");
+    uint64_t us = e && *e ? (uint64_t)strtoull(e, NULL, 10) : 30;
+    g_spin_ns = us * 1000;
+    const char *k = cfg_get("TOTK_KLOCK_SPIN");
+    g_klock_spins = k && *k ? atoi(k) : 200;
+    if (g_spin_ns || g_klock_spins)
+        rt_log("kernel: waits spin up to %llu us before sleeping, the lock tries %d times first "
+               "(TOTK_KWAIT_SPIN_US, TOTK_KLOCK_SPIN)", (unsigned long long)us, g_klock_spins);
+}
+
+// The lock spin: under contention the mutex's blocking path costs a syscall each way; a short try-lock spin
+// first often catches the release inside the spin. 0 turns it off.
+static void lock_spinning(void) {
+    if (g_klock_spins) for (int i = 0; i < g_klock_spins; i++) {
+        if (plat_mutex_trylock(&G)) return;
+        plat_pause();
+    }
+    plat_mutex_lock(&G);
+}
+#define lock() lock_spinning()
+
 uint64_t kern_now_ns(void) { return plat_now_ns(); }
 
 // ---- TOTK_CRIT=<first>-<last frame> with TOTK_TRACE=sched: every state change and wake of the guest threads and
@@ -245,7 +276,7 @@ static RtThread *pick(int kind, uint64_t a) {
 static void wake(RtThread *t, uint32_t res) {
     wait_unlink(t);
     t->wkind = W_NONE;
-    t->woke = 1;
+    __atomic_store_n(&t->woke, 1, __ATOMIC_RELEASE);   // the wait spin reads it without the lock
     t->wres = res;
     t->waker = tcur ? tcur->handle : 0;
     if (rt_trace & RT_TRACE_SCHED) t->wake_at = kern_now_ns();
@@ -263,6 +294,10 @@ static void wake_sync_waiters(void) {
 
 // SleepConditionVariableSRW counts milliseconds: round up (late is legal, early is not) and re-check the deadline
 // against the performance counter, because the wait may also end early.
+// The wait spin (TOTK_KWAIT_SPIN_US, default 30, PokeV-Recomp's block_current): hand-offs that complete within
+// the spin skip the sleep and the wake that would pay tens of microseconds. After joining the wait list the
+// global lock is released, the thread spins on its own woke flag (the wake path stores it atomically), and
+// either re-takes the lock with the wake in hand or falls through into the condition-variable wait.
 static uint32_t block_inner(RtThread *t, int kind, int64_t ns) {
     t->wkind = kind;
     t->woke = 0;
@@ -277,6 +312,33 @@ static uint32_t block_inner(RtThread *t, int kind, int64_t ns) {
     uint64_t now = kern_now_ns();
     int forever = ns < 0 || (uint64_t)ns > UINT64_MAX - now;
     uint64_t deadline = forever ? 0 : now + (uint64_t)ns;
+    spin_config();
+    if (g_spin_ns) {        uint64_t end = now + g_spin_ns;
+        if (!forever && end > deadline) end = deadline;
+        plat_mutex_unlock(&G);
+        uint32_t it = 0;
+        while (!__atomic_load_n(&t->woke, __ATOMIC_ACQUIRE)) {
+            if ((++it & 31) == 0) {
+                uint64_t at = kern_now_ns();
+                if (at >= end) break;
+            }
+            plat_pause();
+        }
+        plat_mutex_lock(&G);
+        if (__atomic_load_n(&t->woke, __ATOMIC_ACQUIRE)) {
+            wait_unlink(t);
+            t->wkind = W_NONE;
+            g_spin_wakes++;
+            return t->wres;
+        }
+        if (!forever && kern_now_ns() >= deadline) {
+            wait_unlink(t);
+            t->wkind = W_NONE;
+            g_spin_sleeps++;
+            return R_TIMEOUT;
+        }
+        g_spin_sleeps++;   // the spin did not catch the hand-off: the condvar wait follows
+    }
     while (!t->woke) {
         if (forever) {
             plat_cond_wait(&t->cv, &G);
@@ -1618,7 +1680,9 @@ void kern_sched_report(uint64_t frame) {
     }
     uint64_t pre_stale = g_pre_stale, pre_req = g_pre_req, pre_n = g_pre_n, pre_ns = g_pre_ns, pre_max = g_pre_max;
     uint64_t sc = g_sync_calls, sb = g_sync_blocks, lzt = g_lazy_take, lzw = g_lazy_wait, lzn = g_lazy_wait_ns;
+    uint64_t spw = g_spin_wakes, spsl = g_spin_sleeps;
     g_lazy_take = g_lazy_wait = g_lazy_wait_ns = 0;
+    g_spin_wakes = g_spin_sleeps = 0;
     for (RtThread *t = g_all; t; t = t->all) {
         memset(t->st_ns, 0, sizeof t->st_ns);
         t->nblk = t->npre = 0;
@@ -1640,6 +1704,9 @@ void kern_sched_report(uint64_t frame) {
     if (g_core_lazy > 0)
         rt_log("sched: lazy cores: %llu takes at a core query, %llu waited over 20 us, %.2f ms waiting in all",
                (unsigned long long)lzt, (unsigned long long)lzw, lzn / 1e6);
+    if (spw || spsl)
+        rt_log("sched: wait spin: %llu hand-offs caught in the spin, %llu fell through to the sleep",
+               (unsigned long long)spw, (unsigned long long)spsl);
     for (int i = 0; i < nr; i++) {
         Row *r = &rows[i];
         char d[128], s[256];
