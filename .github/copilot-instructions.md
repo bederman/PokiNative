@@ -17,6 +17,7 @@ KarPur / PokiNative statically recompiles the Nintendo Switch ARM64 code of *Pok
 - Always respond in English, regardless of the language in repository files or history. Keep explanations concise, direct, and actionable.
 - The maintainer is a beginner and uses Windows. Explain commands one at a time in separate code blocks and state the expected output. Assume only the tools installed by `docs/setup-windows.md`.
 - Make focused changes that address the request; preserve existing behavior and conventions, and avoid unrelated edits. Read enough context first and validate the behavior changed.
+- When changing launcher behavior or UI, review both the Windows launcher and the Linux launcher. Apply the corresponding change to both when the feature exists or makes sense on both platforms. If a change is platform-specific or not applicable, note why.
 - Update directly related documentation. Record decisions and completed work in `docs/progress.md`: files changed, behavior changed, verification, limitations, and the exact next step.
 - Do not use vague completion notes such as "fixed" or "updated" without saying what changed and how it was verified.
 - Do not modify build workflows, release scripts, or configuration files unless explicitly requested.

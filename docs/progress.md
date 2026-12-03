@@ -1,5 +1,13 @@
 # Progress
 
+## Require cross-platform launcher review (2026-12-03)
+
+- Added a shared agent rule requiring Windows and Linux launcher review for launcher UI or behavior changes. Implement the corresponding platform change when applicable; otherwise record why it does not apply.
+- Changed files: [.github/copilot-instructions.md](../.github/copilot-instructions.md) and this progress record.
+- Verification: documentation-only change; `git diff --check` passed.
+- Remaining limitation: none.
+- Next: apply this review rule to future launcher changes.
+
 ## Consolidate AI agent repository rules (2026-12-03)
 
 - Merged the Copilot-specific guidance and shared project rules into `.github/copilot-instructions.md`, which is now the canonical rule set for Copilot and other AI coding agents. Replaced its template project context with the verified project overview, technologies, and validation entry points.
