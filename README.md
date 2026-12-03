@@ -7,7 +7,7 @@
 
 *Native Windows and experimental Linux x86-64 builds with a Vulkan renderer, built on your own PC from your own copy of the game. Not an emulator.*
 
-**Quick start:** Use your own `.XCI`,`.NSP` or `.NUP`, the 4.0.0 update only (no other update works), and `prod.keys`; build with PokiNative's launcher or RecompLauncher. (Recomplauncher only accepts `.XCI` read more below...)
+**Quick start:** Use your own `.XCI`,`.NSP` or `.NUP`, the 4.0.0 update only (no other update works), and `prod.keys`; build with PokiNative's launcher or RecompLauncher.
 
 [Download the launcher](https://github.com/privacymatters42069-del/PokiNative/releases) · [0.4.6.10 release notes](docs/releases/0.4.6.10.md) · [Requirements](#requirements) · [Getting started](#getting-started) · [Troubleshooting](#troubleshooting) · [Roadmap](docs/roadmap.md)
 
@@ -74,12 +74,14 @@ You also need **`prod.keys`** from the same console for an `.xci`, an `.nsp`, DL
 | | |
 |---|---|
 | **System** | Windows 10 or 11, 64-bit; experimental x86-64 Linux with glibc 2.38 or newer |
-| **Graphics card** | Vulkan 1.3 with a current driver. DLSS, DLAA works on RTX 30 series and Frame Generation requires an RTX 40-series or newer GPU. RTX 50-series is required for 3×/4× modes. |
+| **Graphics card** | Vulkan 1.3 with a current driver. DLSS and DLAA works on RTX 30 series,Frame Generation requires an RTX 40-series or newer GPU. RTX 50-series is required for 3×/4× modes. |
 | **Processor** | 64-bit x86 with AVX2 (most CPUs from 2015 on). Older CPUs get a build of their own automatically; how well the game runs on them is still being tested: reports are very welcome |
 | **Memory** | 16 GB RAM recommended |
 | **Disk** | About **30 GB free** while building; about 13 GB stay in use afterwards |
 | **Internet** | For the first build (about 250 MB of tools, all checked against fixed checksums) |
 | **Resizable Bar Activated** | For better performance and less crash |
+
+## At this time we recommend an SSD/HDD or NVME drive for installation, we cannot support SD card installs at this time
 
 ### Platforms
 
@@ -87,8 +89,6 @@ You also need **`prod.keys`** from the same console for an `.xci`, an `.nsp`, DL
 |---|---|---|
 | 🟢 | Windows 10 / 11 | Tested (Ryzen 7 7800X3D, 9070XT,5600X3D, RTX 3080) |
 | 🟢 | Linux, Steam Deck | Linux/Vulkan reports and pull requests are welcome. See [Linux launcher guide](docs/launcher-linux.md) |
-
-## At this time we recommend an SSD/HDD or NVME drive for installation, we cannot support SD card installs at this time
 
 ## Status
 
@@ -100,7 +100,7 @@ You also need **`prod.keys`** from the same console for an `.xci`, an `.nsp`, DL
 | ✅ | M4 | First picture through Vulkan |
 | ✅ | M5 | Playable |
 | ✅ | M6 | Polish : 60 FPS ✅, DLSS / DLAA / Frame Generation ✅ (Frame Generation needs the separate supported Streamline files), FSR 2 ✅, launcher ✅, settings ✅, shader pre-build ✅, DLC ✅, render scale ✅, shadow quality ✅, detail and population controls ✅, Linux Audio Fix ✅|
-| 🔄 | **M7** | PC Extras: , FSR 3/4 🔄,Steam Controller Support ❌,Cheat Menu or Trainer ❌,Ultrawide resolutions 🔄,Photo folder for the in-game camera ❌, Mytery Gift support ❌,Easy Mod Loader❌,Portable Install ✅|
+| 🔄 | **M7** | PC Extras: , FSR 3/4 🔄,Steam Controller Support 🔄,Cheat Menu or Trainer ❌,Ultrawide resolutions 🔄,Photo folder for the in-game camera ✅, Mytery Gift support ❌,Easy Mod Loader❌,Portable Install ✅|
 
 Details: [docs/roadmap.md](docs/roadmap.md) · daily log: [docs/progress.md](docs/progress.md)
 
