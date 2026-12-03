@@ -72,10 +72,11 @@ In Settings, **Download NVIDIA FG files** replaces the old folder-picking step. 
 
 The Windows launcher offers FSR 3.1.4 in both **Anti-aliasing** and **Upscaling**. The Anti-aliasing choice outputs at the game's resolution (`FSR3_OUT=game`); the Upscaling choice outputs at the window size (`FSR3_OUT=window`). Both enable the runtime's existing `FSR3` option and apply after restarting the game. This is upscaling only—FSR 3 frame generation is not implemented. A crash has been reported in an RTX 3080 test, so keep FSR 3 off for normal play. To upscale, choose a render scale below the selected output resolution. The Linux launcher does not expose these options.
 
-## Wenn etwas nicht klappt
-- Der Launcher nennt den Fehler. Das vollständige Protokoll steht in `KarPur\launcher.log` im Ziel-Ordner, die Ausgaben der Werkzeuge in `KarPur\build\setup.log`.
-- Hilft das nicht, probier **Repair**.
-- Die Protokolle enthalten keine Schlüssel. Teile trotzdem nie deine Dumps oder `prod.keys`.
+## If something goes wrong
+- The launcher explains the error. The full log is `KarPur\launcher.log` in the target folder; detailed tool output is in `KarPur\build\setup.log`.
+- Each Build or Repair run records `TIMING phase=... duration_ms=... outcome=...` entries in `launcher.log`, including the total and individual setup/build phases. Share these entries to show where the time went.
+- If that does not help, try **Repair**.
+- The logs contain no keys. Still, never share your game dumps or `prod.keys`.
 
 ## Für Entwickler
 - **Launcher bauen:** `tools/make_launcher.py`. Das braucht das .NET 10 SDK, den Shader-Übersetzer und hactool. Die Version steht in `launcher/KarPurLauncher.csproj`.

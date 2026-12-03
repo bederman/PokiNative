@@ -86,6 +86,43 @@ class Builder
     };
     const int SetupShare = 5;   // unpacking the files and setting up Python, before setup_build.py starts
 
+    sealed class PhaseTiming : IDisposable
+    {
+        readonly Action<string> log;
+        readonly Func<string> outcome;
+        readonly Stopwatch totalWatch = Stopwatch.StartNew();
+        readonly Stopwatch phaseWatch = new();
+        string? currentPhase;
+
+        public PhaseTiming(Action<string> log, Func<string> outcome)
+        {
+            this.log = log;
+            this.outcome = outcome;
+        }
+
+        public void Start(string name)
+        {
+            Finish();
+            currentPhase = name;
+            phaseWatch.Restart();
+        }
+
+        public void Finish(string phaseOutcome = "completed")
+        {
+            if (currentPhase == null) return;
+            phaseWatch.Stop();
+            log($"TIMING phase={currentPhase} duration_ms={phaseWatch.ElapsedMilliseconds} outcome={phaseOutcome}");
+            currentPhase = null;
+        }
+
+        public void Dispose()
+        {
+            string finalOutcome = outcome();
+            Finish(finalOutcome);
+            log($"TIMING phase=launcher_total duration_ms={totalWatch.ElapsedMilliseconds} outcome={finalOutcome}");
+        }
+    }
+
     // Builds (or repairs: Python set up again from scratch) and returns null, or the reason it failed.
     public async Task<string?> Run(Inputs inp, bool repair, CancellationToken cancel)
     {
@@ -93,8 +130,11 @@ class Builder
         Directory.CreateDirectory(root);
         using var logFile = new StreamWriter(Path.Combine(root, "launcher.log"), append: true, Encoding.UTF8);
         void L(string s) { lock (logFile) { logFile.WriteLine(s); logFile.Flush(); } Log?.Invoke(s); }
+        string runOutcome = "failed";
+        using var timing = new PhaseTiming(L, () => cancel.IsCancellationRequested ? "cancelled" : runOutcome);
         L($"=== {DateTime.Now:yyyy-MM-dd HH:mm:ss} launcher {Program.DisplayVersion}{(repair ? " (repair)" : "")}");
 
+        timing.Start("payload_unpack");
         Status?.Invoke(repair ? "Restoring the project files" : "Unpacking the project files");
         // After an update everything we unpack is dated now, even where the bytes are unchanged: the objects of the
         // earlier build are newer than the files a release carries, and Ninja decides by date alone.
@@ -102,9 +142,12 @@ class Builder
         await Task.Run(() => UnpackPayload(root, updated), cancel);
         if (updated) L("project files unpacked and dated now: this folder was last built by another launcher revision");
         Percent?.Invoke(2);
+
+        timing.Start("python_setup");
         string python = await SetupPython(root, repair, L, cancel);
         Percent?.Invoke(SetupShare);
 
+        timing.Start("build_planning");
         var psi = new ProcessStartInfo(python)
         {
             WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
@@ -137,8 +180,10 @@ class Builder
                 case "PLAN" when parts.Length >= 2:
                     plan = parts[1].Split(',').ToList();
                     L(line);
+                    timing.Finish();
                     break;
                 case "STEP" when parts.Length >= 4:
+                    timing.Start(parts[3]);
                     int total = Math.Max(1, plan.Sum(s => Steps.GetValueOrDefault(s).Weight));
                     int done = plan.TakeWhile(s => s != parts[3]).Sum(s => Steps.GetValueOrDefault(s).Weight);
                     before = SetupShare + done * (100 - SetupShare) / total;
@@ -155,6 +200,7 @@ class Builder
                     break;
                 case "DONE":
                     exe = line[5..];
+                    timing.Start("build_finalize");
                     L(line);
                     break;
                 case "INPUT" when line.Split(' ', 3) is { Length: 3 } input:
@@ -164,6 +210,7 @@ class Builder
                     break;
                 case "ERROR":
                     error = line[6..];
+                    timing.Finish("failed");
                     L(line);
                     break;
                 default:
@@ -175,10 +222,15 @@ class Builder
         string err = await stderr;
         if (err.Trim() != "") L(err);
         if (exe == null || p.ExitCode != 0)
+        {
+            timing.Finish(cancel.IsCancellationRequested ? "cancelled" : "failed");
             return error ?? (err.Trim() != "" ? err.Trim().Split('\n')[^1] : $"The build ended with code {p.ExitCode}");
+        }
+        timing.Start("launcher_install");
         try { Install(inp.Target, L); } catch (Exception e) { L("warning: " + e.Message); }
         File.WriteAllText(Path.Combine(inp.Target, ".karpur-recomp-ready"), Program.Version);
         Percent?.Invoke(100);
+        runOutcome = "completed";
         return null;
     }
 

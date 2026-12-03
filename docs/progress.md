@@ -1,5 +1,14 @@
 # Progress
 
+## Log build phase durations (2026-12-03)
+
+- Build and Repair now append one `TIMING` line per launcher phase and `setup_build.py` step to `launcher.log`. Each line reports a stable phase name, elapsed milliseconds, and whether it completed, failed, or was cancelled; a final line records the full launcher-run duration.
+- Timed phases include project payload unpacking, Python setup, build planning, each step announced by the build tool (including extraction, lifting, compilation, and shader preparation), and launcher installation. The timing lines contain no game paths, game bytes, or key values.
+- Changed files: [launcher/Builder.cs](../launcher/Builder.cs), [tools/check_launcher.py](../tools/check_launcher.py), [docs/launcher.md](./launcher.md), and this progress record.
+- Verification: `dotnet build launcher\KarPurLauncher.csproj --no-restore --verbosity:minimal` succeeded with 0 warnings and 0 errors; `.venv\Scripts\python.exe tools\check_launcher.py` passed every check, including the timing check; `git diff --check` passed.
+- Remaining limitation: durations identify the slow build step, not time spent within individual commands inside that step. No live first-build timing has yet been collected.
+- Next: run a Build on a clean installation and inspect the `TIMING` lines in `launcher.log`; use the slowest phase to choose the next first-setup optimization.
+
 ## Show total build elapsed time (2026-12-03)
 
 - Added an elapsed timer beside the Setup page's progress message. It updates once per second throughout Build or Repair and remains at the final total on success, failure, or cancellation. The display uses hours, minutes, and seconds for long shader-preparation runs.

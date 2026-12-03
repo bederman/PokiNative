@@ -250,6 +250,34 @@ def build_elapsed_problems():
     return problems
 
 
+def build_phase_timing_problems():
+    source = (LAUNCHER / 'Builder.cs').read_text(encoding='utf-8')
+    run = re.search(r'public async Task<string\?> Run\(Inputs inp, bool repair, CancellationToken cancel\)\s*\{(.*?)\n\s*// The launcher next', source, re.S)
+    if not run:
+        return ['Builder.Run method is missing']
+    body = run.group(1)
+    problems = []
+    for expected in (
+        'timing.Start("payload_unpack");',
+        'timing.Start("python_setup");',
+        'timing.Start("build_planning");',
+        'timing.Start(parts[3]);',
+        'timing.Start("build_finalize");',
+        'timing.Start("launcher_install");',
+        'timing.Finish("failed");',
+        'cancel.IsCancellationRequested ? "cancelled" : "failed"',
+    ):
+        if expected not in body:
+            problems.append(f'Build phase timing is missing: {expected}')
+    for expected in (
+        'TIMING phase={currentPhase} duration_ms={phaseWatch.ElapsedMilliseconds} outcome={phaseOutcome}',
+        'TIMING phase=launcher_total duration_ms={totalWatch.ElapsedMilliseconds} outcome={finalOutcome}',
+    ):
+        if expected not in source:
+            problems.append(f'Build timing log format is missing: {expected}')
+    return problems
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--payload', action='store_true',
@@ -305,6 +333,8 @@ def main():
           'probe values reuse matching formatted choices instead of adding raw duplicates')
     check('Build elapsed timer', build_elapsed_problems(),
           'total elapsed time updates during a build and remains visible when it ends')
+    check('Build phase timings', build_phase_timing_problems(),
+          'launcher.log records durations for setup phases and build steps')
 
     defaults = cfg_defaults()
     performance_problems = []
