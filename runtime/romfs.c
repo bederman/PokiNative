@@ -32,6 +32,7 @@
 #define NH 65536                     // RomFS handle slots
 #define READ_CHUNK (64u << 20)       // largest single read
 #define HASH_CHUNK (8u << 20)
+#define SCRIPT_EDGE 7                // an 8-byte constant can cross either edge of a read
 #define ADDED UINT64_MAX             // an added overlay file's index until overlay_init numbers it
 
 typedef struct { uint64_t offset, size; uint32_t name, len; } Entry;
@@ -79,6 +80,23 @@ static int64_t read_at(PlatFile *f, void *buf, uint32_t n, uint64_t off) {
     if (got == -2)   // a read-only page in the buffer: a frozen region missed its thaw
         rt_log("RomFS: read of %u bytes into %p refused: the buffer is not writable", n, buf);
     return got < 0 ? -1 : got;
+}
+
+static void read_edge(PlatFile *f, uint8_t *buf, uint8_t n, uint64_t off) {
+    uint8_t done = 0;
+    while (done < n) {
+        int64_t r = read_at(f, buf + done, n - done, off + done);
+        if (r <= 0) rt_fatal("RomFS overlay read failure at %#llx", (unsigned long long)(off + done));
+        done += (uint8_t)r;
+    }
+}
+
+static int script_path(const char *path) {
+    size_t n = strlen(path);
+    if (n < 5) return 0;
+    const char *s = path + n - 5;
+    return s[0] == '.' && (s[1] == 'b' || s[1] == 'B') && (s[2] == 'l' || s[2] == 'L') &&
+           (s[3] == 'u' || s[3] == 'U') && (s[4] == 'a' || s[4] == 'A');
 }
 
 static PlatFile *open_read(const char *path) { return plat_file_open(path); }
@@ -688,7 +706,7 @@ uint32_t romfs_open(uint64_t *out, const char *path, int mode) {
 
 // The handle's index row (an added file's is empty: its bytes are all in its overlay), and where its bytes come from:
 // the overlay file, or the original's range of the image.
-static int handle_source(uint64_t h, PlatFile **f, uint64_t *base, uint64_t *size) {
+static int handle_source(uint64_t h, PlatFile **f, uint64_t *base, uint64_t *size, const char **overlay_name) {
     if (!romfs_handle(h)) return 0;
     uint64_t j = h - ROMFS_HANDLE_BASE;
     plat_mutex_lock_shared(&lock);
@@ -701,19 +719,22 @@ static int handle_source(uint64_t h, PlatFile **f, uint64_t *base, uint64_t *siz
         *f = of;
         *base = 0;
         *size = overlays[ov - 1].size;
+        if (overlay_name) *overlay_name = overlays[ov - 1].name;
     } else {
         Entry e = entry(i - 1);
         *f = image;
         *base = e.offset;
         *size = e.size;
+        if (overlay_name) *overlay_name = NULL;
     }
     return 1;
 }
 
 uint32_t romfs_read(uint64_t *out, uint64_t h, int64_t offset, void *buffer, uint64_t size) {
     PlatFile *f;
+    const char *overlay_name = NULL;
     uint64_t base, fsize;
-    if (!out || offset < 0 || !handle_source(h, &f, &base, &fsize)) return FS_R_INVALID;
+    if (!out || offset < 0 || !handle_source(h, &f, &base, &fsize, &overlay_name)) return FS_R_INVALID;
     if ((uint64_t)offset > fsize || (!buffer && size)) return FS_R_INVALID;
     uint64_t n = size < fsize - (uint64_t)offset ? size : fsize - (uint64_t)offset, done = 0;
     if (f == image && image_map) {
@@ -727,6 +748,17 @@ uint32_t romfs_read(uint64_t *out, uint64_t h, int64_t offset, void *buffer, uin
         done += (uint64_t)r;
     }
     if (f == image) data_patch_read(base + (uint64_t)offset, buffer, done);
+    else if (done && overlay_name && script_path(overlay_name) && data_patch_script_step_enabled()) {
+        uint8_t prefix[SCRIPT_EDGE], suffix[SCRIPT_EDGE];
+        uint64_t file_off = (uint64_t)offset;
+        uint8_t prefix_n = file_off < SCRIPT_EDGE ? (uint8_t)file_off : SCRIPT_EDGE;
+        uint64_t after = file_off + done;
+        uint64_t remain = fsize - after;
+        uint8_t suffix_n = remain < SCRIPT_EDGE ? (uint8_t)remain : SCRIPT_EDGE;
+        if (prefix_n) read_edge(f, prefix, prefix_n, file_off - prefix_n);
+        if (suffix_n) read_edge(f, suffix, suffix_n, after);
+        data_patch_overlay_read(buffer, done, prefix, prefix_n, suffix, suffix_n);
+    }
     *out = done;
     return 0;
 }
@@ -734,7 +766,7 @@ uint32_t romfs_read(uint64_t *out, uint64_t h, int64_t offset, void *buffer, uin
 uint32_t romfs_size(int64_t *out, uint64_t h) {
     PlatFile *f;
     uint64_t base, size;
-    if (!out || !handle_source(h, &f, &base, &size)) return FS_R_INVALID;
+    if (!out || !handle_source(h, &f, &base, &size, NULL)) return FS_R_INVALID;
     *out = (int64_t)size;
     return 0;
 }
@@ -742,7 +774,7 @@ uint32_t romfs_size(int64_t *out, uint64_t h) {
 void romfs_close(uint64_t h) {
     PlatFile *f;
     uint64_t base, size;
-    if (!handle_source(h, &f, &base, &size))
+    if (!handle_source(h, &f, &base, &size, NULL))
         rt_fatal("RomFS: close of invalid file handle %#llx", (unsigned long long)h);
     uint64_t j = h - ROMFS_HANDLE_BASE;
     plat_mutex_lock(&lock);

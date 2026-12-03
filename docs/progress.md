@@ -1,5 +1,14 @@
 # Progress
 
+## Apply script frame-step patch to mod overlays (2026-12-03)
+
+- `TOTK_SCRIPT_STEP` now also scans `.blua` files served from RomFS overlays, so replacement scripts receive the same frame-rate-aware 1/30-to-frame-step conversion as original RomFS and Oodle-decoded data.
+- The overlay reader reads at most seven surrounding bytes on either side of a script read, allowing 8-byte constants split across arbitrary read boundaries to be recognized without copying the entire file. Other overlay file types are unchanged. Added no-game-data self-tests for complete values, prefix/suffix-split values, and incomplete values.
+- Changed files: [runtime/data_patch.c](../runtime/data_patch.c), [runtime/romfs.c](../runtime/romfs.c), [runtime/host.h](../runtime/host.h), [runtime/main.c](../runtime/main.c), and this progress record.
+- Verification: `python tools/check_compile.py` checked 130 runtime files with 0 failures using MSYS2 UCRT64 Clang; `python tools/check_content.py` passed; `git diff --check` passed.
+- Remaining limitation: the no-game-data self-test is wired into `karpur.exe --selftest` but could not be run here without rebuilding the executable. `TOTK_DATA_FIND` output still does not identify overlay-file offsets.
+- Next: run the game executable's `--selftest` and test a mod containing an overlay `.blua` script; confirm the log reports overlay script-step replacements and indoor walking updates at the selected frame limit.
+
 ## Log build phase durations (2026-12-03)
 
 - Build and Repair now append one `TIMING` line per launcher phase and `setup_build.py` step to `launcher.log`. Each line reports a stable phase name, elapsed milliseconds, and whether it completed, failed, or was cancelled; a final line records the full launcher-run duration.

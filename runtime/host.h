@@ -206,6 +206,10 @@ void lod_init(void);                                       // KarPur lod.c: from
 void sv_detail_present(void);                              // Violet model detail thresholds, once per presented frame
 void data_patch_init(void);                                // KarPur data_patch.c: from romfs.c init
 void data_patch_read(uint64_t off, void *buf, uint64_t n);  // KarPur data_patch.c: after each RomFS image read
+int data_patch_script_step_enabled(void);                  // SCRIPT_STEP is cached at the first file read
+void data_patch_overlay_read(void *buf, uint64_t n, const uint8_t *prefix, uint8_t prefix_n,
+                             const uint8_t *suffix, uint8_t suffix_n);
+int data_patch_script_step_selftest(void);                 // boundary-safe overlay replacement; no game files
 void data_patch_decoded(const uint8_t *packed, uint64_t packed_n, uint8_t *out, uint64_t n);   // after an Oodle decode
 int data_patch_wants_decodes(void);                         // the list has fields in Oodle-packed files
 int data_patch_open(void);
