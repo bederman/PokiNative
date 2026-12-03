@@ -8,6 +8,7 @@ using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Text.Json;
 using KarPurLauncher;
@@ -25,6 +26,7 @@ sealed class MainWindow : Window
     readonly ContentControl page = new();
     readonly ScrollViewer contentScroll = new();
     readonly TextBlock status = Text("Ready", 13, "#AFA9C9");
+    readonly TextBlock elapsedStatus = Text("", 13, "#AFA9C9");
     readonly TextBox details = new() { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 280 };
     readonly ProgressBar progress = new() { Height = 4, Minimum = 0, Maximum = 100 };
     readonly List<Button> navigation = [];
@@ -129,7 +131,12 @@ sealed class MainWindow : Window
         Grid.SetColumn(padLayer, 1); root.Children.Add(padLayer);   // above the content, not hit-testable
         padLayer.Children.Add(padCursor);
         cancel.Click += (_, _) => buildCancellation?.Cancel();
-        var footer = Stack(progress, status, cancel);
+        var statusRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+        statusRow.Children.Add(status);
+        elapsedStatus.HorizontalAlignment = HorizontalAlignment.Right;
+        statusRow.Children.Add(elapsedStatus);
+        Grid.SetColumn(elapsedStatus, 1);
+        var footer = Stack(progress, statusRow, cancel);
         footer.Margin = new Thickness(270, 12, 32, 20);
         Grid.SetRow(footer, 1); Grid.SetColumnSpan(footer, 2); root.Children.Add(footer);
         Content = root;
@@ -723,6 +730,12 @@ sealed class MainWindow : Window
             throw new IOException("The firmware folder or .zip was not found. Leave it empty to use the free fallback fonts.");
         if (string.IsNullOrWhiteSpace(state.Target)) throw new IOException("Choose an installation folder.");
         state.Save();
+        var elapsedWatch = Stopwatch.StartNew();
+        var elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        void UpdateElapsed() => elapsedStatus.Text = $"Elapsed: {FormatElapsed(elapsedWatch.Elapsed)}";
+        elapsedTimer.Tick += (_, _) => UpdateElapsed();
+        UpdateElapsed();
+        elapsedTimer.Start();
         busy = true;
         foreach (Control c in operations) c.IsEnabled = false;
         foreach (TextBox c in inputs.Values) c.IsEnabled = false;
@@ -731,18 +744,31 @@ sealed class MainWindow : Window
         progress.IsVisible = true;
         progress.IsIndeterminate = true;
         Logs();
+        string runOutcome = "failed";
         try
         {
             await Task.Run(() => Install.Build(state, s => Dispatcher.UIThread.Post(() => Report(s)), buildCancellation.Token));
             await Dispatcher.UIThread.InvokeAsync(() => { }); // drain queued build messages before showing the final state
+            var installWatch = Stopwatch.StartNew();
+            string installOutcome = "completed";
             try
             {
                 byte[] icon = EditionIcon();
                 string? installed = await Task.Run(() => Install.PinLauncher(state.Target, icon));
                 if (installed != null) Report("Launcher shortcut created: " + installed);
             }
-            catch (Exception e) { Report("Game built, but launcher shortcut could not be created: " + e.Message); }
+            catch (Exception e)
+            {
+                installOutcome = "failed";
+                Report("Game built, but launcher shortcut could not be created: " + e.Message);
+            }
+            finally
+            {
+                installWatch.Stop();
+                Install.WriteTiming(state.Target, "launcher_install", installWatch.ElapsedMilliseconds, installOutcome, Report);
+            }
             buildComplete = true;
+            runOutcome = "completed";
             ApplyEdition();
             Report("Build complete. PokiNative is ready to play.");
             progress.Value = 100;
@@ -752,6 +778,11 @@ sealed class MainWindow : Window
         catch (OperationCanceledException) { Report("Build cancelled. The next run resumes after completed steps."); }
         finally
         {
+            elapsedTimer.Stop();
+            elapsedWatch.Stop();
+            UpdateElapsed();
+            string outcome = buildCancellation.IsCancellationRequested ? "cancelled" : runOutcome;
+            Install.WriteTiming(state.Target, "launcher_total", elapsedWatch.ElapsedMilliseconds, outcome, Report);
             busy = false;
             foreach (Control c in operations) c.IsEnabled = true;
             cancel.IsVisible = false;
@@ -761,10 +792,23 @@ sealed class MainWindow : Window
         }
     }
 
+    internal static string? MatchChoice(IEnumerable<string> choices, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        string normalized = NormalizeOptionValue(value);
+        return choices.FirstOrDefault(choice => NormalizeOptionValue(choice) == normalized);
+    }
+
+    static string NormalizeOptionValue(string value) =>
+        string.Concat(value.Where(c => !char.IsWhiteSpace(c))).Replace('×', 'x').ToLowerInvariant();
+
+    internal static string FormatElapsed(TimeSpan elapsed) =>
+        $"{(long)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
+
     void Settings()
     {
         var ini = new Ini(Path.Combine(state.Target, "build", "game", "karpur.ini"));
-        ComboBox Choice(string[] choices, string value) => new() { ItemsSource = choices, SelectedItem = choices.Contains(value) ? value : choices[0], HorizontalAlignment = HorizontalAlignment.Stretch };
+        ComboBox Choice(string[] choices, string value) => new() { ItemsSource = choices, SelectedItem = MatchChoice(choices, value) ?? choices[0], HorizontalAlignment = HorizontalAlignment.Stretch };
         var fps = Choice(["30", "40", "45", "60", "90", "120", "144", "display"], ini.Get("fps_limit") ?? "60");
         var size = Choice(["800x450", "854x480", "960x720", "1080x1920", "1200x800", "1280x720", "1280x800",
             "1440x1080", "1600x900", "1620x1080", "1920x1080", "1920x1200", "2560x1080", "2560x1440",
@@ -884,8 +928,10 @@ sealed class MainWindow : Window
             void SelectProbe(ComboBox c, string key, string[] choices)
             {
                 if (!c.IsEnabled || !map.TryGetValue(key, out var f) || f.Value == "" || f.Source is not ("profile" or "default")) return;
-                c.ItemsSource = choices.Contains(f.Value) ? choices : choices.Append(f.Value).ToArray();
-                c.SelectedItem = f.Value;
+                string selected = MatchChoice(choices, f.Value) ?? f.Value;
+                c.ItemsSource = choices.Any(choice => NormalizeOptionValue(choice) == NormalizeOptionValue(f.Value))
+                    ? choices : choices.Append(f.Value).ToArray();
+                c.SelectedItem = selected;
             }
             SelectProbe(fps, "FPS_LIMIT", ["30", "40", "45", "60", "90", "120", "144", "display"]);
             SelectProbe(size, "WINDOW_SIZE", ["800x450", "854x480", "960x720", "1080x1920", "1200x800", "1280x720", "1280x800",
@@ -1104,7 +1150,7 @@ sealed class MainWindow : Window
     }
     void Report(string message)
     {
-        if (!message.StartsWith("PERCENT ") && !message.StartsWith("DONE "))
+        if (!message.StartsWith("PERCENT ") && !message.StartsWith("DONE ") && !message.StartsWith("TIMING "))
             status.Text = message.StartsWith("LOG ") ? message[4..] : message;
         log.Add(message);
         if (log.Count > 600) log.RemoveRange(0, log.Count - 600);

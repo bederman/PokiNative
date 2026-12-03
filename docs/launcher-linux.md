@@ -6,6 +6,8 @@ Future release packages built from this source use the `PokiNative-` filename pr
 
 The launcher builds and repairs the native Linux game from your own dumps, starts an existing installation, manages graphics settings and saves, and shows the build log. Home uses the existing edition artwork and logos. The interface includes separate Controls, Update, Saves, and Settings pages.
 
+During Build or Repair, Setup shows the elapsed time. The install's `launcher-linux.log` records `TIMING phase=... duration_ms=... outcome=...` entries for project unpacking, Python setup, build planning, each build step, finalization, launcher installation, and the total run.
+
 **Experimental:** Trees and other scenery can be missing on Steam Deck, and performance can vary. Home links to GitHub Issues and pull requests. Reports from people familiar with Linux and Vulkan are especially helpful when they include the device, graphics driver, and logs.
 
 ## Start the launcher

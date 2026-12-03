@@ -291,60 +291,109 @@ static class Install
         string archive = BundledFiles.Payload();
         Directory.CreateDirectory(root);
         using var buildLock = new FileStream(Path.Combine(root, ".linux-build.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        progress?.Invoke(0, "Preparing project files");
-        log("Preparing project files …");
-        await Task.Run(() => Unpack(archive, root, cancel, (done, total) => log($"Project files: {done:N0} of {total:N0} prepared")), cancel);
-        progress?.Invoke(0.05, "Setting up the build");
-        string python = Python(root);
-        if (!File.Exists(python)) throw new IOException("Bundled Linux Python is missing.");
-        var arguments = new List<string> { "tools/setup_build.py", "--base", input.Base };
-        if (input.Update.Length > 0) arguments.AddRange(["--update", input.Update]);
-        if (input.Keys.Length > 0) arguments.AddRange(["--keys", input.Keys]);   // none for a NUP alone (unencrypted)
-        arguments.Add("--keep");
-        if (input.Firmware.Length > 0) arguments.AddRange(["--firmware", input.Firmware]);
-        if (input.Dlc.Length > 0) arguments.AddRange(["--dlc", input.Dlc]);
         using var writer = new StreamWriter(Path.Combine(root, "launcher-linux.log"), append: true) { AutoFlush = true };
-        string[] plan = [];
-        int before = 5, weight = 0, totalWeight = 1;
-        string status = "Building PokiNative";
-        string? inputName = null, inputProblem = null;
-        void Report(string line)
+        var totalWatch = Stopwatch.StartNew();
+        var phaseWatch = new Stopwatch();
+        string? currentPhase = null;
+        string runOutcome = "failed";
+        void WriteLog(string line)
         {
             lock (writer) writer.WriteLine(line);
             log(line);
-            string[] parts = line.Split(' ', 4);
-            if (parts[0] == "INPUT" && line.Split(' ', 3) is { Length: 3 } input)
-                (inputName, inputProblem) = (input[1], input[2]);
-            else if (parts[0] == "PLAN" && parts.Length >= 2)
-            {
-                plan = parts[1].Split(',');
-                totalWeight = Math.Max(1, plan.Sum(step => Steps.GetValueOrDefault(step).Weight));
-            }
-            else if (parts[0] == "STEP" && parts.Length >= 4)
-            {
-                int done = plan.TakeWhile(step => step != parts[3]).Sum(step => Steps.GetValueOrDefault(step).Weight);
-                before = 5 + done * 95 / totalWeight;
-                weight = Steps.GetValueOrDefault(parts[3]).Weight * 95 / totalWeight;
-                status = Steps.TryGetValue(parts[3], out var step) ? step.Text : parts[3];
-                progress?.Invoke(before / 100.0, status);
-            }
-            else if (parts[0] == "PERCENT" && parts.Length >= 2 &&
-                     int.TryParse(parts[^1], System.Globalization.NumberStyles.Integer,
-                         System.Globalization.CultureInfo.InvariantCulture, out int percent))
-            {
-                progress?.Invoke((before + weight * Math.Clamp(percent, 0, 100) / 100) / 100.0, status);
-            }
         }
-        try { await Run(python, arguments, root, Report, cancel); }
-        catch (IOException) when (inputName != null && inputProblem != null)
+        void FinishPhase(string outcome = "completed")
         {
-            throw new InputProblemException(inputName, inputProblem);
+            if (currentPhase == null) return;
+            phaseWatch.Stop();
+            WriteLog($"TIMING phase={currentPhase} duration_ms={phaseWatch.ElapsedMilliseconds} outcome={outcome}");
+            currentPhase = null;
         }
-        if (!File.Exists(Game(root))) throw new IOException("The build did not create a game executable.");
-        File.WriteAllText(BuildRevisionFile(root), Program.GameBuildRevision);
-        File.WriteAllText(Path.Combine(root, ".karpur-linux-version"), Program.Version);
-        MarkPrepared(root);
-        progress?.Invoke(1, "PokiNative is ready");
+        void StartPhase(string name)
+        {
+            FinishPhase();
+            currentPhase = name;
+            phaseWatch.Restart();
+        }
+        WriteLog($"=== {DateTime.Now:yyyy-MM-dd HH:mm:ss} Linux launcher build");
+        try
+        {
+            StartPhase("payload_unpack");
+            progress?.Invoke(0, "Preparing project files");
+            WriteLog("Preparing project files …");
+            await Task.Run(() => Unpack(archive, root, cancel, (done, total) =>
+                WriteLog($"Project files: {done:N0} of {total:N0} prepared")), cancel);
+
+            StartPhase("python_setup");
+            progress?.Invoke(0.05, "Setting up the build");
+            string python = Python(root);
+            if (!File.Exists(python)) throw new IOException("Bundled Linux Python is missing.");
+            var arguments = new List<string> { "tools/setup_build.py", "--base", input.Base };
+            if (input.Update.Length > 0) arguments.AddRange(["--update", input.Update]);
+            if (input.Keys.Length > 0) arguments.AddRange(["--keys", input.Keys]);   // none for a NUP alone (unencrypted)
+            arguments.Add("--keep");
+            if (input.Firmware.Length > 0) arguments.AddRange(["--firmware", input.Firmware]);
+            if (input.Dlc.Length > 0) arguments.AddRange(["--dlc", input.Dlc]);
+            StartPhase("build_planning");
+            string[] plan = [];
+            int before = 5, weight = 0, totalWeight = 1;
+            string status = "Building PokiNative";
+            string? inputName = null, inputProblem = null;
+            void Report(string line)
+            {
+                WriteLog(line);
+                string[] parts = line.Split(' ', 4);
+                if (parts[0] == "INPUT" && line.Split(' ', 3) is { Length: 3 } input)
+                    (inputName, inputProblem) = (input[1], input[2]);
+                else if (parts[0] == "PLAN" && parts.Length >= 2)
+                {
+                    plan = parts[1].Split(',');
+                    totalWeight = Math.Max(1, plan.Sum(step => Steps.GetValueOrDefault(step).Weight));
+                    FinishPhase();
+                }
+                else if (parts[0] == "STEP" && parts.Length >= 4)
+                {
+                    StartPhase(parts[3]);
+                    int done = plan.TakeWhile(step => step != parts[3]).Sum(step => Steps.GetValueOrDefault(step).Weight);
+                    before = 5 + done * 95 / totalWeight;
+                    weight = Steps.GetValueOrDefault(parts[3]).Weight * 95 / totalWeight;
+                    status = Steps.TryGetValue(parts[3], out var step) ? step.Text : parts[3];
+                    progress?.Invoke(before / 100.0, status);
+                }
+                else if (parts[0] == "DONE")
+                    StartPhase("build_finalize");
+                else if (parts[0] == "ERROR")
+                    FinishPhase("failed");
+                else if (parts[0] == "PERCENT" && parts.Length >= 2 &&
+                         int.TryParse(parts[^1], System.Globalization.NumberStyles.Integer,
+                             System.Globalization.CultureInfo.InvariantCulture, out int percent))
+                {
+                    progress?.Invoke((before + weight * Math.Clamp(percent, 0, 100) / 100) / 100.0, status);
+                }
+            }
+            try { await Run(python, arguments, root, Report, cancel); }
+            catch (IOException) when (inputName != null && inputProblem != null)
+            {
+                throw new InputProblemException(inputName, inputProblem);
+            }
+            if (!File.Exists(Game(root))) throw new IOException("The build did not create a game executable.");
+            File.WriteAllText(BuildRevisionFile(root), Program.GameBuildRevision);
+            File.WriteAllText(Path.Combine(root, ".karpur-linux-version"), Program.Version);
+            MarkPrepared(root);
+            progress?.Invoke(1, "PokiNative is ready");
+            runOutcome = "completed";
+        }
+        finally
+        {
+            FinishPhase(cancel.IsCancellationRequested ? "cancelled" : runOutcome);
+            WriteLog($"TIMING phase=build_total duration_ms={totalWatch.ElapsedMilliseconds} outcome={(cancel.IsCancellationRequested ? "cancelled" : runOutcome)}");
+        }
+    }
+
+    public static void WriteTiming(string root, string phase, long durationMs, string outcome, Action<string> log)
+    {
+        string line = $"TIMING phase={phase} duration_ms={durationMs} outcome={outcome}";
+        File.AppendAllText(Path.Combine(root, "launcher-linux.log"), line + Environment.NewLine);
+        log(line);
     }
 
     public static void CleanupBuildFiles(string root)

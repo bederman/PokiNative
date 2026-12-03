@@ -85,6 +85,18 @@ static class SelfCheck
                 MainWindow.IssuesListUrl == "https://github.com/privacymatters42069-del/PokiNative/issues" &&
                 MainWindow.PullRequestsUrl == "https://github.com/privacymatters42069-del/PokiNative/pulls",
                 "Linux Home help links target PokiNative");
+            Check(MainWindow.MatchChoice(["1920x1080"], "1920 x 1080") == "1920x1080" &&
+                MainWindow.MatchChoice(["1920x1080"], "1920 × 1080") == "1920x1080" &&
+                MainWindow.MatchChoice(["DOCKED"], "docked") == "DOCKED" &&
+                MainWindow.MatchChoice(["1920x1080"], "unsupported") == null,
+                "Linux settings reuse normalized choices without duplicate formatted values");
+            Check(MainWindow.FormatElapsed(new TimeSpan(27, 4, 5)) == "27:04:05",
+                "Linux build elapsed time formats runs longer than a day");
+            var timingLines = new List<string>();
+            Install.WriteTiming(root, "self_check", 1234, "completed", timingLines.Add);
+            Check(timingLines.SequenceEqual(["TIMING phase=self_check duration_ms=1234 outcome=completed"]) &&
+                File.ReadAllText(Path.Combine(root, "launcher-linux.log")).Contains(timingLines[0]),
+                "Linux launcher timing entries are written to the install log");
             if (OperatingSystem.IsLinux() && requirePayload)
                 Check(File.Exists(Path.Combine(AppContext.BaseDirectory, "libSDL3.so")) &&
                     File.Exists(Path.Combine(AppContext.BaseDirectory, "libSDL3.so.0")),

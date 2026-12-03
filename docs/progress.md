@@ -1,5 +1,14 @@
 # Progress
 
+## Review Windows and Linux launcher parity (2026-12-03)
+
+- Reviewed recent Windows launcher work against Linux. The Linux Home page already has the corresponding edition banner/logo, help card, team display and DLC indicator; its layout is platform-specific. Linux already installs an edition-branded AppImage shortcut, so the Windows `.lnk` icon change does not apply directly.
+- Added the applicable settings-choice normalization to Linux, preventing equivalent formatted values from appearing as duplicate entries. Added an elapsed build timer and phase-duration log entries for project unpacking, Python setup, build planning, each setup step, finalization, launcher installation, and total elapsed time.
+- Changed files: [launcher-linux/MainWindow.cs](../launcher-linux/MainWindow.cs), [launcher-linux/Services.cs](../launcher-linux/Services.cs), [launcher-linux/SelfCheck.cs](../launcher-linux/SelfCheck.cs), [docs/launcher-linux.md](./launcher-linux.md), and this progress record.
+- Verification: Linux-targeted `dotnet build launcher-linux\KarPurLauncher.Linux.csproj --no-restore --verbosity:minimal -p:RuntimeIdentifier=linux-x64` succeeded with 0 warnings/errors; `dotnet run --project launcher-linux\KarPurLauncher.Linux.csproj --no-restore -p:RuntimeIdentifier= -p:SelfContained=false -- --self-check` passed all 40 checks; the Windows launcher build succeeded with 0 warnings/errors; `python tools/check_launcher.py`, `python tools/check_content.py`, and `git diff --check` passed.
+- Remaining limitation: the Linux launcher has not been visually tested during a live build; no game build or in-game integration test was run.
+- Next: verify the elapsed display and `TIMING` lines during a live Linux player build.
+
 ## Require cross-platform launcher review (2026-12-03)
 
 - Added a shared agent rule requiring Windows and Linux launcher review for launcher UI or behavior changes. Implement the corresponding platform change when applicable; otherwise record why it does not apply.
