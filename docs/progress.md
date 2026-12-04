@@ -243,6 +243,13 @@
 - Next: investigate why the temporal resolve/overlay label that was previously visible is now absent, using one run with a single selected mode and the matching `karpur.log` and `karpur.ini`. For visible upscaling, ensure the output target is larger than the game image; the launcher also advises lowering render scale for temporal upscaling.
 # Progress
 
+## The 600-frame line reports the recording's inline copies and recorded bytes (2026-12-04)
+
+- Roadmap item 4 (PokeV #25's list-call table) starts with the measurement. Our architecture differs from PokeV's: `nvnCommandBufferCallCommands`/`CopyCommands` **inline the called recording at record time** (nvn_api_cmd.c inline_recording: lookup + memcpy of the body into the caller's recording; "copies hold no OP_CALL or OP_JUMP" - nothing writes OP_CALL, the walker's branch is defensive), so the per-call lookup cost their table removes does not exist at replay here. Our costs are instead: the copy per call (guest side), the EndRecording copy of the whole (inlined) recording, and a longer walk over the inlined bytes.
+- The counters for all of that existed in part (inline_ns/inline_bytes, cumulative, only visible under TOTK_COVERAGE); they now surface in every capture: **the 600-frame vk_exec line gains `calls inlined N (inline copies X ms, Y MiB, recorded Z MiB)`** - per-frame CallCommands/CopyCommands calls, their copy time and bytes, and the bytes EndRecording copies per frame (the walk's input size). The coverage counters gain `calls:inline`. nvn_inline_stats gained the calls out-parameter; new nvn_endrec_stats.
+- Reading it (next Deck capture): a large inline-bytes share of the recorded bytes says a list-call table would shrink both the record-time copies and the walk; small shares close item 4 as measured-and-not-justified. The pc reports already hint the direction: nvnCommandBufferCallCommands held 0.8-1.8% of host samples in logs93.
+- Changed files: runtime/nvn_api_cmd.c, nvn_api.h, vk_exec.c, [docs/progress.md](progress.md).
+
 ## SavageWind #1285's micro-opt bundle is already present here, stronger (2026-12-04)
 
 - The roadmap's item 3 asked which of SavageWind's micro-opts (readback_keep, set_reuse, tex_track, each +1.7-3% there) would apply to our tree. Audited all three against our code and the logs93 counters; the result: **nothing to port - all three exist here in a stronger form or are already designed away.** Their wins came from a codebase missing these layers.

@@ -384,20 +384,20 @@ int coverage_gpu_counters(uint64_t *v, const char **names) {
     static const char *const n[] = {"exec:submits", "exec:passes", "exec:draws seen", "exec:draws", "exec:dispatches",
                                     "exec:clears", "exec:copies", "exec:calls", "exec:full barriers",
                                     "shader:keys", "shader:translated", "time:replay walk", "time:replay sync",
-                                    "time:inline copies", "bytes:inline copies"};
+                                    "time:inline copies", "bytes:inline copies", "calls:inline"};
     enum { N = sizeof n / sizeof *n };
     if (names)
         for (int i = 0; i < N; i++) names[i] = n[i];
     if (v) {
         const VkExecFrame *f = &vk_exec_frame, *t = &exec_total;
-        uint64_t keys = 0, xlated = 0, ins = 0, inb = 0;
+        uint64_t keys = 0, xlated = 0, ins = 0, inb = 0, inn = 0;
         gfx_shader_counts(&keys, &xlated);
-        nvn_inline_stats(&ins, &inb);
+        nvn_inline_stats(&ins, &inb, &inn);
         const uint64_t x[N] = {t->submits + f->submits, t->passes + f->passes, t->draws_seen + f->draws_seen,
                                t->draws + f->draws, t->dispatches + f->dispatches, t->clears + f->clears,
                                t->copies + f->copies, t->calls + f->calls, t->barriers + f->barriers, keys, xlated,
                                __atomic_load_n(&replay_walk_ns, __ATOMIC_RELAXED),
-                               __atomic_load_n(&replay_sync_ns, __ATOMIC_RELAXED), ins, inb};
+                               __atomic_load_n(&replay_sync_ns, __ATOMIC_RELAXED), ins, inb, inn};
         memcpy(v, x, sizeof x);
     }
     return N;
@@ -406,7 +406,7 @@ int coverage_gpu_counters(uint64_t *v, const char **names) {
 // Without TOTK_TRACE=gfx: the means per frame over the last 600 presents, for finding what makes a frame slow on the
 // GPU (each full barrier lets the GPU run nothing else until all earlier work is done).
 static void frame_summary(uint64_t frame) {
-    static uint64_t since, since_walk, since_sync;
+    static uint64_t since, since_walk, since_sync, since_inn, since_inns, since_inb, since_ern, since_erbytes;
     VkExecFrame *f = &vk_exec_frame;
     if (!since) since = frame;
     uint64_t n = frame - since;
@@ -416,15 +416,24 @@ static void frame_summary(uint64_t frame) {
     // snapshot work around it. Cumulative counters read here without a lock; the deltas name the period.
     uint64_t w = __atomic_load_n(&replay_walk_ns, __ATOMIC_RELAXED) - since_walk;
     uint64_t y = __atomic_load_n(&replay_sync_ns, __ATOMIC_RELAXED) - since_sync;
-    since_walk += w, since_sync += y;
+    // The guest side of recording: CallCommands/CopyCommands inline the called body into the recording (a copy per
+    // call), and EndRecording copies the whole recording once. The inline share of the recorded bytes says whether a
+    // list-call table (record the called body once, reference it, PokeV #25) would shrink the copies and the walk.
+    uint64_t inn, ins, inb, ern, erbytes;
+    nvn_inline_stats(&ins, &inb, &inn);
+    nvn_endrec_stats(&ern, &erbytes);
+    inn -= since_inn, ins -= since_inns, inb -= since_inb, ern -= since_ern, erbytes -= since_erbytes;
+    since_walk += w, since_sync += y, since_inn += inn, since_inns += ins, since_inb += inb;
+    since_ern += ern, since_erbytes += erbytes;
     rt_log("vk_exec: frames %llu-%llu, per frame: submits %.1f, passes %.1f, draws %.1f (of %.1f), clears %.1f, copies "
            "%.1f, dispatches %.1f, full barriers %.1f, attachment barriers %.1f, without full barrier %.1f, restarts for a "
            "sampled write %.1f; feedback draws %.1f, in-pass barriers %.1f, pass restarts %.1f; recording walk %.2f ms, "
-           "around it %.2f ms",
+           "around it %.2f ms; calls inlined %.1f (inline copies %.2f ms, %.2f MiB, recorded %.2f MiB)",
            (unsigned long long)since, (unsigned long long)frame, f->submits / d, f->passes / d, f->draws / d,
            f->draws_seen / d, f->clears / d, f->copies / d, f->dispatches / d, f->barriers / d, f->light_barriers / d,
            f->deferred / d, f->hz_restarts / d, f->fb_draws / d,
-           f->fb_barriers / d, f->fb_restarts / d, w / d / 1e6, y / d / 1e6);
+           f->fb_barriers / d, f->fb_restarts / d, w / d / 1e6, y / d / 1e6, inn / d, ins / d / 1e6,
+           inb / 1048576.0 / d, erbytes / 1048576.0 / d);
     rt_log("vk_exec:   full barrier before a pass or clear because of: untracked writes %.1f (ops %.1f, game barriers "
            "%.1f, storage writes of draws %.1f, transform feedback %.1f, after a pass %.1f, buffer start %.1f, list full "
            "%.1f, restarts %.1f), images not named %.1f, feedback layouts %.1f, first in buffer %.1f, sampled before %.1f; "
