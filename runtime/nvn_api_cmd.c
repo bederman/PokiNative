@@ -852,6 +852,7 @@ NVN_API(nvnCommandBufferCopyBufferToTexture) {
     copy_view(&o->view, &o->has_view, arg_p(c, 3));
     o->r = *(const NVNcopyRegion *)arg_p(c, 4);
     o->flags = (int)arg_x(c, 5);
+    o->caller = c->x[30];
 }
 // void nvnCommandBufferCopyTextureToBuffer(NVNcommandBuffer *cmd, const NVNtexture *src, const NVNtextureView *view,
 // const NVNcopyRegion *region, NVNbufferAddress dst, int flags): p_copy_b2t with src = the destination address
@@ -862,6 +863,7 @@ NVN_API(nvnCommandBufferCopyTextureToBuffer) {
     copy_view(&o->view, &o->has_view, arg_p(c, 2));
     o->r = *(const NVNcopyRegion *)arg_p(c, 3);
     o->flags = (int)arg_x(c, 5);
+    o->caller = c->x[30];
 }
 // void nvnCommandBufferClearTexture{,ui}(NVNcommandBuffer *cmd, const NVNtexture *tex, const NVNtextureView *view,
 // const NVNcopyRegion *region, const float / uint32_t *rgba, int mask)
