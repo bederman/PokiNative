@@ -278,6 +278,12 @@ def build_phase_timing_problems():
     return problems
 
 
+def updater_asset_problems():
+    source = (LAUNCHER / 'Updater.cs').read_text(encoding='utf-8')
+    expected = 'const string Asset = "KarPur-Launcher-Windows-x86_x64.exe";'
+    return [] if expected in source else ['Windows updater does not look for the published release asset']
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--payload', action='store_true',
@@ -335,6 +341,8 @@ def main():
           'total elapsed time updates during a build and remains visible when it ends')
     check('Build phase timings', build_phase_timing_problems(),
           'launcher.log records durations for setup phases and build steps')
+    check('Windows updater asset', updater_asset_problems(),
+          'release checks find KarPur-Launcher-Windows-x86_x64.exe')
 
     defaults = cfg_defaults()
     performance_problems = []

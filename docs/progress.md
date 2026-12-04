@@ -1,5 +1,13 @@
 # Progress
 
+## Match Windows updater to the published asset name (2026-12-04)
+
+- The Windows launcher updater now searches GitHub releases for `KarPur-Launcher-Windows-x86_x64.exe`, matching the actual published asset instead of the legacy `KarPur-Launcher.exe` name. Added a launcher consistency check for the expected asset.
+- Changed files: [launcher/Updater.cs](../launcher/Updater.cs), [tools/check_launcher.py](../tools/check_launcher.py), and this progress record.
+- Verification: `.venv\Scripts\python.exe tools\check_launcher.py` passed every check; `dotnet build launcher\KarPurLauncher.csproj --no-restore --verbosity:minimal` succeeded with 0 warnings and 0 errors; `git diff --check` passed.
+- Remaining limitation: the update flow has not been exercised end-to-end from an installed older launcher.
+- Next: test **Check for updates** from an older installed Windows launcher and confirm it detects and installs the published executable.
+
 ## Restrict release preparation to three-part versions (2026-12-04)
 
 - The Prepare release workflow now accepts versions such as `0.4.7` and rejects four-part versions. If the README no longer contains a link to the previous release notes, the workflow adds the new notes link beside the releases-page link instead of failing before preparation.
