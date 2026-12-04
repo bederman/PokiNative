@@ -63,7 +63,7 @@ The **PokiNative Launcher** does all the building for you.
 | 🟢 | **Update 4.0.0 as `.nsp`** | Tested; the only supported update |
 | 🟢 | ***Pokémon Scarlet*, base game as `.xci`** | Works according to community reports; not tested by the maintainer |
 | 🟢 | **DLC as `.nsp`** (optional) | Confirmed working, including the story areas |
-| 🟢 | **Firmware 22.5.0** used in testing for `.nsp` | The maintainer cant confirm other versions 
+| 🟢 | **Firmware 22.5.0** used in testing for `.nsp` | The maintainer cant confirm other versions |
 | 🟡 | **Base game as `.nsp`** (an eShop copy, or an `.xci` converted from nsp causes errors) | Merges with the update since launcher. The system fonts come from the cartridge image, so an eShop copy takes them from your console's firmware (the launcher's optional *Firmware folder or .zip*). Without firmware it uses free fonts (Noto Sans CJK, which covers Latin, Japanese, Chinese and Korean) and the controller button icons in text stay blank |
 | 🔴 | Other updates than 4.0.0 | Not supported |
 
