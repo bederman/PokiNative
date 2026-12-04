@@ -1,5 +1,13 @@
 # Progress
 
+## Select the Windows target explicitly for game builds (2026-12-04)
+
+- Windows game builds now pass `--target=x86_64-w64-windows-gnu` to generated-code compilation, runtime compilation, and linking. This makes the intended Windows target explicit so `_WIN32` and the selected headers are consistent; it addresses the FSR3 `wcscpy_s` redeclaration seen in the 0.4.6.10 build log.
+- Changed files: [tools/build_game.py](../tools/build_game.py) and this progress record.
+- Verification: `python tools/check_compile.py` passed for 130 files; the failing `ffx_shader_blobs.cpp` compiled with the explicit target; `python tests/test_build_game_metadata.py` passed all 3 tests; `git diff --check` passed.
+- Remaining limitation: the exact Clang 23.1.4 unpacked in the tester's install is not available here. The local Clang 23.1.6 compiled the source with the explicit target, but a full player build and test release have not been run.
+- Next: prepare a test build with this change and confirm the FSR3 compile succeeds on the affected installation before resuming Frame Generation testing.
+
 ## Show stock-default status in system info (2026-12-04)
 
 - The in-game Copy system info report now labels configured settings that match or differ from a fixed built-in default. Settings with no fixed default or no default metadata are identified as not comparable rather than guessed. Environment overrides retain their source label.
