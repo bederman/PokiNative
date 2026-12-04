@@ -1,5 +1,13 @@
 # Progress
 
+## Restrict release preparation to three-part versions (2026-12-04)
+
+- The Prepare release workflow now accepts versions such as `0.4.7` and rejects four-part versions. If the README no longer contains a link to the previous release notes, the workflow adds the new notes link beside the releases-page link instead of failing before preparation.
+- Changed files: [.github/workflows/build.yml](../.github/workflows/build.yml) and this progress record.
+- Verification: checked the version validation and README-link update against the current README, including the missing previous-notes-link case; `git diff --check` passed.
+- Remaining limitation: the GitHub Actions workflow has not been run in GitHub; the workflow still requires the previous release's Linux AppImage filename in the README.
+- Next: run Prepare release with `0.4.7` on the intended branch.
+
 ## Select the Windows target explicitly for game builds (2026-12-04)
 
 - Windows game builds now pass `--target=x86_64-w64-windows-gnu` to generated-code compilation, runtime compilation, and linking. This makes the intended Windows target explicit so `_WIN32` and the selected headers are consistent; it addresses the FSR3 `wcscpy_s` redeclaration seen in the 0.4.6.10 build log.
