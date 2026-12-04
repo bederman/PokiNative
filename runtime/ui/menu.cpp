@@ -1014,6 +1014,11 @@ static void tab_advanced(float scale) {
     opt_choice("TOTK_ASYNC_PREEMPT", UI_MENU_ASYNC_PREEMPT, preempt, 3, UI_MENU_ASYNC_PREEMPT_DESC);
     opt_toggle("TOTK_REPLAY_ASYNC", UI_MENU_REPLAY_ASYNC, UI_MENU_REPLAY_ASYNC_DESC);
     opt_toggle("TOTK_TIMER_1MS", UI_MENU_TIMER_1MS, UI_MENU_TIMER_1MS_DESC);
+    static const UiTextId prio[] = {UI_MENU_PRIO_ABOVE, UI_MENU_PRIO_NORMAL};   // above|normal
+    opt_choice("TOTK_PROCESS_PRIORITY", UI_MENU_PROC_PRIO, prio, 2, UI_MENU_PROC_PRIO_DESC);
+    static const char *const spin_vals[] = {"20", "0"};
+    const char *spin_names[] = {menu_text(UI_MENU_ON), menu_text(UI_MENU_OFF)};
+    opt_choice_list("TOTK_LOCK_SPIN_US", UI_MENU_LOCK_SPIN, spin_vals, spin_names, 2, UI_MENU_LOCK_SPIN_DESC);
 
     opt_group(UI_MENU_GROUP_SHADERS);
     static const UiTextId wait[] = {UI_MENU_PIPE_WAIT_DEFAULT, UI_MENU_PIPE_WAIT_DRAW};

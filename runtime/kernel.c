@@ -1522,6 +1522,41 @@ static inline int cas32(uint64_t a, uint32_t *exp, uint32_t v) {
     return __atomic_compare_exchange_n((uint32_t *)(uintptr_t)a, exp, v, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
 }
 
+// TOTK_LOCK_SPIN_US (default 20, 0 off): ArbitrateLock first watches the tag word for up to that long, without G, and
+// returns at once if it changes. Horizon's ArbitrateLock returns without waiting whenever the tag is no longer
+// owner | WAITERS_BIT, and the SDK's lock loop then retries in user mode, so this is a wait the guest already allows.
+// The game's main thread and two workers hand locks back and forth thousands of times a second, mostly held for a few
+// microseconds; each blocking wait costs a host sleep, a wake and a thread switch. No spin while a thread waits for a
+// virtual core (the spinner holds one). Counts under TOTK_TRACE=sched, every 10 s.
+static uint64_t g_lspin_ns = UINT64_MAX;
+static uint64_t g_lspin_won, g_lspin_lost, g_lspin_skip, g_lspin_t;
+static int lock_spin(uint32_t want, uint64_t addr) {
+    if (g_lspin_ns == UINT64_MAX) {
+        const char *e = cfg_get("TOTK_LOCK_SPIN_US");
+        g_lspin_ns = (uint64_t)(e && *e ? atoll(e) : 20) * 1000;
+    }
+    if (!g_lspin_ns) return 0;
+    if (__atomic_load_n(&g_core_wait, __ATOMIC_RELAXED)) {
+        __atomic_add_fetch(&g_lspin_skip, 1, __ATOMIC_RELAXED);
+        return 0;
+    }
+    uint64_t t0 = kern_now_ns(), now = t0;
+    int won = 0;
+    for (unsigned i = 1;; i++) {
+        if (__atomic_load_n((uint32_t *)(uintptr_t)addr, __ATOMIC_ACQUIRE) != want) { won = 1; break; }
+        plat_pause();
+        if (!(i & 15) && (now = kern_now_ns()) - t0 >= g_lspin_ns) break;
+    }
+    __atomic_add_fetch(won ? &g_lspin_won : &g_lspin_lost, 1, __ATOMIC_RELAXED);
+    if ((rt_trace & RT_TRACE_SCHED) && now - __atomic_load_n(&g_lspin_t, __ATOMIC_RELAXED) > 10000000000ull) {
+        __atomic_store_n(&g_lspin_t, now, __ATOMIC_RELAXED);
+        rt_log("sched: lock spin %llu us: %llu returned (tag changed), %llu blocked after the spin, %llu skipped (core wait)",
+               (unsigned long long)(g_lspin_ns / 1000), (unsigned long long)g_lspin_won,
+               (unsigned long long)g_lspin_lost, (unsigned long long)g_lspin_skip);
+    }
+    return won;
+}
+
 // Release the lock at addr: hand it to the best waiter, or clear it.
 static void lock_handoff(uint64_t addr) {
     RtThread *w = pick(W_LOCK, addr);
@@ -2049,6 +2084,10 @@ int kern_svc(Cpu *c, uint32_t imm) {
         RtThread *t = cur(imm);
         uint64_t addr = x[1];
         uint32_t r = R_OK;
+        if (lock_spin((uint32_t)x[0] | WAITERS_BIT, addr)) {   // the tag changed: the guest retries in user mode
+            x[0] = R_OK;
+            return 1;
+        }
         lock();
         if (ld32(addr) == ((uint32_t)x[0] | WAITERS_BIT)) {
             t->waddr = addr;

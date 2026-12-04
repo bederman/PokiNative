@@ -129,6 +129,22 @@ static void log_open(int game) {
     rt_log("log: %s", g_log_path);
 }
 
+// TOTK_PROCESS_PRIORITY=above (default) | normal: the game's Windows priority class. At normal, every background
+// program (builds, browsers, capture tools) gets the same share of the CPU as the game's threads, and the 1% low
+// frame rate falls. Above normal lets the game's threads run first, still below the system's own work.
+// normal sets the Normal class (the old behavior, whatever class the game was started with). No effect on Linux.
+static void apply_priority(void) {
+    const char *e = cfg_get("TOTK_PROCESS_PRIORITY");
+    int above = !e || !*e || !strcmp(e, "above") || !strcmp(e, "1");
+    if (!above && strcmp(e, "normal") && strcmp(e, "0")) {
+        rt_log("process priority: %s is not above or normal; left alone", e);
+        return;
+    }
+    int r = plat_process_priority(above);
+    rt_log("process priority: %s%s (TOTK_PROCESS_PRIORITY=normal turns it off)", above ? "above normal" : "normal",
+           r ? ", refused by the system" : "");
+}
+
 static void parse_trace(void) {
     const char *e = cfg_get("TOTK_TRACE");   // no default: nothing is traced when unset
     if (!e) return;
@@ -561,6 +577,7 @@ int main(int argc, char **argv) {
     setvbuf(stderr, NULL, _IONBF, 0);
     plat_crash_hook(crash_handler);
     parse_trace();
+    apply_priority();
     prof_start();
     // Timed guest waits (kernel.c block_inner) sleep in whole milliseconds; at the default 15.6 ms tick a 1 ms wait
     // costs a full tick. TOTK_TIMER_1MS=0 keeps the default for comparison.

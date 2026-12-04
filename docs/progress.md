@@ -1,5 +1,12 @@
 # Progress
 
+## Windows CPU wins on by default: process priority and a short lock spin (2026-12-03)
+
+- `TOTK_PROCESS_PRIORITY=above` (default, Windows only): [runtime/main.c](../runtime/main.c) `apply_priority` sets the process to the Above Normal priority class before anything else starts, through the new `plat_process_priority` ([runtime/platform/win32.c](../runtime/platform/win32.c); a no-op on Linux). Set `TOTK_PROCESS_PRIORITY=normal` (or `process_priority = normal` in `karpur.ini`) for the old behavior: the Normal class. F1 menu: Advanced, Scheduling, "Game process priority".
+- `TOTK_LOCK_SPIN_US=20` (default): [runtime/kernel.c](../runtime/kernel.c) `lock_spin` makes SVC 0x1A ArbitrateLock watch the lock's tag word for up to 20 microseconds before it blocks. Horizon already returns from ArbitrateLock without waiting when the tag is no longer `owner | WAITERS_BIT`, and the SDK's lock loop then retries in user mode, so the early return is a wait the guest allows. It does not spin while a thread waits for a virtual core. `TOTK_LOCK_SPIN_US=0` turns it off (`lock_spin_us = 0` in `karpur.ini`). F1 menu: Advanced, Scheduling, "Short wait on busy locks". `TOTK_TRACE=sched` prints how many spins ended early, every 10 s.
+- Both keys are in the `performance` section of `karpur.ini` and in the F1 menu (restart to apply).
+- Evidence and the exact A/B numbers are in the pull request description.
+
 ## Review Windows and Linux launcher parity (2026-12-03)
 
 - Reviewed recent Windows launcher work against Linux. The Linux Home page already has the corresponding edition banner/logo, help card, team display and DLC indicator; its layout is platform-specific. Linux already installs an edition-branded AppImage shortcut, so the Windows `.lnk` icon change does not apply directly.
