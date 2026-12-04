@@ -56,6 +56,14 @@
 - Remaining limitation: the update flow has not been exercised end-to-end from an installed older launcher.
 - Next: test **Check for updates** from an older installed Windows launcher and confirm it detects and installs the published executable.
 
+## Rebased onto 0.4.7 and fixed the stock-default probe assertion (2026-12-04)
+
+- Rebased getter-cost (19 commits) onto upstream/testing `47d83d9` (release 0.4.7; 45 commits since `208df0f`). Every conflict was the top of docs/progress.md (resolved keeping both sides); upstream's new `TOTK_LOCK_SPIN_US` (ArbitrateLock tag-word watch, PR #103) coexists with the wait/lock spins of 082cae1 as separate mechanisms in kernel.c. No runtime sources were added or removed upstream, so build.ninja needed no regeneration. The merged tree builds and links (114 TUs, clang) and `--selftest` passes (0 failures).
+- `--probe-settings`, `--probe-nvn` (814 checks), `--probe-nvn-tex` (133 cases) and `--probe-texup` pass. `--probe-cfg` failed one new assertion from upstream's af109f8 ("Show stock-default status in system info"): it expected `TRACE = b (built-in default not recorded)`, but TRACE has a CfgMeta entry with an empty default, and sysinfo.c classifies an empty default as "no fixed built-in default" - the wording the neighboring GPU_INDEX assertion correctly expects and passes with. "Built-in default not recorded" is the no-metadata branch for keys without CfgMeta at all. The assertion, not the report, was wrong; [runtime/cfg_probe.c](../runtime/cfg_probe.c) now expects the classification the code prints. Upstream's own progress entry says these assertions were compiled but not executed, so this is their first execution.
+- Verification: after the fix, `--probe-cfg` fails only the documented read-only-ini artifact of a root container (the 2026-11-29 entry has the details); build and link clean; the rebased binary is staged as `karpur-test-<tip>` (sha256 verified, marker strings checked).
+- Changed files: [runtime/cfg_probe.c](../runtime/cfg_probe.c) and this record.
+- Next: the PR text for the branch. It must also correct #91's description: the nn::os getters are standalone lifted functions (karpur.map: sdk+0x377320 = f_7005377320, sdk+0x379fc0 = f_7005379fc0; whole functions in the generated C), not "mid-function regions".
+
 ## Restrict release preparation to three-part versions (2026-12-04)
 
 - The Prepare release workflow now accepts versions such as `0.4.7` and rejects four-part versions. If the README no longer contains a link to the previous release notes, the workflow adds the new notes link beside the releases-page link instead of failing before preparation.
