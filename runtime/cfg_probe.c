@@ -9,6 +9,7 @@
 #include "input.h"
 #include "input_map.h"
 #include "platform/platform.h"
+#include "sysinfo.h"
 
 static int fails;
 #define CHECK(c, what) do { if (!(c)) { fails++; fprintf(stderr, "FAIL cfg: %s\n", what); } } while (0)
@@ -28,6 +29,7 @@ int probe_cfg(void) {
         "Realtime=0\r\n"
         "[Display]\r\n"
         "GPU_name = \"My GPU 1\"\r\n"
+        "GPU_index = 0\r\n"
         "TOTK_Locale = de-DE\r\n"
         "lang =\r\n"
         "trace = a\r\n"
@@ -51,8 +53,19 @@ int probe_cfg(void) {
     CHECK(cfg_get("TOTK_CLOTH_REALTIME") == NULL, "absent key is NULL");
     CHECK(cfg_get("TOTK_comment") == NULL, "comment is not a key");
     CHECK(EQ(cfg_get("TOTK_NO_SUCH_SETTING"), "1"), "unknown key is still readable");
+    char report[8192];
+    CHECK(sysinfo_text(report, sizeof report) > 0, "system info report builds before Vulkan initialization");
+    CHECK(strstr(report, "FPS60 = 0 (config/menu; changed from built-in default 1)") != NULL,
+          "system info marks a setting that differs from its built-in default");
+    CHECK(strstr(report, "GPU_INDEX = 0 (no fixed built-in default)") != NULL,
+          "system info identifies a setting without a fixed built-in default");
+    CHECK(strstr(report, "TRACE = b (built-in default not recorded)") != NULL,
+          "system info identifies a setting without default metadata");
     plat_setenv("TOTK_FPS60", "1");
     CHECK(EQ(cfg_get("TOTK_FPS60"), "1"), "environment overrides the file");
+    CHECK(sysinfo_text(report, sizeof report) > 0 &&
+          strstr(report, "TOTK_FPS60=1 (environment; matches built-in default)") != NULL,
+          "system info marks an environment setting that matches its built-in default");
     plat_setenv("TOTK_FPS60", NULL);
     CHECK(EQ(cfg_get("TOTK_FPS60"), "0"), "file value returns when the variable is removed");
     plat_file_delete(path);

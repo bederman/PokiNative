@@ -1,5 +1,14 @@
 # Progress
 
+## Show stock-default status in system info (2026-12-04)
+
+- The in-game Copy system info report now labels configured settings that match or differ from a fixed built-in default. Settings with no fixed default or no default metadata are identified as not comparable rather than guessed. Environment overrides retain their source label.
+- Added focused `--probe-cfg` assertions for changed, matching, and non-comparable settings.
+- Changed files: [runtime/sysinfo.c](../runtime/sysinfo.c), [runtime/sysinfo.h](../runtime/sysinfo.h), [runtime/cfg_probe.c](../runtime/cfg_probe.c), and this progress record.
+- Verification: `python tools/check_compile.py` passed for 130 files; `git diff --check` passed. The probe assertions compile but were not executed because this workspace has no runtime executable.
+- Remaining limitation: settings without a fixed `CfgMeta` default cannot be reliably classified as stock or changed; the report explicitly marks them as such.
+- Next: run `karpur.exe --probe-cfg` from a test runtime build, then confirm the in-game Copy system info report shows the new status labels.
+
 ## Windows CPU wins on by default: process priority and a short lock spin (2026-12-03)
 
 - `TOTK_PROCESS_PRIORITY=above` (default, Windows only): [runtime/main.c](../runtime/main.c) `apply_priority` sets the process to the Above Normal priority class before anything else starts, through the new `plat_process_priority` ([runtime/platform/win32.c](../runtime/platform/win32.c); a no-op on Linux). Set `TOTK_PROCESS_PRIORITY=normal` (or `process_priority = normal` in `karpur.ini`) for the old behavior: the Normal class. F1 menu: Advanced, Scheduling, "Game process priority".
