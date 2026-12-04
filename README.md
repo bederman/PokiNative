@@ -88,7 +88,7 @@ You also need **`prod.keys`** from the same console for an `.xci`, an `.nsp`, DL
 
 ## Status
 
-**Milestone M6 of 7: PC extras.** The game is playable: from the title screen into the open world, with battles, picnics, fast travel, saving and loading. Now the work is on PC features and polish.
+**Milestone M7 of 7?: PC extras.** The game is playable: from the title screen into the open world, with battles, picnics, fast travel, saving and loading. Now the work is on PC features and polish.
 
 | | Milestone | |
 |---|---|---|
@@ -96,7 +96,7 @@ You also need **`prod.keys`** from the same console for an `.xci`, an `.nsp`, DL
 | ✅ | M4 | First picture through Vulkan |
 | ✅ | M5 | Playable |
 | ✅ | M6 | Polish : 60 FPS ✅, DLSS / DLAA / Frame Generation ✅ (Frame Generation needs the separate supported Streamline files), FSR 2 ✅, launcher ✅, settings ✅, shader pre-build ✅, DLC ✅, render scale ✅, shadow quality ✅, detail and population controls ✅, Linux Audio Fix ✅|
-| 🔄 | **M7** | PC Extras: , FSR 3/4 🔄,Steam Controller Support 🔄,Cheat Menu or Trainer ❌,Ultrawide resolutions 🔄,Photo folder for the in-game camera ✅, Mytery Gift support ❌,Easy Mod Loader❌,Portable Install ✅|
+| 🔄 | **M7** | PC Extras: , FSR 3/4 🔄,Steam Controller Support 🔄,Cheat Menu or Trainer ❌,Ultrawide resolutions ✅,Photo folder for the in-game camera ✅, Mytery Gift support ❌,Easy Mod Loader❌,Portable Install ✅|
 
 Details: [docs/roadmap.md](docs/roadmap.md) · daily log: [docs/progress.md](docs/progress.md)
 
