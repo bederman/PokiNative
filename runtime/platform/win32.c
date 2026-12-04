@@ -230,6 +230,9 @@ uint32_t plat_cpu_usable(void) {
 void plat_thread_priority(int prio) { SetThreadPriority(GetCurrentThread(), prio); }
 void plat_thread_set_priority(PlatThread *t, int prio) { SetThreadPriority(t->h, prio); }
 int plat_thread_priority_get(void) { return GetThreadPriority(GetCurrentThread()); }
+int plat_process_priority(int level) {
+    return SetPriorityClass(GetCurrentProcess(), level ? ABOVE_NORMAL_PRIORITY_CLASS : NORMAL_PRIORITY_CLASS) ? 0 : -1;
+}
 
 void plat_yield(void) { SwitchToThread(); }
 

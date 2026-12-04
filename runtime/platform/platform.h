@@ -69,6 +69,7 @@ enum { PLAT_PRIO_IDLE = -15, PLAT_PRIO_LOWEST = -2, PLAT_PRIO_BELOW_NORMAL = -1,
        PLAT_PRIO_ABOVE_NORMAL = 1, PLAT_PRIO_HIGHEST = 2, PLAT_PRIO_TIME_CRITICAL = 15 };
 void plat_thread_priority(int prio);
 void plat_thread_set_priority(PlatThread *t, int prio);
+int plat_process_priority(int level);   // the process priority class: 0 normal, 1 above normal. Windows only (Linux: no-op); returns 0 on success
 int plat_thread_priority_get(void);       // the calling thread's level
 void plat_yield(void);                    // gives the rest of the time slice to another ready thread
 static inline void plat_pause(void) {     // spin-wait hint

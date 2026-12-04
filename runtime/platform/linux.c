@@ -455,6 +455,8 @@ int plat_thread_priority_get(void) {
          : PLAT_PRIO_TIME_CRITICAL;
 }
 
+int plat_process_priority(int level) { (void)level; return 0; }   // Windows only: raising a nice level needs privileges
+
 void plat_yield(void) { sched_yield(); }
 
 // ---- time
