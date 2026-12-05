@@ -169,8 +169,8 @@ int probe_cfg(void) {
     CHECK(m && EQ(m->def, "1") && EQ(m->values, "0|1") && !m->live,
           "meta: submit_defer is on by default and needs a restart");
     m = cfg_meta("RUN_AHEAD");
-    CHECK(m && EQ(m->def, "0") && EQ(m->values, "0..3") && !m->live,
-          "meta: run_ahead defaults to zero submissions and needs a restart");
+    CHECK(m && EQ(m->def, "1") && EQ(m->values, "0..3") && !m->live,
+          "meta: run_ahead defaults to one unfinished submission and needs a restart");
 #ifdef __linux__
     m = cfg_meta("AUDIO_DRIVER");
     CHECK(m && EQ(m->def, "pulseaudio") && !m->live,

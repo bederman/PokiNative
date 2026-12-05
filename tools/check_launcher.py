@@ -557,7 +557,7 @@ def main():
 
     defaults = cfg_defaults()
     performance_problems = []
-    for key, value in (('ACQUIRE_AHEAD', '1'), ('CORE_LAZY', '1'), ('RUN_AHEAD', '0')):
+    for key, value in (('ACQUIRE_AHEAD', '1'), ('CORE_LAZY', '1'), ('RUN_AHEAD', '1')):
         if defaults.get(key) != value:
             performance_problems.append(f'{key} default is not {value}')
     windows = (LAUNCHER / 'MainForm.cs').read_text(encoding='utf-8')
@@ -589,7 +589,7 @@ def main():
         if expected not in source:
             performance_problems.append(f'{label} does not match the runtime default')
     check('performance defaults', performance_problems,
-          'Aggressive stutter reduction is the default; Run-ahead remains at zero')
+          'Aggressive stutter reduction is the default; run-ahead defaults to one submission')
 
     missing_tools = [t for t in build_tools() if not (ROOT / t).is_file()]
     isolated = []

@@ -261,7 +261,7 @@ void vk_exec_note_written(VkExec *ex, uint64_t addr, uint64_t size) {
         if (r->written[i].addr == addr && r->written[i].size == size) return;
     if (r->nwritten == r->cwritten) r->written = grow(r->written, &r->cwritten, sizeof *r->written);
     r->written[r->nwritten++] = (Range){addr, size};
-    vk_mem_gpu_pending(addr, size);
+    vk_mem_gpu_pending(addr, size, ex->fence);
 }
 
 // ---- stand-ins for what a binding names but the game did not bind (zeros, a 1x1 image, the default sampler)
