@@ -29,6 +29,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_TITLE] = "Settings",
     [UI_MENU_TAB_SCREEN] = "Graphics", [UI_MENU_TAB_GAME] = "Gameplay", [UI_MENU_TAB_SOUND] = "Sound",
     [UI_MENU_TAB_CONTROLS] = "Controls", [UI_MENU_TAB_MENU] = "Menu", [UI_MENU_TAB_ADVANCED] = "Advanced",
+    [UI_MENU_TAB_DEVELOPER] = "Developer",
     [UI_MENU_TAB_LOGS] = "Logs", [UI_MENU_TAB_HINT] = "%s  |  Q / E or L1 / R1: switch tabs",
     [UI_MENU_CONTROLS_ONLY] = "Controls only (MENU_LOCK=1)",
     [UI_MENU_CONTINUE] = "Continue", [UI_MENU_QUIT] = "Quit game",
@@ -281,6 +282,9 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_GROUP_SCHED] = "Scheduling", [UI_MENU_GROUP_SHADERS] = "Shaders and pipelines",
     [UI_MENU_GROUP_TEXMEM] = "Textures and memory", [UI_MENU_GROUP_FIXES] = "Render fixes",
     [UI_MENU_GROUP_VULKAN] = "Vulkan", [UI_MENU_GROUP_DIAG] = "Diagnostics", [UI_MENU_GROUP_LOGS] = "Game logs",
+    [UI_MENU_LOGGING] = "Runtime logging",
+    [UI_MENU_LOGGING_DESC] = "Stops routine messages from being written to the log and console. Fatal and crash "
+                             "reports remain available; performance tracing and input recording are separate.",
     [UI_MENU_DYN_DELTA] = "Skip unchanged Vulkan state",
     [UI_MENU_DYN_DELTA_DESC] = "Records only graphics pipeline state that changed since the previous draw. Turn off if a driver renders incorrectly.",
     [UI_MENU_ASYNC_PREEMPT] = "Virtual core preemption",
@@ -354,8 +358,8 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_INPUT_RECORD] = "Input recording",
     [UI_MENU_INPUT_RECORD_DESC] = "Writes your inputs to a file for bug reports.",
     [UI_MENU_OPEN_LOG] = "Open log folder", [UI_MENU_OPEN_LOG_DESC] = "Opens the game's log folder outside the game.",
-    [UI_MENU_OPEN_LOG_DONE] = "Opened", [UI_MENU_LOGS_HELP] = "The game writes its log files to this folder. Open it "
-        "to view or copy the logs while the game continues running.",
+    [UI_MENU_OPEN_LOG_DONE] = "Opened", [UI_MENU_LOGS_HELP] = "When runtime logging is on, the game writes its log "
+        "files to this folder. Open it to view or copy the logs while the game continues running.",
     [UI_MENU_LOG_PATH] = "Log folder:", [UI_MENU_LOG_PATH_UNAVAILABLE] = "The log folder location is unavailable.",
     [UI_MENU_COPY_INFO] = "Copy system info",
     [UI_MENU_COPY_INFO_DESC] = "Copies GPU, driver, CPU, RAM and changed settings to the clipboard.",
@@ -412,6 +416,7 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_TITLE] = "Настройки",
     [UI_MENU_TAB_SCREEN] = "Графика", [UI_MENU_TAB_GAME] = "Игра", [UI_MENU_TAB_SOUND] = "Звук",
     [UI_MENU_TAB_CONTROLS] = "Управление", [UI_MENU_TAB_MENU] = "Меню", [UI_MENU_TAB_ADVANCED] = "Дополнительно",
+    [UI_MENU_TAB_DEVELOPER] = "Разработчик",
     [UI_MENU_TAB_LOGS] = "Журналы", [UI_MENU_TAB_HINT] = "%s  |  Q / E или L1 / R1: сменить вкладку",
     [UI_MENU_CONTROLS_ONLY] = "Только управление (MENU_LOCK=1)",
     [UI_MENU_CONTINUE] = "Продолжить", [UI_MENU_QUIT] = "Выйти из игры",
@@ -669,6 +674,9 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_GROUP_SCHED] = "Планирование", [UI_MENU_GROUP_SHADERS] = "Шейдеры и конвейеры",
     [UI_MENU_GROUP_TEXMEM] = "Текстуры и память", [UI_MENU_GROUP_FIXES] = "Исправления графики",
     [UI_MENU_GROUP_VULKAN] = "Vulkan", [UI_MENU_GROUP_DIAG] = "Диагностика", [UI_MENU_GROUP_LOGS] = "Журналы игры",
+    [UI_MENU_LOGGING] = "Журналирование игры",
+    [UI_MENU_LOGGING_DESC] = "Отключает запись обычных сообщений в журнал и консоль. Сообщения о критических "
+                             "ошибках и сбоях остаются; запись производительности и ввода настраивается отдельно.",
     [UI_MENU_DYN_DELTA] = "Пропуск неизменённых состояний Vulkan",
     [UI_MENU_DYN_DELTA_DESC] = "Записывает только состояние графического конвейера, изменившееся с прошлого вызова. Выключите, если драйвер неверно отображает графику.",
     [UI_MENU_ASYNC_PREEMPT] = "Вытеснение на виртуальных ядрах",
@@ -744,8 +752,8 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_INPUT_RECORD] = "Запись ввода",
     [UI_MENU_INPUT_RECORD_DESC] = "Пишет ваш ввод в файл для отчёта об ошибке.",
     [UI_MENU_OPEN_LOG] = "Открыть папку журналов", [UI_MENU_OPEN_LOG_DESC] = "Открывает папку журналов игры вне игры.",
-    [UI_MENU_OPEN_LOG_DONE] = "Открыта", [UI_MENU_LOGS_HELP] = "Игра записывает журналы в эту папку. Откройте её, "
-        "чтобы просмотреть или скопировать журналы, пока игра продолжает работать.",
+    [UI_MENU_OPEN_LOG_DONE] = "Открыта", [UI_MENU_LOGS_HELP] = "Когда журналирование включено, игра записывает "
+        "журналы в эту папку. Откройте её, чтобы просмотреть или скопировать их, пока игра работает.",
     [UI_MENU_LOG_PATH] = "Папка журналов:", [UI_MENU_LOG_PATH_UNAVAILABLE] = "Расположение папки журналов недоступно.",
     [UI_MENU_COPY_INFO] = "Копировать сведения о системе",
     [UI_MENU_COPY_INFO_DESC] = "Копирует в буфер обмена видеокарту, драйвер, процессор, память и изменённые настройки.",

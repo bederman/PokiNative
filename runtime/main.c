@@ -34,11 +34,10 @@
 // ---- logging, tracing, hashing
 unsigned rt_trace;
 
-// Log file. A game run whose stderr is not a file already (started from Explorer, a shortcut or a console) also
-// writes its log to logs\totk.log next to karpur.exe, so a player has one to attach to a report; run_game.py and
-// `2> file` keep their own file. Each start moves the earlier logs to totk.1.log .. totk.4.log. A file stops at 64 MiB
-// (TOTK_TRACE can write that much). Lines from before log_open wait in a static buffer: mem_init runs first so that
-// nothing else lands in the guest address space, and an earlier open would put the CRT's heap there.
+// When enabled, a game run whose stderr is not a file also writes logs\totk.log next to karpur.exe; run_game.py and
+// `2> file` keep their own file. Each logging-enabled start moves earlier logs to totk.1.log .. totk.4.log. A file stops
+// at 64 MiB (TOTK_TRACE can write that much). Lines from before log_open wait in a static buffer: mem_init runs first
+// so that nothing else lands in the guest address space, and an earlier open would put the CRT's heap there.
 #define LOG_KEEP 5
 #define LOG_CAP (64ull << 20)
 enum { LOG_EARLY, LOG_FILE, LOG_OFF };
@@ -48,6 +47,48 @@ static char g_log_path[PLAT_PATH_MAX * 3];
 static char g_log_early[32768];
 static size_t g_log_early_n;
 static uint64_t g_log_bytes;
+static PlatMutex g_log_open_lock = PLAT_MUTEX_INIT;
+static int g_log_open_ready, g_log_open_attempted;
+static int g_log_cfg_ready, g_log_cfg_enabled = 1;
+static unsigned g_log_cfg_version;
+
+static int log_enabled(void) {
+    if (!__atomic_load_n(&g_log_cfg_ready, __ATOMIC_ACQUIRE)) return cfg_bool("TOTK_LOGGING");
+    unsigned version = cfg_version();
+    if (version != __atomic_load_n(&g_log_cfg_version, __ATOMIC_ACQUIRE)) {
+        int enabled;
+        unsigned after;
+        do {
+            version = cfg_version();
+            enabled = cfg_bool("TOTK_LOGGING");
+            after = cfg_version();
+        } while (version != after);
+        __atomic_store_n(&g_log_cfg_enabled, enabled, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_log_cfg_version, version, __ATOMIC_RELEASE);
+    }
+    return __atomic_load_n(&g_log_cfg_enabled, __ATOMIC_ACQUIRE);
+}
+
+static void log_config_init(void) {
+    unsigned version;
+    int enabled;
+    do {
+        version = cfg_version();
+        enabled = cfg_bool("TOTK_LOGGING");
+    } while (version != cfg_version());
+    __atomic_store_n(&g_log_cfg_enabled, enabled, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_log_cfg_version, version, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_log_cfg_ready, 1, __ATOMIC_RELEASE);
+}
+
+static void log_open(int game);
+
+static void log_ensure_file(void) {
+    if (__atomic_load_n(&g_log_open_ready, __ATOMIC_ACQUIRE) &&
+        __atomic_load_n(&g_log_state, __ATOMIC_ACQUIRE) == LOG_OFF &&
+        !__atomic_load_n(&g_log_open_attempted, __ATOMIC_ACQUIRE) && log_enabled())
+        log_open(1);
+}
 
 void rt_log_raw(const char *p, size_t n) {
     fwrite(p, 1, n, stderr);
@@ -73,33 +114,69 @@ void rt_vlogf(const char *fmt, va_list ap) {
 }
 
 void rt_logf(const char *fmt, ...) {
+    if (!log_enabled()) return;
+    log_ensure_file();
     va_list ap;
     va_start(ap, fmt);
     rt_vlogf(fmt, ap);
     va_end(ap);
 }
 
-void rt_log(const char *fmt, ...) {
-    char buf[2048];
-    int n = snprintf(buf, sizeof buf, "[host] ");
+void rt_logf_force(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    int k = vsnprintf(buf + n, sizeof buf - n - 1, fmt, ap);
+    rt_vlogf(fmt, ap);
     va_end(ap);
+}
+
+static void rt_logv(const char *fmt, va_list ap, int force) {
+    if (!force && !log_enabled()) return;
+    if (!force) log_ensure_file();
+    char buf[2048];
+    int n = snprintf(buf, sizeof buf, "[host] ");
+    int k = vsnprintf(buf + n, sizeof buf - n - 1, fmt, ap);
     n = k < 0 ? n : n + k < (int)sizeof buf - 1 ? n + k : (int)sizeof buf - 2;
     buf[n++] = '\n';
     rt_log_raw(buf, n);
+}
+
+void rt_log(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    rt_logv(fmt, ap, 0);
+    va_end(ap);
+}
+
+void rt_log_force(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    rt_logv(fmt, ap, 1);
+    va_end(ap);
 }
 
 const char *rt_log_path(void) {
     return __atomic_load_n(&g_log_state, __ATOMIC_ACQUIRE) == LOG_FILE ? g_log_path : NULL;
 }
 
-// Opens the log file for a game run (game = 1) and writes the buffered lines to it; anything else drops them. Runs on
-// the main thread before the boot starts other threads.
+// Opens the log file once. If logging is off, drops the early buffer and can open lazily if the player enables it later.
 static void log_open(int game) {
     char dir[PLAT_PATH_MAX * 3], from[PLAT_PATH_MAX * 3 + 16], to[PLAT_PATH_MAX * 3 + 16];
     char *cut = NULL;
+    plat_mutex_lock(&g_log_open_lock);
+    __atomic_store_n(&g_log_open_ready, 1, __ATOMIC_RELEASE);
+    if (__atomic_load_n(&g_log_state, __ATOMIC_ACQUIRE) == LOG_FILE ||
+        __atomic_load_n(&g_log_open_attempted, __ATOMIC_ACQUIRE)) {
+        plat_mutex_unlock(&g_log_open_lock);
+        return;
+    }
+    if (!game || !log_enabled()) {
+        g_log_early_n = 0;
+        __atomic_store_n(&g_log_state, LOG_OFF, __ATOMIC_RELEASE);
+        if (!game) __atomic_store_n(&g_log_open_attempted, 1, __ATOMIC_RELEASE);
+        plat_mutex_unlock(&g_log_open_lock);
+        return;
+    }
+    __atomic_store_n(&g_log_open_attempted, 1, __ATOMIC_RELEASE);
     if (game && !plat_stderr_path(dir, sizeof dir) && plat_exe_path(dir, sizeof dir)) {
         cut = plat_last_sep(dir);
         char *f = strrchr(dir, '/');
@@ -119,6 +196,8 @@ static void log_open(int game) {
     }
     if (!g_log_file) {
         __atomic_store_n(&g_log_state, LOG_OFF, __ATOMIC_RELEASE);
+        plat_mutex_unlock(&g_log_open_lock);
+        if (cut) fprintf(stderr, "[host] log: could not open %s; continuing on stderr\n", g_log_path);
         return;
     }
     size_t n = __atomic_load_n(&g_log_early_n, __ATOMIC_RELAXED);
@@ -126,7 +205,8 @@ static void log_open(int game) {
     plat_append_write(g_log_file, g_log_early, n);
     g_log_bytes = n;
     __atomic_store_n(&g_log_state, LOG_FILE, __ATOMIC_RELEASE);
-    rt_log("log: %s", g_log_path);
+    plat_mutex_unlock(&g_log_open_lock);
+    if (log_enabled()) rt_log("log: %s", g_log_path);
 }
 
 // TOTK_PROCESS_PRIORITY=above (default) | normal: the game's Windows priority class. At normal, every background
@@ -235,34 +315,36 @@ static void crash_handler(const PlatCrash *x) {
     if (plat_xchg32(&busy, 1)) plat_exit(71);
     char d[160];
     uintptr_t rip = x->rip;
-    rt_logf("FATAL: %s (%#x) at host %p (karpur+%#llx)", x->what, x->code, (void *)rip, (unsigned long long)x->offset);
+    rt_logf_force("FATAL: %s (%#x) at host %p (karpur+%#llx)", x->what, x->code, (void *)rip,
+                  (unsigned long long)x->offset);
     if (x->access >= 0)
-        rt_logf(", %s address %#llx", x->access == 1 ? "writing" : x->access == 8 ? "executing" : "reading",
-                (unsigned long long)x->addr);
+        rt_logf_force(", %s address %#llx", x->access == 1 ? "writing" : x->access == 8 ? "executing" : "reading",
+                      (unsigned long long)x->addr);
     rt_log_raw("\n", 1);
     uint64_t f = lifted_function(rip);
-    if (f) rt_logf("  in lifted function f_%llx = %s\n", (unsigned long long)f, ldr_describe(f, d, sizeof d));
+    if (f) rt_logf_force("  in lifted function f_%llx = %s\n", (unsigned long long)f,
+                         ldr_describe(f, d, sizeof d));
     for (int i = 0; i < x->nframes; i++) {   // abort and invalid parameter: where the host code called it
         uint64_t g = lifted_function(x->frames[i]);
-        rt_logf("  host frame %2d: karpur+%#llx", i, (unsigned long long)(x->frames[i] - (rip - x->offset)));
-        if (g) rt_logf(" in lifted function f_%llx", (unsigned long long)g);
+        rt_logf_force("  host frame %2d: karpur+%#llx", i, (unsigned long long)(x->frames[i] - (rip - x->offset)));
+        if (g) rt_logf_force(" in lifted function f_%llx", (unsigned long long)g);
         rt_log_raw("\n", 1);
     }
     Cpu *c = kern_cpu();
     if (c) {
         for (int i = 0; i < 31; i++)
-            rt_logf("  x%-2d %016llx%s", i, (unsigned long long)c->x[i], i % 4 == 3 ? "\n" : "");
-        rt_logf("  sp  %016llx\n  pc  %016llx  lr %s\n", (unsigned long long)c->sp, (unsigned long long)c->pc,
-                ldr_describe(c->x[30], d, sizeof d));
+            rt_logf_force("  x%-2d %016llx%s", i, (unsigned long long)c->x[i], i % 4 == 3 ? "\n" : "");
+        rt_logf_force("  sp  %016llx\n  pc  %016llx  lr %s\n", (unsigned long long)c->sp,
+                      (unsigned long long)c->pc, ldr_describe(c->x[30], d, sizeof d));
         uint64_t fp = c->x[29];
         for (int n = 0; n < 32 && fp && !(fp & 7) && readable(fp, 16); n++) {
             uint64_t next = LD64(fp), lr = LD64(fp + 8);
-            rt_logf("  guest frame %2d: %s\n", n, ldr_describe(lr, d, sizeof d));
+            rt_logf_force("  guest frame %2d: %s\n", n, ldr_describe(lr, d, sizeof d));
             if (next <= fp || next - fp > (64u << 20)) break;
             fp = next;
         }
     } else {
-        rt_logf("  not on a guest thread\n");
+        rt_logf_force("  not on a guest thread\n");
     }
     fflush(stderr);
     plat_exit(71);
@@ -573,6 +655,7 @@ static void portable_paths(RtConfig *c) {
 
 int main(int argc, char **argv) {
     mem_init();   // first: claim the guest address space before anything else can land there; reads totk.ini
+    log_config_init();
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
     plat_crash_hook(crash_handler);

@@ -157,6 +157,7 @@ in the data your own copy of the game already contains; PokiNative adds none.
 - **Gameplay**: frame-rate, population and detail settings, Balanced/Performance/Quality presets, and a performance overlay that identifies the game build.
 - **Controls** Reconfigure your buttons on the fly
 - **Advanced** Settings for testing and troubleshooting, Change them only when you know why!
+- **Developer**: toggle routine runtime logging (on by default), view diagnostics, and copy system information. Fatal and crash reports remain available with logging off.
 - **Logs!** 
 Its texts are in English, German and Russian.
 - **The launcher itself works with a controller** too (#30): the sidebar's tabs and Play follow the stick or D-pad, A

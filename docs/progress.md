@@ -1,5 +1,13 @@
 # Progress
 
+## Add a runtime logging toggle and Developer tab (2026-12-05)
+
+- Added a default-on, live F1 **Runtime logging** toggle in a new **Developer** tab. Turning it off suppresses routine runtime messages to stderr and the game log; fatal and crash reports bypass the toggle. If logging is off at launch, the runtime does not create or rotate the game log until logging is enabled. Moved performance tracing, the flight recorder, input recording and system-info tools from Advanced to Developer.
+- Changed files: [runtime/main.c](../runtime/main.c), [runtime/dispatch.c](../runtime/dispatch.c), [runtime/host.h](../runtime/host.h), [runtime/cfg.c](../runtime/cfg.c), [runtime/ui/menu.cpp](../runtime/ui/menu.cpp), [runtime/ui/menu.h](../runtime/ui/menu.h), [runtime/ui_text.h](../runtime/ui_text.h), [runtime/ui_text.c](../runtime/ui_text.c), [tools/check_launcher.py](../tools/check_launcher.py), [README.md](../README.md), [docs/setup-windows.en.md](./setup-windows.en.md), and this progress record.
+- Verification: pending.
+- Remaining limitation: the runtime has not been built with game files or visually checked in F1 on Windows or Linux; performance gains have not been measured.
+- Next: run the runtime syntax check and consistency/content checks, then verify the Developer tab and logging toggle in a built game on both platforms.
+
 ## Add per-launcher settings profiles (2026-12-05)
 
 - Added a first-launch choice on Windows and Linux when the old shared settings file exists: **Yes** continues using that file; **No** creates a fresh per-launcher profile. Fresh profiles are stored beside the launcher when writable, with a per-launcher user-config fallback for read-only launcher folders. Linux also gets a distinct default target folder for each fresh launcher profile, and fresh selection skips automatic adoption of an adjacent build.

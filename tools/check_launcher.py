@@ -371,6 +371,33 @@ def f1_menu_preset_problems():
     return problems
 
 
+def f1_developer_logging_problems():
+    menu = (RUNTIME / 'ui' / 'menu.cpp').read_text(encoding='utf-8')
+    config = (RUNTIME / 'cfg.c').read_text(encoding='utf-8')
+    runtime = (RUNTIME / 'main.c').read_text(encoding='utf-8')
+    fatal = (RUNTIME / 'dispatch.c').read_text(encoding='utf-8')
+    texts = (RUNTIME / 'ui_text.c').read_text(encoding='utf-8')
+    problems = []
+    start = menu.find('static void tab_developer(float scale)')
+    end = menu.find('static void tab_logs(float scale)', start)
+    if start < 0 or end < 0:
+        return ['F1 Developer tab is missing']
+    developer = menu[start:end]
+    if 'TAB_DEVELOPER' not in menu or 'case TAB_DEVELOPER: tab_developer(scale); break;' not in menu:
+        problems.append('F1 Developer tab is not connected to the tab bar')
+    if 'opt_toggle("TOTK_LOGGING", UI_MENU_LOGGING, UI_MENU_LOGGING_DESC)' not in developer:
+        problems.append('F1 Developer tab is missing the runtime logging toggle')
+    if '{"LOGGING", "1", "0|1", LIVE}' not in config or '{"LOGGING", "diagnostics"}' not in config:
+        problems.append('Runtime logging is not a live, default-on diagnostics setting')
+    if 'log_ensure_file();' not in runtime or 'if (!log_enabled()) return;' not in runtime:
+        problems.append('Routine runtime logging is not gated by the logging setting')
+    if 'rt_log_force(' not in fatal or 'rt_logf_force(' not in runtime:
+        problems.append('Fatal and crash reports do not bypass the runtime logging toggle')
+    if '[UI_MENU_TAB_DEVELOPER] = "Developer"' not in texts or '[UI_MENU_TAB_DEVELOPER] = "Разработчик"' not in texts:
+        problems.append('F1 Developer tab is missing English or Russian text')
+    return problems
+
+
 def game_build_overlay_problems():
     menu = (RUNTIME / 'ui' / 'menu.cpp').read_text(encoding='utf-8')
     ui_text = (RUNTIME / 'ui_text.c').read_text(encoding='utf-8')
@@ -519,6 +546,8 @@ def main():
           'Balanced, Performance and Quality are consistent across both launchers')
     check('F1 menu presets', f1_menu_preset_problems(),
           'general presets appear on both platforms, NVIDIA presets are Windows-only, and the overlay is in Gameplay')
+    check('F1 Developer logging', f1_developer_logging_problems(),
+          'runtime logging defaults on, can be toggled live, and fatal/crash reports remain available')
     check('Game build overlay', game_build_overlay_problems(),
           "FPS and full modes show the game executable's embedded build version, not the launcher version")
     check('Launcher settings profiles', launcher_settings_profile_problems(),

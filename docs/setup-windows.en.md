@@ -259,12 +259,14 @@ At the next normal start (step 8), **PC Settings** is in the main menu under Opt
 
 Frame rate limits above 60 are experimental: effects may stutter. Restart after changing the limit so walking indoors stays smooth.
 
-**F1** opens the full in-game settings menu: Graphics, Settings, Controls, Advanced and Logs. The optional Saves page
+**F1** opens the full in-game settings menu: Graphics, Settings, Controls, Advanced, Developer and Logs. The optional Saves page
 still appears only when save slots are enabled. The game's **PC Settings** page under Options remains available too.
 Graphics includes the game resolution, scaling, DLAA / DLSS, FSR 2, frame generation, lighting and shadows. Settings
 includes population and model detail, game mode, performance compatibility options, volume and menu language. Advanced
-keeps the lower-level Vulkan and troubleshooting options. Rows that need a restart are marked in the menu. Logs shows
-the game log folder and can open it in Windows while the game is running.
+keeps the lower-level Vulkan and troubleshooting options. Developer contains runtime logging, performance tracing,
+the flight recorder, input recording and system-info tools. Runtime logging is on by default; turning it off suppresses
+routine messages while fatal and crash reports remain available. Rows that need a restart are marked in the menu. Logs
+shows the game log folder and can open it in Windows while the game is running.
 The line under the tabs shows the current tab and the switch keys: press **Q / E** on the keyboard or **L1 / R1** on a
 controller.
 

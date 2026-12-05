@@ -16,10 +16,12 @@
 #include "dispatch.h"
 
 // ---- logging and results
-void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));   // "[host] <msg>\n" to the log, one write
+void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));   // routine "[host] <msg>\n"; disabled by LOGGING=0
+void rt_log_force(const char *fmt, ...) __attribute__((format(printf, 1, 2))); // bypasses the routine log toggle
 // The log is stderr plus, in a game run whose stderr is not a file, logs\totk.log next to karpur.exe (main.c log_open).
-// rt_logf and rt_log_raw write to both without the prefix and the newline: crash reports, fatal errors, guest output.
+// rt_logf_force and rt_log_raw bypass the toggle for crash reports and fatal errors.
 void rt_logf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+void rt_logf_force(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void rt_vlogf(const char *fmt, va_list ap);
 void rt_log_raw(const char *p, size_t n);
 const char *rt_log_path(void);                  // the log file, NULL when this run writes none
