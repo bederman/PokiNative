@@ -151,7 +151,8 @@ static const CfgMeta metas[] = {
     {"STICK_DEADZONE", "8", "0..50", LIVE}, {"MOUSE_SENS", "1", "0..10", LIVE},
     {"STICK_SWAP", "0", "0|1", LIVE}, {"CAMERA_INVERT_X", "0", "0|1", LIVE}, {"CAMERA_INVERT_Y", "0", "0|1", LIVE},
     {"MENU_LANG", "", "en|ru|de", LIVE},
-    // Both stutter-reduction stages default on; run-ahead remains an independent opt-in below.
+    // Both stutter-reduction stages default on. RUN_AHEAD defaults to 1: within the measured clean band (1..2 with
+    // the parts off) the game no longer waits on its own submit->replay->GPU chain each frame.
     {"ACQUIRE_AHEAD", "1", "0|1", RESTART}, {"CORE_LAZY", "1", "0|1", RESTART},
     {"SUBMIT_DEFER", "1", "0|1", RESTART}, {"HOT_COOL", "300", "0|300", RESTART},
     // Advanced: scheduling
@@ -165,7 +166,7 @@ static const CfgMeta metas[] = {
 #else
     {"ASYNC_PREEMPT", "1", "0|1|2", RESTART}, {"REPLAY_ASYNC", "0", "0|1", RESTART},
 #endif
-    {"RUN_AHEAD", "0", "0..3", RESTART},
+    {"RUN_AHEAD", "1", "0..3", RESTART},
     {"FREE_CORES", "0", "0|1", RESTART}, {"TIMER_1MS", "1", "0|1", RESTART},
     {"PROCESS_PRIORITY", "above", "above|normal", RESTART}, {"LOCK_SPIN_US", "20", "0..1000", RESTART},
     // shaders and pipelines
@@ -269,7 +270,7 @@ int cfg_load(const char *path) {
 // Starting points to replace with measured ones (docs/tester-guide.md, Steam Deck).
 static const struct { const char *key, *value; } DECK[] = {
     {"FULLSCREEN", "1"}, {"WINDOW_SIZE", "1280x800"}, {"OUTPUT_RES", "1280x800"}, {"RENDER_SCALE", "game"},
-    {"VK_PRESENT", "fifo"}, {"FPS_LIMIT", "40"},
+    {"VK_PRESENT", "fifo"}, {"FPS_LIMIT", "40"}, {"RUN_AHEAD", "1"},
 };
 static int profile = -1;   // 0 none, 1 Steam Deck
 

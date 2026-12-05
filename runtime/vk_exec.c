@@ -1369,21 +1369,28 @@ static void set_rt(VkExec *ex, const p_set_rt *r) {
 // part miss the mirror; the chunks they hit turn hot (read from imported memory) after one late or racing write
 // (TOTK_HOT_LATE_SUBS, TOTK_RACE_SUBS, both 1 since then), and the flicker no longer showed. In towns the parts cut the
 // chain submit -> replay -> GPU that the game waits on once per frame (main+0xcd0eb0): 41-47 fps became 52-60.
+// Since 2026-12-05 the parts are also the run-ahead artifacts (logs101/102): each part's prologue sync snapshots the
+// shadow, and a CPU write racing the part's GPU work reaches later parts as the stale snapshot - vertical lines in
+// town at 30-35 fps, gone with the parts off. Under run-ahead the default is therefore off (maybe_split below).
 static int split_n = -1, split_draws, part_start;
 static uint64_t split_ns, part_t0;
 static uint64_t n_parts, n_subs;
 
 static void maybe_split(VkExec *ex) {
     if (split_n < 0) {
-        // A partial submit takes an early snapshot of shadow-backed vertex and instance buffers. Live host imports
-        // can see the game's later writes, but the snapshot misses them, which can flicker during foliage streaming.
-        // Late/racing hot-chunk tracking now handles that case, so honor the configured 64-draw default.
-        split_n = cfg_int("TOTK_SPLIT_DRAWS");
+        // A part's prologue sync snapshots the shadow mid-submission: a CPU write racing the part's GPU work
+        // reaches later parts as the stale snapshot (the vertical-line artifacts, logs101/102). Under run-ahead
+        // the game no longer waits on the submit -> replay -> GPU chain the parts shorten, so the 64-draw
+        // default applies only at run-ahead 0.
+        int ahead = cfg_int("TOTK_RUN_AHEAD");
+        int tied = ahead > 0 && !cfg_is_set("TOTK_SPLIT_DRAWS");
+        split_n = tied ? 0 : cfg_int("TOTK_SPLIT_DRAWS");
         if (split_n < 0) split_n = 0;
         int us = cfg_int("TOTK_SPLIT_US");
         split_ns = us > 0 ? (uint64_t)us * 1000 : 0;
-        rt_log("vk: replay command buffer split every %d draws between passes, parts of at least %d us%s", split_n,
-               us > 0 ? us : 0, split_n ? "" : " (off)");
+        rt_log("vk: replay command buffer split every %d draws between passes, parts of at least %d us%s%s",
+               split_n, us > 0 ? us : 0, split_n ? "" : " (off)",
+               tied ? " (run-ahead: parts would race the GPU)" : "");
     }
     if (!split_n || ex->in_pass || split_draws < split_n) return;
     if (split_ns && kern_now_ns() - part_t0 < split_ns) return;   // split_draws stays: the next draw asks again
