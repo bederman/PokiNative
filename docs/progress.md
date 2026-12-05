@@ -1,5 +1,13 @@
 # Progress
 
+## Add performance presets to the F1 menu (2026-12-05)
+
+- Added Apply Balanced, Apply Performance and Apply Quality actions to the F1 Gameplay tab on Windows and Linux. They apply the same graphics, population, detail, stutter-reduction and run-ahead values as the launchers, save automatically, and leave environment-fixed values unchanged. Added Windows-only DLSS and DLAA actions to F1 Graphics; Linux does not expose those NVIDIA presets. Moved the Performance overlay selector from Controls to Gameplay.
+- Changed files: [runtime/ui/menu.cpp](../runtime/ui/menu.cpp), [runtime/ui_text.h](../runtime/ui_text.h), [runtime/ui_text.c](../runtime/ui_text.c), [tools/check_launcher.py](../tools/check_launcher.py), [README.md](../README.md), [docs/launcher-linux.md](./launcher-linux.md), and this progress record.
+- Verification: `python tools/check_compile.py` checked 130 Windows runtime source files with 0 failures; `.venv\Scripts\python.exe tools\check_launcher.py`, `python tools/check_content.py`, and `git diff --check` passed.
+- Remaining limitation: the runtime was not built or visually tested with the game. This Windows syntax check does not compile the Linux-specific source branch; NVIDIA preset behavior still needs an RTX test, and menu scrolling/controller focus need visual confirmation.
+- Next: verify F1 Gameplay and Graphics in a built Windows game, then run a native Linux runtime build and confirm its three general presets appear without NVIDIA presets.
+
 ## Add Windows-only DLSS and DLAA presets (2026-12-05)
 
 - Added a separate Windows NVIDIA preset selector with **DLSS (upscale to window)** and **DLAA (game resolution)**. DLSS selects the window-sized DLSS output and DLAA; DLAA selects DLAA with bilinear presentation scaling and turns frame generation off. Both preserve render and window resolutions, and the NVIDIA selector is disabled when a non-NVIDIA GPU is explicitly selected. The existing Balanced, Performance and Quality presets remain separate and do not change DLSS/DLAA. Linux exposes no NVIDIA presets.

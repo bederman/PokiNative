@@ -27,7 +27,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     SWKBD("Text entry", "Enter a name", "Horse", "OK", "Cancel", "Controller: A = OK, B = Cancel"),
 
     [UI_MENU_TITLE] = "Settings",
-    [UI_MENU_TAB_SCREEN] = "Graphics", [UI_MENU_TAB_GAME] = "Settings", [UI_MENU_TAB_SOUND] = "Sound",
+    [UI_MENU_TAB_SCREEN] = "Graphics", [UI_MENU_TAB_GAME] = "Gameplay", [UI_MENU_TAB_SOUND] = "Sound",
     [UI_MENU_TAB_CONTROLS] = "Controls", [UI_MENU_TAB_MENU] = "Menu", [UI_MENU_TAB_ADVANCED] = "Advanced",
     [UI_MENU_TAB_LOGS] = "Logs", [UI_MENU_TAB_HINT] = "%s  |  Q / E or L1 / R1: switch tabs",
     [UI_MENU_CONTROLS_ONLY] = "Controls only (MENU_LOCK=1)",
@@ -50,6 +50,15 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_PERF_OVERLAY_DESC] = "Frame rate in the top right corner. Full adds frame times with a graph, CPU, GPU and "
                                   "memory load, temperatures and the render thread's waits. F10 cycles the modes.",
     [UI_MENU_PERF_OFF] = "Off", [UI_MENU_PERF_FPS] = "FPS", [UI_MENU_PERF_FULL] = "Full",
+    [UI_MENU_GROUP_NVIDIA_PRESETS] = "NVIDIA presets",
+    [UI_MENU_PRESET_DLSS] = "Apply DLSS",
+    [UI_MENU_PRESET_DLSS_DESC] = "Enables DLAA, selects DLSS output at window size, uses FSR 1 for final scaling and "
+                                 "turns off FSR 2/3. Keeps both resolutions and frame generation unchanged. Needs "
+                                 "Windows, an RTX GPU and nvngx_dlss.dll; environment overrides remain in effect.",
+    [UI_MENU_PRESET_DLAA] = "Apply DLAA",
+    [UI_MENU_PRESET_DLAA_DESC] = "Enables DLAA at game resolution, selects bilinear scaling and turns off FSR 2/3 and "
+                                 "frame generation. Keeps render and window resolutions unchanged. Needs an RTX GPU "
+                                 "and nvngx_dlss.dll; environment overrides remain in effect.",
     // printf format of the overlay line in FPS mode: the frame rate
     [UI_PERF_LINE_FPS] = "%.0f fps",
     [UI_MENU_GRAPHICS] = "Resolution and aspect ratio",
@@ -154,6 +163,18 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_GROUP_GAME] = "Game",
     [UI_MENU_GROUP_POPULATION] = "Population and detail",
     [UI_MENU_GROUP_PERFORMANCE] = "Performance and compatibility",
+    [UI_MENU_GROUP_PERFORMANCE_PRESETS] = "Performance presets",
+    [UI_MENU_PRESET_BALANCED] = "Apply Balanced",
+    [UI_MENU_PRESET_BALANCED_DESC] = "Uses original shadows, low screen-space lighting, the standard Pokémon count, "
+                                     "modestly extended model detail, aggressive stutter reduction and no run-ahead.",
+    [UI_MENU_PRESET_PERFORMANCE] = "Apply Performance",
+    [UI_MENU_PRESET_PERFORMANCE_DESC] = "Disables sun shadows and screen-space lighting, keeps the standard Pokémon "
+                                        "count and minimum model detail, with aggressive stutter reduction and no run-ahead.",
+    [UI_MENU_PRESET_QUALITY] = "Apply Quality",
+    [UI_MENU_PRESET_QUALITY_DESC] = "Uses 3072-pixel shadows, high screen-space lighting, Enhanced Pokémon population, "
+                                    "24 town people and longer model detail; may lower frame rate or increase memory use.",
+    [UI_MENU_PRESET_NOTE] = "Changes save automatically. Resolution, scaling, DLSS/DLAA, FPS and frame generation stay "
+                            "unchanged; environment-fixed settings are not changed.",
     [UI_MENU_GROUP_AUDIO] = "Audio", [UI_MENU_GROUP_MENU] = "Menu",
     [UI_MENU_POPULATION] = "Wild Pokémon population", [UI_MENU_POPULATION_DESC] = "More wild Pokémon appear at once. "
         "Higher values can lower the frame rate; takes effect after a restart.",
@@ -388,7 +409,7 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     SWKBD("Ввод текста", "Введите имя", "Лошадь", "ОК", "Отмена", "Контроллер: A — ОК, B — отмена"),
 
     [UI_MENU_TITLE] = "Настройки",
-    [UI_MENU_TAB_SCREEN] = "Графика", [UI_MENU_TAB_GAME] = "Настройки", [UI_MENU_TAB_SOUND] = "Звук",
+    [UI_MENU_TAB_SCREEN] = "Графика", [UI_MENU_TAB_GAME] = "Игра", [UI_MENU_TAB_SOUND] = "Звук",
     [UI_MENU_TAB_CONTROLS] = "Управление", [UI_MENU_TAB_MENU] = "Меню", [UI_MENU_TAB_ADVANCED] = "Дополнительно",
     [UI_MENU_TAB_LOGS] = "Журналы", [UI_MENU_TAB_HINT] = "%s  |  Q / E или L1 / R1: сменить вкладку",
     [UI_MENU_CONTROLS_ONLY] = "Только управление (MENU_LOCK=1)",
@@ -414,6 +435,15 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
                                   "загрузку ЦП, GPU и памяти, температуры и ожидания потока отрисовки. F10 переключает "
                                   "режимы.",
     [UI_MENU_PERF_OFF] = "Выкл.", [UI_MENU_PERF_FPS] = "FPS", [UI_MENU_PERF_FULL] = "Полный",
+    [UI_MENU_GROUP_NVIDIA_PRESETS] = "Профили NVIDIA",
+    [UI_MENU_PRESET_DLSS] = "Применить DLSS",
+    [UI_MENU_PRESET_DLSS_DESC] = "Включает DLAA, вывод DLSS в размере окна, FSR 1 для финального масштабирования и "
+                                 "выключает FSR 2/3. Не меняет разрешения игры и окна и генерацию кадров. Нужны Windows, "
+                                 "видеокарта RTX и nvngx_dlss.dll; настройки из переменных окружения сохраняются.",
+    [UI_MENU_PRESET_DLAA] = "Применить DLAA",
+    [UI_MENU_PRESET_DLAA_DESC] = "Включает DLAA в разрешении игры, билинейное масштабирование и выключает FSR 2/3 и "
+                                 "генерацию кадров. Не меняет разрешения игры и окна. Нужны видеокарта RTX и "
+                                 "nvngx_dlss.dll; настройки из переменных окружения сохраняются.",
     [UI_PERF_LINE_FPS] = "%.0f к/с",
     [UI_MENU_GRAPHICS] = "Разрешение и пропорции",
     [UI_MENU_GROUP_DISPLAY] = "Экран и вывод", [UI_MENU_GROUP_SCALING] = "Масштабирование картинки",
@@ -514,6 +544,19 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_GROUP_GAME] = "Игра",
     [UI_MENU_GROUP_POPULATION] = "Количество и детализация",
     [UI_MENU_GROUP_PERFORMANCE] = "Производительность и совместимость",
+    [UI_MENU_GROUP_PERFORMANCE_PRESETS] = "Профили производительности",
+    [UI_MENU_PRESET_BALANCED] = "Применить «Баланс»",
+    [UI_MENU_PRESET_BALANCED_DESC] = "Исходные тени, низкие настройки экранного освещения, стандартное число покемонов, "
+                                     "немного увеличенная дальность моделей, агрессивное снижение подёргиваний, без опережения.",
+    [UI_MENU_PRESET_PERFORMANCE] = "Применить «Производительность»",
+    [UI_MENU_PRESET_PERFORMANCE_DESC] = "Выключает солнечные тени и экранное освещение, оставляет стандартное число "
+                                        "покемонов и минимальную дальность моделей; включает агрессивное снижение "
+                                        "подёргиваний и выключает опережение.",
+    [UI_MENU_PRESET_QUALITY] = "Применить «Качество»",
+    [UI_MENU_PRESET_QUALITY_DESC] = "Тени 3072 пикселя, высокие настройки экранного освещения, 80 покемонов, 24 горожанина "
+                                    "и большая дальность моделей; может снизить FPS или увеличить расход памяти.",
+    [UI_MENU_PRESET_NOTE] = "Изменения сохраняются автоматически. Разрешение, масштабирование, DLSS/DLAA, FPS и генерация "
+                            "кадров не меняются; настройки из переменных окружения остаются без изменений.",
     [UI_MENU_GROUP_AUDIO] = "Звук", [UI_MENU_GROUP_MENU] = "Меню",
     [UI_MENU_POPULATION] = "Количество диких покемонов", [UI_MENU_POPULATION_DESC] = "Одновременно появляется больше "
         "диких покемонов. Высокие значения могут снизить частоту кадров; действует после перезапуска.",

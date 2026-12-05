@@ -303,6 +303,74 @@ def performance_preset_problems():
     return problems
 
 
+def f1_menu_preset_problems():
+    menu = (RUNTIME / 'ui' / 'menu.cpp').read_text(encoding='utf-8')
+    shared = (LAUNCHER / 'PerformancePresets.cs').read_text(encoding='utf-8')
+    problems = []
+    graphics_start = menu.find('static void tab_graphics(float scale)')
+    settings_start = menu.find('static void tab_settings(float scale)')
+    controls_start = menu.find('static void tab_controls(float scale)')
+    advanced_start = menu.find('static void tab_advanced(float scale)')
+    if min(graphics_start, settings_start, controls_start, advanced_start) < 0:
+        return ['F1 Graphics, Gameplay/Settings, Controls, or Advanced tab is missing']
+
+    graphics = menu[graphics_start:settings_start]
+    settings = menu[settings_start:controls_start]
+    controls = menu[controls_start:advanced_start]
+    ui_text = (RUNTIME / 'ui_text.c').read_text(encoding='utf-8')
+    if '[UI_MENU_TAB_GAME] = "Gameplay"' not in ui_text:
+        problems.append('F1 Settings tab is not labelled Gameplay')
+    for label in ('UI_MENU_PRESET_BALANCED', 'UI_MENU_PRESET_PERFORMANCE', 'UI_MENU_PRESET_QUALITY'):
+        if label not in settings:
+            problems.append(f'F1 Gameplay/Settings tab is missing {label}')
+    if 'opt_choice("TOTK_PERF_OVERLAY"' not in settings:
+        problems.append('F1 Performance overlay is not in the Gameplay/Settings tab')
+    if 'TOTK_PERF_OVERLAY' in controls:
+        problems.append('F1 Performance overlay is still in the Controls tab')
+
+    nvidia_rows = re.search(
+        r'#ifdef _WIN32\s*opt_group\(UI_MENU_GROUP_NVIDIA_PRESETS\);(.*?)#endif', graphics, re.S)
+    if not nvidia_rows or any(label not in nvidia_rows.group(1)
+                              for label in ('UI_MENU_PRESET_DLSS', 'UI_MENU_PRESET_DLAA')):
+        problems.append('Windows F1 Graphics tab is missing its DLSS/DLAA presets')
+
+    csharp_rows = dict((name, re.findall(r'"([^"]+)"', values))
+                       for name, values in re.findall(
+                           r'"(Balanced|Performance|Quality)"\s*=>\s*new\(([^)]*)\)', shared))
+    runtime_rows = {
+        key: re.findall(r'"([^"]+)"', values)
+        for key, values in re.findall(r'\{"(TOTK_[A-Z_]+)",\s*\{([^}]+)\}\}', menu)
+    }
+    value_indexes = {
+        'TOTK_SHADOW_RES': 0, 'TOTK_AO': 1, 'TOTK_INDIRECT_LIGHT': 2,
+        'TOTK_POPULATION': 3, 'TOTK_PEOPLE_SHOWN': 4, 'TOTK_PEOPLE_DETAIL': 5,
+        'TOTK_POKEMON_DETAIL': 6, 'TOTK_RUN_AHEAD': 8,
+    }
+    expected_names = ('Balanced', 'Performance', 'Quality')
+    if any(len(csharp_rows.get(name, [])) != 9 for name in expected_names):
+        problems.append('Shared launcher preset values could not be read')
+    else:
+        for key, index in value_indexes.items():
+            expected = [csharp_rows[name][index] for name in expected_names]
+            if runtime_rows.get(key) != expected:
+                problems.append(f'F1 preset values do not match the launcher for {key}')
+        stutter_values = {'off': ('0', '0'), 'standard': ('0', '1'), 'aggressive': ('1', '1')}
+        for key, component in (('TOTK_CORE_LAZY', 0), ('TOTK_ACQUIRE_AHEAD', 1)):
+            expected = [stutter_values.get(csharp_rows[name][7], ('?', '?'))[component]
+                        for name in expected_names]
+            if runtime_rows.get(key) != expected:
+                problems.append(f'F1 preset values do not match the launcher for {key}')
+
+    if not re.search(r'#ifdef _WIN32\s*static void apply_nvidia_preset\(bool dlaa\).*?#endif', menu, re.S):
+        problems.append('NVIDIA preset application is not limited to Windows builds')
+    for expected in ('TOTK_DLSS_OUT", dlaa ? "game" : "window"',
+                     'TOTK_UPSCALER", dlaa ? "bilinear" : "fsr"',
+                     'preset_set_value("TOTK_FRAMEGEN", "0")'):
+        if expected not in menu:
+            problems.append(f'F1 NVIDIA presets are missing: {expected}')
+    return problems
+
+
 def nvidia_performance_preset_problems():
     windows = (LAUNCHER / 'MainForm.cs').read_text(encoding='utf-8')
     shared = (LAUNCHER / 'PerformancePresets.cs').read_text(encoding='utf-8')
@@ -396,6 +464,8 @@ def main():
           'release checks find KarPur-Launcher-Windows-x86_x64.exe')
     check('Performance presets', performance_preset_problems(),
           'Balanced, Performance and Quality are consistent across both launchers')
+    check('F1 menu presets', f1_menu_preset_problems(),
+          'general presets appear on both platforms, NVIDIA presets are Windows-only, and the overlay is in Gameplay')
     check('Windows NVIDIA presets', nvidia_performance_preset_problems(),
           'DLSS and DLAA presets remain Windows-only and preserve resolution')
 

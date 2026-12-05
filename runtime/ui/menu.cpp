@@ -787,6 +787,50 @@ static void rows_color(void) {
     }
 }
 
+struct MenuPresetSetting {
+    const char *key;
+    const char *values[3];
+};
+
+static const MenuPresetSetting kPerformancePresetSettings[] = {
+    {"TOTK_SHADOW_RES", {"0", "off", "3072"}},
+    {"TOTK_AO", {"1", "0", "3"}},
+    {"TOTK_INDIRECT_LIGHT", {"1", "0", "3"}},
+    {"TOTK_POPULATION", {"switch", "switch", "enhanced"}},
+    {"TOTK_PEOPLE_SHOWN", {"12", "12", "24"}},
+    {"TOTK_PEOPLE_DETAIL", {"2", "1", "8"}},
+    {"TOTK_POKEMON_DETAIL", {"2", "1", "6"}},
+    {"TOTK_CORE_LAZY", {"1", "1", "1"}},
+    {"TOTK_ACQUIRE_AHEAD", {"1", "1", "1"}},
+    {"TOTK_RUN_AHEAD", {"0", "0", "0"}},
+};
+
+static bool preset_set_value(const char *key, const char *value) {
+    if (cfg_from_env(key) || !strcmp(cfg_value(key), value)) return false;
+    cfg_set(key, value);
+    return true;
+}
+
+static void apply_performance_preset(int preset) {
+    bool changed = false;
+    for (const MenuPresetSetting &setting : kPerformancePresetSettings)
+        changed |= preset_set_value(setting.key, setting.values[preset]);
+    if (changed) opt_save_soon();
+}
+
+#ifdef _WIN32
+static void apply_nvidia_preset(bool dlaa) {
+    bool changed = false;
+    changed |= preset_set_value("TOTK_DLAA", "1");
+    changed |= preset_set_value("TOTK_FSR2", "0");
+    changed |= preset_set_value("TOTK_FSR3", "0");
+    changed |= preset_set_value("TOTK_DLSS_OUT", dlaa ? "game" : "window");
+    changed |= preset_set_value("TOTK_UPSCALER", dlaa ? "bilinear" : "fsr");
+    if (dlaa) changed |= preset_set_value("TOTK_FRAMEGEN", "0");
+    if (changed) opt_save_soon();
+}
+#endif
+
 static void tab_graphics(float scale) {
     opt_begin("##graphics", scale);
     opt_group(UI_MENU_GROUP_DISPLAY);
@@ -843,6 +887,12 @@ static void tab_graphics(float scale) {
     const char *preset_names[] = {menu_text(UI_MENU_DLSS_CNN), menu_text(UI_MENU_DLSS_TRANSFORMER)};
     opt_choice_list("TOTK_DLAA_PRESET", UI_MENU_DLAA_PRESET, preset_values, preset_names, 2,
                     UI_MENU_DLAA_PRESET_DESC);
+
+#ifdef _WIN32
+    opt_group(UI_MENU_GROUP_NVIDIA_PRESETS);
+    if (opt_button("##preset_dlss", UI_MENU_PRESET_DLSS, UI_MENU_PRESET_DLSS_DESC)) apply_nvidia_preset(false);
+    if (opt_button("##preset_dlaa", UI_MENU_PRESET_DLAA, UI_MENU_PRESET_DLAA_DESC)) apply_nvidia_preset(true);
+#endif
 
     opt_group(UI_MENU_GROUP_FRAMEGEN);
     static const char *const framegen_values[] = {"0", "2", "3", "4"};
@@ -905,6 +955,17 @@ static void tab_settings(float scale) {
     static const char *const hot_values[] = {"300", "0"};
     const char *hot_names[] = {menu_text(UI_MENU_HOT_MEMORY_COOL), menu_text(UI_MENU_HOT_MEMORY_KEEP)};
     opt_choice_list("TOTK_HOT_COOL", UI_MENU_HOT_MEMORY, hot_values, hot_names, 2, UI_MENU_HOT_MEMORY_DESC);
+    static const UiTextId perf[] = {UI_MENU_PERF_OFF, UI_MENU_PERF_FPS, UI_MENU_PERF_FULL};
+    opt_choice("TOTK_PERF_OVERLAY", UI_MENU_PERF_OVERLAY, perf, 3, UI_MENU_PERF_OVERLAY_DESC);
+
+    opt_group(UI_MENU_GROUP_PERFORMANCE_PRESETS);
+    if (opt_button("##preset_balanced", UI_MENU_PRESET_BALANCED, UI_MENU_PRESET_BALANCED_DESC))
+        apply_performance_preset(0);
+    if (opt_button("##preset_performance", UI_MENU_PRESET_PERFORMANCE, UI_MENU_PRESET_PERFORMANCE_DESC))
+        apply_performance_preset(1);
+    if (opt_button("##preset_quality", UI_MENU_PRESET_QUALITY, UI_MENU_PRESET_QUALITY_DESC))
+        apply_performance_preset(2);
+    opt_text(UI_MENU_PRESET_NOTE);
 
     opt_group(UI_MENU_GROUP_AUDIO);
     opt_slider("TOTK_VOLUME", UI_MENU_VOLUME, 0, 100, UI_MENU_VOLUME_DESC, 5, "%.0f %%");
@@ -933,9 +994,6 @@ static const char *pad_layout_note(void) {
 
 static void tab_controls(float scale) {
     opt_begin("##controls", scale);
-    // The Controls-only compatibility page has its own performance-overlay row.
-    static const UiTextId perf[] = {UI_MENU_PERF_OFF, UI_MENU_PERF_FPS, UI_MENU_PERF_FULL};
-    opt_choice("TOTK_PERF_OVERLAY", UI_MENU_PERF_OVERLAY, perf, 3, UI_MENU_PERF_OVERLAY_DESC);
     static const UiTextId layout[] = {UI_MENU_PAD_LAYOUT_AUTO, UI_MENU_PAD_LAYOUT_NINTENDO, UI_MENU_PAD_LAYOUT_XBOX,
                                       UI_MENU_PAD_LAYOUT_XBOX_PROMPTS};
     opt_choice("TOTK_PAD_LAYOUT", UI_MENU_PAD_LAYOUT, layout, 4, UI_MENU_PAD_LAYOUT_DESC, pad_layout_note());
