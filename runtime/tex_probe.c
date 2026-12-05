@@ -340,7 +340,7 @@ static int test_import(pool_t *pool) {
     vmaFlushAllocation(c->vma, sa, 0, VK_WHOLE_SIZE);
     vk_mem_resolve(a + 0x1000, 0x20000, &sp);
     mem_written_pages(a, pool->size, pages, 64);
-    vk_mem_gpu_pending(a + 0x1000, 0x20000);
+    vk_mem_gpu_pending(a + 0x1000, 0x20000, 0);
     copy_wait(sb, 0, sp.buffer, sp.offset, 0x20000);
     vk_gpu_written(a + 0x1000, 0x20000);
     GCHECK(!memcmp(m + 0x1000, s, 0x20000), "GPU copy into the imported heap range differs from the source");

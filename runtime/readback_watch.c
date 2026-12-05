@@ -100,7 +100,12 @@ static int access_fault(uint64_t a, uintptr_t rip, int write) {
     uint64_t us = t && now > t ? (now - t) / 1000 : 0;
     uint64_t waited = 0;
     int wait_ok = 1;
-    if (guard && inside && fence > done && !host && kern_cpu()) {   // a game read of results the GPU has not written yet
+    // The GPU -> guest copy differs by mode: the mirror writes guest memory inside the fence, so a guarded write
+    // waits correctly there; shadow mode copies on the CPU after the fence and its merge takes the GPU's word over
+    // one the game wrote meanwhile - a guarded write would delay the game and then be overwritten. In shadow mode
+    // only reads wait (the read class of the run-ahead race).
+    int shadow = vk_mem_shadow_active();
+    if (guard && inside && fence > done && !host && kern_cpu() && (shadow ? !write : 1)) {   // a game read of results the GPU has not written yet
         int away = kern_core_away();
         wait_ok = gfx_backend()->fence_wait(fence, GUARD_TIMEOUT_NS);
         kern_core_back(&away);

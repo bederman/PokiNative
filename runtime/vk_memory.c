@@ -1028,8 +1028,15 @@ int vk_mem_span_shadowed(const VkMemSpan *sp) {
     return r && r->smap;
 }
 
-void vk_mem_gpu_pending(uint64_t addr, uint64_t size) {
+void vk_mem_gpu_pending(uint64_t addr, uint64_t size, uint64_t fence) {
     if (!shadow_on || !size || nvn_gpu_only(addr)) return;
+    // KarPur TOTK_READBACK_WATCH: the ranges the GPU will write are known at record time, so the watch arms them
+    // here the way the mirror does in vk_mem_mirror_end. Only on explicit ask (cached): READBACK_GUARD's
+    // default-on guard would be a behavior change the game feels in shadow mode (the read class of the run-ahead
+    // race), and the C-attribution A/B needs stock shadow mode as its base arm.
+    static int rbw_asked = -1;
+    if (rbw_asked < 0) rbw_asked = cfg_is_set("TOTK_READBACK_WATCH") || cfg_is_set("TOTK_READBACK_GUARD");
+    if (rbw_asked) rbw_arm_range(addr, size, fence);
     plat_mutex_lock(&shadow_lock);
     if (nspend == cspend) grow((void **)&spend, &cspend, sizeof *spend);
     spend[nspend++] = (SRange){.lo = addr, .hi = addr + size};
