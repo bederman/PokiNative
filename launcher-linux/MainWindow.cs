@@ -836,11 +836,30 @@ sealed class MainWindow : Window
         var pokemonDetail = Choice(["Game (10 m)", "20 m", "40 m", "60 m", "80 m"], "Game (10 m)");
         peopleDetail.SelectedIndex = Math.Max(0, Array.IndexOf(peopleLevels, Capped("people_detail", 10, "1")));
         pokemonDetail.SelectedIndex = Math.Max(0, Array.IndexOf(pokemonLevels, Capped("pokemon_detail", 8, "1")));
+        var performancePreset = Choice(PerformancePresets.Names, "Balanced");
         string lazy = ini.Get("core_lazy") ?? "1";
         string ahead = ini.Get("acquire_ahead") ?? "1";
         var stutter = Choice(["off", "standard", "aggressive"],
             lazy != "0" ? "aggressive" : ahead != "0" ? "standard" : "off");
         var runAhead = Choice(["0", "1", "2", "3"], ini.Get("run_ahead") ?? "0");
+        void ApplyPerformancePreset()
+        {
+            PerformancePresetSettings values = PerformancePresets.Get((string)performancePreset.SelectedItem!);
+            shadow.SelectedItem = values.ShadowResolution;
+            ao.SelectedItem = values.AmbientOcclusion;
+            indirectLight.SelectedItem = values.IndirectLight;
+            population.SelectedItem = values.Population;
+            peopleShown.SelectedItem = values.PeopleShown;
+            peopleDetail.SelectedIndex = Array.IndexOf(peopleLevels, values.PeopleDetail);
+            pokemonDetail.SelectedIndex = Array.IndexOf(pokemonLevels, values.PokemonDetail);
+            stutter.SelectedItem = values.StutterReduction;
+            runAhead.SelectedItem = values.RunAhead;
+            Report((string)performancePreset.SelectedItem! + " preset selected. Click Save settings to apply it.");
+        }
+        bool gameInstalled = File.Exists(Install.Game(state.Target));
+        performancePreset.IsEnabled = gameInstalled;
+        var applyPresetButton = Action("Apply preset", () => { ApplyPerformancePreset(); return Task.CompletedTask; });
+        applyPresetButton.IsEnabled = gameInstalled;
         var replayAsync = new CheckBox { Content = "Replay command buffers on a second thread",
             IsChecked = (ini.Get("replay_async") ?? (OperatingSystem.IsWindows() ? "1" : "0")) == "1" };
         var present = Choice(["mailbox", "fifo", "immediate"], ini.Get("vk_present") ?? "mailbox");
@@ -868,6 +887,11 @@ sealed class MainWindow : Window
             IsChecked = ini.Get("fsr2_out") == "window", IsEnabled = fsr2.IsChecked == true };
         fsr2.IsCheckedChanged += (_, _) => fsr2Window.IsEnabled = fsr2.IsChecked == true;
         Page("Settings", "Display and performance", Card(Stack(
+            Text("Performance preset", 14), performancePreset,
+            applyPresetButton,
+            Text("Presets adjust shadows, lighting, population, model detail, stutter reduction and run-ahead. " +
+                "Resolution, upscaling, FPS and frame generation stay unchanged; click Save settings to apply. " +
+                "Quality may reduce performance or increase memory use.", 13, "#B9AECF"),
             Text("FPS limit", 14), fps, Text("Window size (windowed mode)", 14), size,
             Text("Fullscreen uses the monitor size; Render scale remains independent.", 13, "#B9AECF"),
             Text("Render scale", 14), renderScale,

@@ -284,6 +284,57 @@ def updater_asset_problems():
     return [] if expected in source else ['Windows updater does not look for the published release asset']
 
 
+def performance_preset_problems():
+    source = (LAUNCHER / 'PerformancePresets.cs').read_text(encoding='utf-8')
+    windows = (LAUNCHER / 'MainForm.cs').read_text(encoding='utf-8')
+    linux_project = (ROOT / 'launcher-linux' / 'KarPurLauncher.Linux.csproj').read_text(encoding='utf-8')
+    linux = (ROOT / 'launcher-linux' / 'MainWindow.cs').read_text(encoding='utf-8')
+    problems = []
+    for name in ('Balanced', 'Performance', 'Quality'):
+        if f'"{name}" =>' not in source:
+            problems.append(f'{name} preset is missing')
+    for platform, text in (('Windows', windows), ('Linux', linux)):
+        if 'PerformancePresets.Get(' not in text or 'Click Save settings to apply' not in text:
+            problems.append(f'{platform} launcher does not apply presets without saving automatically')
+        if 'Resolution, upscaling, FPS and frame generation stay unchanged' not in text:
+            problems.append(f'{platform} preset note does not describe the settings it preserves')
+    if '../launcher/PerformancePresets.cs' not in linux_project:
+        problems.append('Linux launcher does not include the shared preset definitions')
+    return problems
+
+
+def nvidia_performance_preset_problems():
+    windows = (LAUNCHER / 'MainForm.cs').read_text(encoding='utf-8')
+    shared = (LAUNCHER / 'PerformancePresets.cs').read_text(encoding='utf-8')
+    linux = (ROOT / 'launcher-linux' / 'MainWindow.cs').read_text(encoding='utf-8')
+    problems = []
+    apply = re.search(r'void ApplyNvidiaPerformancePreset\(\)\s*\{(.*?)\n\s*// Sharpness belongs', windows, re.S)
+    if not apply:
+        return ['Windows NVIDIA preset application method is missing']
+    apply = apply.group(1)
+    for expected in (
+        'case "dlss":',
+        'Select(upscaler, "dlss", "fsr");',
+        'Select(antiAliasing, "1", "0");',
+        'case "dlaa":',
+        'Select(upscaler, "bilinear", "fsr");',
+        'Select(frameGen, "0", "0");',
+        'loadingGame = true;',
+        'finally',
+    ):
+        if expected not in apply:
+            problems.append(f'Windows NVIDIA preset is missing: {expected}')
+    if 'renderScale' in apply or 'windowSize' in apply:
+        problems.append('Windows NVIDIA presets change render or window resolution')
+    if 'NvidiaPerformancePresets' not in windows:
+        problems.append('Windows NVIDIA-only preset choices are missing')
+    if 'NVIDIA' in shared or 'DLSS' in shared or 'DLAA' in shared:
+        problems.append('Shared general presets include NVIDIA-specific options')
+    if 'NvidiaPerformancePresets' in linux or 'DLSS' in linux or 'DLAA' in linux:
+        problems.append('Linux launcher exposes Windows-only NVIDIA presets')
+    return problems
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--payload', action='store_true',
@@ -343,6 +394,10 @@ def main():
           'launcher.log records durations for setup phases and build steps')
     check('Windows updater asset', updater_asset_problems(),
           'release checks find KarPur-Launcher-Windows-x86_x64.exe')
+    check('Performance presets', performance_preset_problems(),
+          'Balanced, Performance and Quality are consistent across both launchers')
+    check('Windows NVIDIA presets', nvidia_performance_preset_problems(),
+          'DLSS and DLAA presets remain Windows-only and preserve resolution')
 
     defaults = cfg_defaults()
     performance_problems = []

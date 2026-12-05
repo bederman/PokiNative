@@ -50,7 +50,8 @@ partial class MainForm : Form
                                             Text = "Replay command buffers on a second thread (on by default on Windows)" };
     readonly ComboBox windowSize = Combo(), renderScale = Combo(), fpsLimit = Combo(), present = Combo(), upscaler = Combo(), overlay = Combo(),
                       population = Combo(), peopleShown = Combo(), peopleDetail = Combo(), pokemonDetail = Combo(), ao = Combo(), indirectLight = Combo(), colour = Combo(), antiAliasing = Combo(), dlssModel = Combo(), frameGen = Combo(),
-                      gpu = Combo(), opMode = Combo(), shadowRes = Combo(), stutter = Combo(), runAhead = Combo();
+                      gpu = Combo(), opMode = Combo(), shadowRes = Combo(), stutter = Combo(), runAhead = Combo(),
+                      performancePreset = Combo(), nvidiaPerformancePreset = Combo();
     readonly Label gpuNote = Theme.Label("", 9.5f, muted: true);
     readonly Dictionary<Control, Label> rowLabels = new();
     readonly Button addStreamline = Theme.Button("Download NVIDIA FG files", glyph: Theme.GlyphSetup);
@@ -83,6 +84,8 @@ partial class MainForm : Form
     readonly Label sharpnessValue = Theme.Label("80");
     readonly Label settingsNote = Theme.Label("", 9.5f, muted: true);
     readonly Button saveSettings = Theme.Button("Save settings", true, "");
+    readonly Button applyPerformancePreset = Theme.Button("Apply preset");
+    readonly Button applyNvidiaPerformancePreset = Theme.Button("Apply NVIDIA preset");
     // Update
     readonly Label updateStatus = Theme.Label("", 10f);
     readonly Button checkUpdate = Theme.Button("Check for updates", true, Theme.GlyphUpdate),
@@ -152,6 +155,8 @@ partial class MainForm : Form
     // the actual output resolution through Violet's patch set.
     static readonly (string, string)[] DlssModels =
         { ("5", "CNN (steady, recommended)"), ("11", "Transformer (sharper, can smear)") };
+    static readonly (string Value, string Name)[] NvidiaPerformancePresets =
+        { ("dlss", "DLSS (upscale to window)"), ("dlaa", "DLAA (game resolution)") };
     static readonly (string, string)[] Overlays = { ("off", "Off"), ("fps", "FPS only"), ("full", "Full") };
     static readonly (string, string)[] Populations =
         { ("switch", "Switch (15, default)"), ("switch2", "Switch 2 (40)"), ("enhanced", "Enhanced (80)"),
@@ -215,6 +220,8 @@ partial class MainForm : Form
         targetBox.TextChanged += (_, _) => Refresh_();
         sharpness.ValueChanged += (_, _) => sharpnessValue.Text = sharpness.Value.ToString();
         saveSettings.Click += (_, _) => SaveGameSettings();
+        applyPerformancePreset.Click += (_, _) => ApplyPerformancePreset();
+        applyNvidiaPerformancePreset.Click += (_, _) => ApplyNvidiaPerformancePreset();
         addDlss.Click += async (_, _) => await DownloadDlss();
         addStreamline.Click += async (_, _) => await DownloadFrameGeneration();
         frameGen.SelectedIndexChanged += (_, _) =>
@@ -502,6 +509,36 @@ partial class MainForm : Form
         Fill(shadowRes, ShadowReses);
         Fill(stutter, Stutters);
         Fill(runAhead, RunAheads);
+        Fill(performancePreset, PerformancePresets.Names.Select(name => (name, name)).ToArray());
+        Select(performancePreset, "Balanced", "Balanced");
+        Fill(nvidiaPerformancePreset, NvidiaPerformancePresets);
+        Select(nvidiaPerformancePreset, "dlss", "dlss");
+        var presetRow = new FlowLayoutPanel { AutoSize = true, BackColor = Theme.Card, Margin = new Padding(0), WrapContents = false };
+        performancePreset.Margin = new Padding(0, 3, 10, 0);
+        presetRow.Controls.Add(performancePreset);
+        presetRow.Controls.Add(applyPerformancePreset);
+        SettingRow(grid, "Performance preset", presetRow);
+        var presetNote = Theme.Label(
+            "Presets adjust shadows, lighting, population, model detail, stutter reduction and run-ahead. "
+            + "Resolution, upscaling, FPS and frame generation stay unchanged; click Save settings to apply. "
+            + "Quality may reduce performance or increase memory use.",
+            9.5f, muted: true);
+        presetNote.MaximumSize = new Size(560, 0);
+        presetNote.AutoSize = true;
+        SettingRow(grid, "", presetNote);
+        var nvidiaPresetRow = new FlowLayoutPanel { AutoSize = true, BackColor = Theme.Card, Margin = new Padding(0), WrapContents = false };
+        nvidiaPerformancePreset.Margin = new Padding(0, 3, 10, 0);
+        nvidiaPresetRow.Controls.Add(nvidiaPerformancePreset);
+        nvidiaPresetRow.Controls.Add(applyNvidiaPerformancePreset);
+        SettingRow(grid, "NVIDIA preset", nvidiaPresetRow);
+        var nvidiaPresetNote = Theme.Label(
+            "Windows only. DLSS outputs to window size using your current render scale; it may behave like DLAA when both sizes match. "
+            + "DLAA uses game resolution with bilinear presentation scaling and turns off frame generation. "
+            + "Neither preset changes render or window resolution. NVIDIA RTX and nvngx_dlss.dll are required.",
+            9.5f, muted: true);
+        nvidiaPresetNote.MaximumSize = new Size(560, 0);
+        nvidiaPresetNote.AutoSize = true;
+        SettingRow(grid, "", nvidiaPresetNote);
         var sharp = new FlowLayoutPanel { AutoSize = true, BackColor = Theme.Card, Margin = new Padding(0) };
         sharpnessValue.Margin = new Padding(6, 6, 0, 0);
         sharp.Controls.Add(sharpness);
@@ -619,6 +656,53 @@ partial class MainForm : Form
         if (rowLabels.TryGetValue(c, out var l)) l.Visible = on;
     }
 
+    void ApplyPerformancePreset()
+    {
+        PerformancePresetSettings values = PerformancePresets.Get(Value(performancePreset));
+        Select(shadowRes, values.ShadowResolution, "0");
+        Select(ao, values.AmbientOcclusion, "0");
+        Select(indirectLight, values.IndirectLight, "0");
+        Select(population, values.Population, "switch");
+        Select(peopleShown, values.PeopleShown, "12");
+        Select(peopleDetail, values.PeopleDetail, "1");
+        Select(pokemonDetail, values.PokemonDetail, "1");
+        Select(stutter, values.StutterReduction, "aggressive");
+        Select(runAhead, values.RunAhead, "0");
+        settingsNote.Text = $"{Value(performancePreset)} preset selected. Click Save settings to apply it.";
+    }
+
+    void ApplyNvidiaPerformancePreset()
+    {
+        string preset = Value(nvidiaPerformancePreset);
+        bool wasLoading = loadingGame;
+        loadingGame = true;
+        try
+        {
+            switch (preset)
+            {
+                case "dlss":
+                    Select(upscaler, "dlss", "fsr");
+                    Select(antiAliasing, "1", "0");
+                    break;
+                case "dlaa":
+                    Select(upscaler, "bilinear", "fsr");
+                    Select(antiAliasing, "1", "0");
+                    Select(frameGen, "0", "0");
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(preset), preset, "Unknown NVIDIA performance preset.");
+            }
+        }
+        finally
+        {
+            loadingGame = wasLoading;
+        }
+        DlssStatus();
+        FgStatus();
+        UpdateRows();
+        settingsNote.Text = $"{NvidiaPerformancePresets.First(option => option.Value == preset).Name} selected. Click Save settings to apply it.";
+    }
+
     // Sharpness belongs to FSR 1's RCAS; the DLSS model to DLAA / DLSS
     void UpdateRows()
     {
@@ -651,6 +735,8 @@ partial class MainForm : Form
         if (locked && Value(frameGen) != "0") Select(frameGen, "0", "0");
         bool built = targetBox.Text != "" && File.Exists(Builder.Exe(targetBox.Text));
         antiAliasing.Enabled = built;
+        nvidiaPerformancePreset.Enabled = built && !locked;
+        applyNvidiaPerformancePreset.Enabled = built && !locked;
         dlssModel.Enabled = frameGen.Enabled = built && !locked;
         addStreamline.Enabled = addDlss.Enabled = built && !locked && !dlssDownloading && !frameGenDownloading;
         gpuNote.Text = locked
@@ -1232,7 +1318,7 @@ partial class MainForm : Form
         noExclusives.Checked = (built ? ini.Get("no_exclusives") : null) == "1";
         noTradeEvo.Checked = (built ? ini.Get("no_trade_evo") : null) == "1";
         sharpness.Value = int.TryParse(built ? ini.Get("sharpness") : null, out int s) ? Math.Clamp(s, 0, 100) : 80;
-        foreach (Control c in new Control[] { fullscreen, windowSize, fpsLimit, present, opMode, upscaler, antiAliasing, addDlss, dlssModel, frameGen, addStreamline, overlay, population, peopleShown, peopleDetail, pokemonDetail, ao, indirectLight, noExclusives, noTradeEvo, shadowRes, stutter, runAhead, replayAsync, safeSubmit, keepHotMemory, sharpness, saveSettings })
+        foreach (Control c in new Control[] { fullscreen, windowSize, fpsLimit, present, opMode, upscaler, antiAliasing, addDlss, dlssModel, frameGen, addStreamline, overlay, population, peopleShown, peopleDetail, pokemonDetail, ao, indirectLight, noExclusives, noTradeEvo, shadowRes, stutter, runAhead, replayAsync, safeSubmit, keepHotMemory, sharpness, performancePreset, applyPerformancePreset, nvidiaPerformancePreset, applyNvidiaPerformancePreset, saveSettings })
             c.Enabled = built;
         windowSize.Enabled = built && !fullscreen.Checked;
         renderScale.Enabled = built && Builder.HasRenderScale(targetBox.Text);

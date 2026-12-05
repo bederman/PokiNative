@@ -166,7 +166,7 @@ Its texts are in English, German and Russian.
 - **One file**: no installation and no administrator rights.
 - **Home**: a start page in your edition's colours, with Play, the state of your build, your last save and **your current team** (name and level, read when the game saves) at a glance.
 - **Setup**: builds the game from your dumps, shaders included. A stopped build goes on where it stopped.
-- **Settings**: fullscreen, window size, Render scale, GPU choice, DLSS/FSR 2, lighting, shadows, population, detail distance and two independent compatibility switches.
+- **Settings**: fullscreen, window size, Render scale, GPU choice, DLSS/FSR 2, lighting, shadows, population, detail distance, two independent compatibility switches and Balanced, Performance and Quality presets. On Windows, separate NVIDIA-only presets select DLSS-to-window or DLAA; they preserve render and window resolution. The three general presets leave DLSS/DLAA and other image-pipeline settings unchanged.
 - **Controls**: keyboard, mouse and controller, with swapped sticks and an inverted camera.
 - **Saves**: export your save as a `.zip`, import one, open its folder, or restore one of the last saves.
 - **Mods** (experimental, only a few mods tried so far): add your own mods (a folder or a `.zip`, for example from NexusMods) and switch each on or off. Nothing of your game is replaced: KarPur gives the game a mod's file as it loads the original. The tab follows `mod_files` in the game's settings and offers optional size and BNTX filters for large texture packs. Files a mod adds and a mod's code (`exefs`) are not supported yet.

@@ -1,5 +1,21 @@
 # Progress
 
+## Add Windows-only DLSS and DLAA presets (2026-12-05)
+
+- Added a separate Windows NVIDIA preset selector with **DLSS (upscale to window)** and **DLAA (game resolution)**. DLSS selects the window-sized DLSS output and DLAA; DLAA selects DLAA with bilinear presentation scaling and turns frame generation off. Both preserve render and window resolutions, and the NVIDIA selector is disabled when a non-NVIDIA GPU is explicitly selected. The existing Balanced, Performance and Quality presets remain separate and do not change DLSS/DLAA. Linux exposes no NVIDIA presets.
+- Changed files: [launcher/MainForm.cs](../launcher/MainForm.cs), [tools/check_launcher.py](../tools/check_launcher.py), [README.md](../README.md), [docs/launcher-linux.md](./launcher-linux.md), and this progress record.
+- Verification: Windows and Linux launcher builds succeeded with 0 warnings/errors; Linux `--self-check` passed all 41 checks; `.venv\Scripts\python.exe tools\check_launcher.py` passed every check, including the Windows-only and resolution-preservation assertions; `git diff --check` passed.
+- Remaining limitation: preset behavior and performance have not been tested in-game; DLSS quality depends on the player's existing render scale and window size, and NVIDIA's `nvngx_dlss.dll` is required.
+- Next: test both Windows presets on an RTX system and verify the resulting image and frame-generation behavior.
+
+## Add launcher performance presets (2026-12-05)
+
+- Added Balanced, Performance and Quality presets to both Windows and Linux launcher Settings. They populate shadows, lighting, Pokémon population, town-person count, model detail, stutter reduction and run-ahead controls; users still click Save settings to write changes. The presets preserve render scale, upscaling, FPS, anti-aliasing and frame generation. Quality uses 3072 shadows, high lighting, Enhanced population (80), 24 town people, 64 m people detail and 60 m Pokémon detail.
+- Changed files: [launcher/PerformancePresets.cs](../launcher/PerformancePresets.cs), [launcher/MainForm.cs](../launcher/MainForm.cs), [launcher-linux/KarPurLauncher.Linux.csproj](../launcher-linux/KarPurLauncher.Linux.csproj), [launcher-linux/MainWindow.cs](../launcher-linux/MainWindow.cs), [launcher-linux/SelfCheck.cs](../launcher-linux/SelfCheck.cs), [tools/check_launcher.py](../tools/check_launcher.py), [README.md](../README.md), [docs/launcher-linux.md](./launcher-linux.md), and this progress record.
+- Verification: Windows and Linux launcher builds succeeded with 0 warnings/errors; Linux `--self-check` passed all 41 checks, including preset values; `.venv\Scripts\python.exe tools\check_launcher.py` passed every check; `git diff --check` passed.
+- Remaining limitation: preset values have not been compared for real frame-time or memory impact on varied hardware.
+- Next: test each preset in-game on representative GPU/CPU systems and measure frame-time and memory impact before making performance claims.
+
 ## Match Windows updater to the published asset name (2026-12-04)
 
 - The Windows launcher updater now searches GitHub releases for `KarPur-Launcher-Windows-x86_x64.exe`, matching the actual published asset instead of the legacy `KarPur-Launcher.exe` name. Added a launcher consistency check for the expected asset.
