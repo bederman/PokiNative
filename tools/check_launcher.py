@@ -392,6 +392,38 @@ def game_build_overlay_problems():
     return problems
 
 
+def launcher_settings_profile_problems():
+    profile = (LAUNCHER / 'LauncherSettingsProfile.cs').read_text(encoding='utf-8')
+    windows = (LAUNCHER / 'MainForm.cs').read_text(encoding='utf-8')
+    linux = (ROOT / 'launcher-linux' / 'Services.cs').read_text(encoding='utf-8')
+    linux_program = (ROOT / 'launcher-linux' / 'Program.cs').read_text(encoding='utf-8')
+    linux_choice = (ROOT / 'launcher-linux' / 'SettingsChoiceWindow.cs').read_text(encoding='utf-8')
+    problems = []
+    for expected in ('Path.Combine(launcherDirectory, "launcher.json")',
+                     'public bool NeedsChoice',
+                     'public string Select(bool useLegacy)',
+                     'Path.Combine(fallbackDirectory, "launcher.json")'):
+        if expected not in profile:
+            problems.append(f'per-launcher settings profile is missing: {expected}')
+    for expected in ('profile.NeedsChoice && !Program.DesignCheck',
+                     'MessageBoxDefaultButton.Button2',
+                     'profile.Select(useLegacy)',
+                     'else if (!freshSettingsProfile'):
+        if expected not in windows:
+            problems.append(f'Windows legacy/fresh settings choice is missing: {expected}')
+    for expected in ('public static bool NeedsSettingsChoice',
+                     'public static string SelectSettings(bool useLegacy)',
+                     'LauncherSettingsProfile.InstanceId(LauncherPath)',
+                     '!profile.IsFreshSelected'):
+        if expected not in linux:
+            problems.append(f'Linux per-launcher settings behavior is missing: {expected}')
+    if 'UserState.NeedsSettingsChoice' not in linux_program or 'UserState.SelectSettings(useLegacy)' not in linux_program:
+        problems.append('Linux launcher does not prompt before loading a legacy settings file')
+    if 'No, start fresh' not in linux_choice or 'Yes, use existing settings' not in linux_choice:
+        problems.append('Linux settings prompt does not clearly distinguish fresh and existing settings')
+    return problems
+
+
 def nvidia_performance_preset_problems():
     windows = (LAUNCHER / 'MainForm.cs').read_text(encoding='utf-8')
     shared = (LAUNCHER / 'PerformancePresets.cs').read_text(encoding='utf-8')
@@ -489,6 +521,8 @@ def main():
           'general presets appear on both platforms, NVIDIA presets are Windows-only, and the overlay is in Gameplay')
     check('Game build overlay', game_build_overlay_problems(),
           "FPS and full modes show the game executable's embedded build version, not the launcher version")
+    check('Launcher settings profiles', launcher_settings_profile_problems(),
+          'Yes reuses legacy settings; No keeps separate per-launcher settings on Windows and Linux')
     check('Windows NVIDIA presets', nvidia_performance_preset_problems(),
           'DLSS and DLAA presets remain Windows-only and preserve resolution')
 

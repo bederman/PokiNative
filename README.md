@@ -171,6 +171,7 @@ Its texts are in English, German and Russian.
 - **Saves**: export your save as a `.zip`, import one, open its folder, or restore one of the last saves.
 - **Mods** (experimental, only a few mods tried so far): add your own mods (a folder or a `.zip`, for example from NexusMods) and switch each on or off. Nothing of your game is replaced: KarPur gives the game a mod's file as it loads the original. The tab follows `mod_files` in the game's settings and offers optional size and BNTX filters for large texture packs. Files a mod adds and a mod's code (`exefs`) are not supported yet.
 - **Repair** and **Update**: only what changed is rebuilt. Your saves and settings stay.
+- **Separate launcher copies**: when old shared settings exist, the first launch offers to reuse them or start a fresh profile beside that launcher (or in a per-launcher user-config folder if needed). Choose a separate target folder for a separate game build.
 - **Feedback**: a ready-made report about your system for a GitHub issue.
 
 ## Getting started

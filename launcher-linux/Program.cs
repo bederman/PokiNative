@@ -138,7 +138,30 @@ sealed class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new MainWindow(desktop.Args?.Contains("--smoke-test") == true);
+        {
+            bool smoke = desktop.Args?.Contains("--smoke-test") == true;
+            if (!smoke && UserState.NeedsSettingsChoice)
+            {
+                var choice = new SettingsChoiceWindow(UserState.LegacySettingsFile, UserState.LocalSettingsFile);
+                choice.ChoiceMade += useLegacy =>
+                {
+                    try
+                    {
+                        UserState.SelectSettings(useLegacy);
+                        var main = new MainWindow(false);
+                        desktop.MainWindow = main;
+                        main.Show();
+                        choice.Close();
+                    }
+                    catch (Exception e) { choice.ShowError(e.Message); }
+                };
+                desktop.MainWindow = choice;
+            }
+            else
+            {
+                desktop.MainWindow = new MainWindow(smoke);
+            }
+        }
         base.OnFrameworkInitializationCompleted();
     }
 }

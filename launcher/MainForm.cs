@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace KarPurLauncher;
 
 // The launcher window: a sidebar (name, version, Setup / Settings / Update, Play) and one page at a time. The paths and
-// the colour choice are remembered in %LOCALAPPDATA%\KarPur\launcher.json (paths only, never file contents).
+// the colour choice are remembered in this launcher's profile (paths only, never file contents).
 partial class MainForm : Form
 {
     // Setup
@@ -105,8 +105,10 @@ partial class MainForm : Form
     readonly bool updated;
     readonly Card cleanupCard = new Card { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
 
-    static readonly string SettingsFile = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KarPur", "launcher.json");
+    string settingsFile = "";
+    bool freshSettingsProfile;
+    static string LegacySettingsDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KarPur");
 
     // Values the game's PC settings use (runtime/cfg.c), with the names shown here.
     static readonly (string Value, string Name)[] Sizes =
@@ -1556,11 +1558,29 @@ partial class MainForm : Form
 
     void LoadSettings()
     {
+        string launcherPath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "KarPur-Launcher.exe");
+        var profile = LauncherSettingsProfile.Create(launcherPath, LegacySettingsDirectory);
+        if (profile.NeedsChoice && !Program.DesignCheck)
+        {
+            string message = $"Existing launcher settings were found at:\n{profile.LegacyFile}\n\n" +
+                "Yes: use those shared settings.\n" +
+                $"No: start fresh with per-launcher settings at:\n{profile.LocalSettingsFile}\n\n" +
+                "For a separate game build, choose a separate target folder.";
+            bool useLegacy = MessageBox.Show(this, message, "Use existing launcher settings?",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+            settingsFile = profile.Select(useLegacy);
+        }
+        else
+        {
+            settingsFile = profile.Resolve();
+        }
+        freshSettingsProfile = profile.IsFreshSelected;
+
         loading = true;
         Select(colour, "auto", "auto");
         try
         {
-            var s = JsonSerializer.Deserialize<Saved>(File.ReadAllText(SettingsFile));
+            var s = JsonSerializer.Deserialize<Saved>(File.ReadAllText(settingsFile));
             if (s != null)
             {
                 (baseBox.Text, updateBox.Text, dlcBox.Text, keysBox.Text, targetBox.Text) = (s.Base, s.Update, s.Dlc, s.Keys, s.Target);
@@ -1574,15 +1594,16 @@ partial class MainForm : Form
         string here = Path.GetDirectoryName(Environment.ProcessPath ?? "") ?? "";
         string? repo = Program.FindRepository(AppContext.BaseDirectory);
         if (repo != null) targetBox.Text = repo; // preview2 uses the current repo; changing Target folder still works
-        else if (here != "" && File.Exists(Builder.Exe(here))) targetBox.Text = here;
+        else if (!freshSettingsProfile && here != "" && File.Exists(Builder.Exe(here))) targetBox.Text = here;
     }
 
     void SaveSettings()
     {
+        if (settingsFile == "") return;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile)!);
-            File.WriteAllText(SettingsFile, JsonSerializer.Serialize(new Saved(baseBox.Text, updateBox.Text, dlcBox.Text,
+            Directory.CreateDirectory(Path.GetDirectoryName(settingsFile)!);
+            File.WriteAllText(settingsFile, JsonSerializer.Serialize(new Saved(baseBox.Text, updateBox.Text, dlcBox.Text,
                                                                                  keysBox.Text, targetBox.Text, Value(colour),
                                                                                  firmwareBox.Text)));
         }

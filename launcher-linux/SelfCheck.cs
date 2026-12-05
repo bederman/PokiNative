@@ -226,6 +226,31 @@ static class SelfCheck
                     !File.ReadAllText(stateFile).Contains("DeckCullingSafe") &&
                     !File.ReadAllText(stateFile).Contains("DeckGpuSync"),
                     "removed experiment values disappear from saved launcher settings");
+
+                string freshLauncher = Path.Combine(root, "fresh", "KarPur-Linux-Launcher.AppImage");
+                Directory.CreateDirectory(Path.GetDirectoryName(freshLauncher)!);
+                Environment.SetEnvironmentVariable("APPIMAGE", freshLauncher);
+                Check(UserState.NeedsSettingsChoice, "a launcher copy detects the existing shared settings");
+                string freshSettingsFile = UserState.SelectSettings(useLegacy: false);
+                Check(freshSettingsFile == Path.Combine(Path.GetDirectoryName(freshLauncher)!, "launcher.json"),
+                    "No selects a launcher-local settings file");
+                var freshState = UserState.Load();
+                Check(freshState.Target != oldState.Target, "a fresh profile gets a separate default game folder");
+                freshState.Base = "fresh-profile-only";
+                freshState.Save();
+                Check(File.ReadAllText(freshSettingsFile).Contains("fresh-profile-only") &&
+                    !File.ReadAllText(stateFile).Contains("fresh-profile-only"),
+                    "a fresh profile does not overwrite the shared settings");
+                Check(!UserState.NeedsSettingsChoice, "the fresh-settings choice is remembered for this launcher copy");
+
+                string sharedLauncher = Path.Combine(root, "shared", "KarPur-Linux-Launcher.AppImage");
+                Directory.CreateDirectory(Path.GetDirectoryName(sharedLauncher)!);
+                Environment.SetEnvironmentVariable("APPIMAGE", sharedLauncher);
+                Check(UserState.NeedsSettingsChoice, "a second launcher copy gets its own settings choice");
+                Check(UserState.SelectSettings(useLegacy: true) == stateFile,
+                    "Yes keeps using the old shared settings file");
+                Environment.SetEnvironmentVariable("APPIMAGE", source);
+
                 Directory.CreateDirectory(Path.GetDirectoryName(Install.Game(root))!);
                 File.WriteAllText(Install.Game(root), "synthetic executable");
                 Check(UserState.Load().Target == root, "launcher detects a ready game beside the AppImage");

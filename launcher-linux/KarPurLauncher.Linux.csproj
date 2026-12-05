@@ -22,6 +22,7 @@
     <AvaloniaResource Include="../launcher/assets/icon-*.png" Link="Assets/%(Filename)%(Extension)" />
     <AvaloniaResource Include="../launcher/assets/logo-*.png" Link="Assets/%(Filename)%(Extension)" />
     <Compile Include="../launcher/Ini.cs" Link="Ini.cs" />
+    <Compile Include="../launcher/LauncherSettingsProfile.cs" Link="LauncherSettingsProfile.cs" />
     <Compile Include="../launcher/PerformancePresets.cs" Link="PerformancePresets.cs" />
   </ItemGroup>
 </Project>

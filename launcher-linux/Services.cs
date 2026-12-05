@@ -25,8 +25,33 @@ sealed class UserState
     }
     public static string DirectoryPath => Path.Combine(
         Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config"), "karpur-linux");
-    static string FilePath => Path.Combine(DirectoryPath, "launcher.json");
-    public string Target { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "KarPur");
+    static string LauncherPath
+    {
+        get
+        {
+            string? appImage = Environment.GetEnvironmentVariable("APPIMAGE");
+            return string.IsNullOrWhiteSpace(appImage)
+                ? Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "KarPur-Linux-Launcher.AppImage")
+                : appImage;
+        }
+    }
+    public static LauncherSettingsProfile SettingsProfile =>
+        LauncherSettingsProfile.Create(LauncherPath, DirectoryPath);
+    public static bool NeedsSettingsChoice => SettingsProfile.NeedsChoice;
+    public static string LegacySettingsFile => SettingsProfile.LegacyFile;
+    public static string LocalSettingsFile => SettingsProfile.LocalSettingsFile;
+    public static string SelectSettings(bool useLegacy) => SettingsProfile.Select(useLegacy);
+    static string FilePath => SettingsProfile.Resolve();
+    static string DefaultTarget
+    {
+        get
+        {
+            string dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME") ??
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
+            return Path.Combine(dataHome, "karpur-linux", "instances", LauncherSettingsProfile.InstanceId(LauncherPath));
+        }
+    }
+    public string Target { get; set; } = DefaultTarget;
     public string Base { get; set; } = "";
     public string Update { get; set; } = "";
     public string Keys { get; set; } = "";
@@ -36,20 +61,22 @@ sealed class UserState
     public bool DeckControls { get; set; } = IsSteamDeck;
     public static UserState Load()
     {
+        var profile = SettingsProfile;
         var state = File.Exists(FilePath) ? JsonSerializer.Deserialize<UserState>(File.ReadAllText(FilePath)) ?? new() : new();
         string? appImage = Environment.GetEnvironmentVariable("APPIMAGE");
         string? adjacent = string.IsNullOrWhiteSpace(appImage) ? null : Path.GetDirectoryName(appImage);
-        if (adjacent != null && File.Exists(Path.Combine(adjacent, "build", "game", "karpur")) &&
+        if (!profile.IsFreshSelected && adjacent != null && File.Exists(Path.Combine(adjacent, "build", "game", "karpur")) &&
             !File.Exists(Path.Combine(state.Target, "build", "game", "karpur")))
             state.Target = adjacent;
         return state;
     }
     public void Save()
     {
-        Directory.CreateDirectory(DirectoryPath);
-        string temporary = FilePath + ".tmp";
+        string filePath = FilePath;
+        Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
+        string temporary = filePath + ".tmp";
         File.WriteAllText(temporary, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(temporary, FilePath, true);
+        File.Move(temporary, filePath, true);
     }
 }
 

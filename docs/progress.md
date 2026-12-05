@@ -1,5 +1,13 @@
 # Progress
 
+## Add per-launcher settings profiles (2026-12-05)
+
+- Added a first-launch choice on Windows and Linux when the old shared settings file exists: **Yes** continues using that file; **No** creates a fresh per-launcher profile. Fresh profiles are stored beside the launcher when writable, with a per-launcher user-config fallback for read-only launcher folders. Linux also gets a distinct default target folder for each fresh launcher profile, and fresh selection skips automatic adoption of an adjacent build.
+- Changed files: [launcher/LauncherSettingsProfile.cs](../launcher/LauncherSettingsProfile.cs), [launcher/MainForm.cs](../launcher/MainForm.cs), [launcher-linux/Services.cs](../launcher-linux/Services.cs), [launcher-linux/Program.cs](../launcher-linux/Program.cs), [launcher-linux/SettingsChoiceWindow.cs](../launcher-linux/SettingsChoiceWindow.cs), [launcher-linux/SelfCheck.cs](../launcher-linux/SelfCheck.cs), [launcher-linux/KarPurLauncher.Linux.csproj](../launcher-linux/KarPurLauncher.Linux.csproj), [tools/check_launcher.py](../tools/check_launcher.py), [README.md](../README.md), [docs/launcher-linux.md](./launcher-linux.md), and this progress record.
+- Verification: Windows launcher build and Linux x64 cross-build succeeded with 0 warnings/errors; Linux self-check passed all 48 checks, including independent fresh/shared profiles and target separation; `.venv\Scripts\python.exe tools\check_launcher.py`, `.venv\Scripts\python.exe tools\check_content.py`, and `git diff --check` passed.
+- Remaining limitation: the Yes/No dialogs have not been visually tested on Windows or in a native Linux/AppImage session.
+- Next: test the first-run prompt on both platforms and confirm that separate launcher copies build only into their selected targets.
+
 ## Show the game build in the performance overlay (2026-12-05)
 
 - Added the game executable's embedded build version to both FPS-only and full performance overlays. It uses the build-time `rt_port_version` already shown in the F1 menu, so screenshots identify the game build rather than the launcher's current version. Added English and Russian labels.
