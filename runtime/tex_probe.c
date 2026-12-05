@@ -600,3 +600,124 @@ int probe_vkmem(void) {
            (unsigned long long)g_rf_seen[0], (unsigned long long)g_rf_seen[1]);
     return 0;
 }
+
+// KarPur TOTK_RACE_REFRESH: the run-ahead race the readback watch named - the CPU writes a range after a submitted
+// part's prologue synced it into the shadow, and the part's GPU work keeps reading the shadow copy it was bound to
+// (on the Switch the GPU reads the live memory and would see the write). This probe replays the window on a synthetic
+// pool: a baseline sync, a GPU-write range noted and submitted (its base taken), then the CPU's mid-flight write, then
+// the next prologue's sync. With the refresh the sync must pull the write into the shadow everywhere the GPU has not
+// written; without it the sync must leave it out - the falsification arm, the behaviour the run-ahead artifacts come
+// from. An explicit copy then stands in for the GPU's own write, and the next sync must keep its words while still
+// refreshing the rest. The fence merge at the end must converge to the same guest bytes in both arms: the refresh
+// changes what the GPU reads mid-flight, not the write-back.
+#define RS_N 0x8000
+static unsigned g_rs_checks;
+static int g_rs_skipped;
+
+#define RSCHECK(cond, ...)                                                                                             \
+    do {                                                                                                               \
+        if (!(cond)) {                                                                                                 \
+            printf("probe-racesnap: FAIL ");                                                                           \
+            printf(__VA_ARGS__);                                                                                       \
+            printf("\n");                                                                                              \
+            return 1;                                                                                                  \
+        }                                                                                                              \
+    } while (0)
+
+// What the GPU reads at addr: the resolved buffer is the shadow copy, read back through the staging buffer the way
+// test_import reads its results.
+static int rs_shadow_read(VkCtx *c, VkBuffer sb, VmaAllocation sa, uint8_t *map, uint64_t addr, uint64_t n,
+                          uint8_t *dst) {
+    VkMemSpan sp;
+    if (!vk_mem_resolve(addr, n, &sp) || !sp.buffer) return 1;
+    copy_wait(sp.buffer, sp.offset, sb, 0, n);
+    vmaInvalidateAllocation(c->vma, sa, 0, VK_WHOLE_SIZE);
+    memcpy(dst, map, n);
+    return 0;
+}
+
+static int test_race_refresh(void) {
+    uint64_t heap = 0;
+    RSCHECK(mem_set_heap_size(16ull << 20, &heap) == 0 && heap, "SetHeapSize 16 MiB");
+    RSCHECK(vk_init(), "vk_init");   // the mode decision (shadow vs import/mirror) runs inside device init
+    VkCtx *c = vk_ctx();
+    if (!vk_mem_shadow_active()) {
+        printf("probe-racesnap: shadow storage is off (TOTK_SHADOW=0); the race-refresh probe needs it - skipped\n");
+        g_rs_skipped = 1;
+        return 0;
+    }
+    int on = rt_knob("RACE_REFRESH", "0") != 0, merge = rt_knob("SHADOW_MERGE", "1") != 0, effective = on && merge;
+    uint8_t *h = (uint8_t *)(uintptr_t)heap;
+    pool_t pool = {.magic = NVN_POOL_MAGIC, .flags = 0x24, .mem = h + 0x100000, .size = 0x40000, .game_mem = h + 0x100000};
+    RSCHECK(vk_pool_init(&pool), "vk_pool_init of the refresh pool");
+    uint8_t *m = pool.mem;
+    uint64_t a = (uintptr_t)m, off = 0x1000;
+    VkMemSpan sp;
+    RSCHECK(vk_mem_resolve(a + off, RS_N, &sp) && sp.buffer && sp.offset == off, "resolve inside the pool");
+    g_rs_checks += 3;
+
+    memset(m + off, 0xAA, RS_N);                      // A: the state both sides start with
+    vk_mem_shadow_sync();                             // prologue 1: the baseline
+    VkBuffer sb;
+    VmaAllocation sa;
+    uint8_t *st = vk_staging(RS_N, &sb, &sa);
+    uint8_t snap[RS_N], seen[RS_N];
+    RSCHECK(!rs_shadow_read(c, sb, sa, st, a + off, RS_N, snap), "the shadow is readable through its buffer");
+    RSCHECK(!memcmp(snap, m + off, RS_N), "the baseline sync gave the shadow the guest's bytes");
+    g_rs_checks += 2;
+
+    vk_mem_gpu_pending(a + off, RS_N, 0);             // the part writes the range: noted (the upload queue exposes no fence)
+    vk_mem_shadow_sync();                             // prologue 2: the part is submitted, its base is the baseline
+    memset(m + off, 0xCC, RS_N);                      // C: the CPU's mid-flight write - the race
+    memset(m + off + RS_N, 0xDD, 0x1000);             // C2: a write outside the pending range, for contrast
+    RSCHECK(vk_mem_resolve(a + off + RS_N, 0x1000, &sp) && sp.buffer,
+            "the walk's re-resolve puts the pool back on the sync list");
+    vk_mem_shadow_sync();                             // prologue 3: the refresh opportunity
+    RSCHECK(!rs_shadow_read(c, sb, sa, st, a + off + RS_N, 0x1000, seen) && seen[0] == 0xDD && seen[0xFFF] == 0xDD,
+            "a CPU write outside the pending range reaches the shadow as usual");
+    RSCHECK(!rs_shadow_read(c, sb, sa, st, a + off, RS_N, seen), "the range's shadow is readable");
+    if (effective)
+        RSCHECK(!memcmp(seen, m + off, RS_N),
+                "refresh on: the mid-flight CPU write reached the shadow the part's GPU work reads");
+    else
+        RSCHECK(!memcmp(snap, seen, RS_N),
+                "refresh off (falsification): the sync leaves the mid-flight write out of the pending range - the "
+                "staleness the run-ahead artifacts come from");
+    g_rs_checks += 3;
+
+    memset(st, 0x11, RS_N / 2);                       // the GPU's own write: the first half of the range
+    vmaFlushAllocation(c->vma, sa, 0, VK_WHOLE_SIZE);
+    RSCHECK(vk_mem_resolve(a + off, RS_N, &sp) && sp.buffer, "resolve of the range for the GPU's write");
+    copy_wait(sb, 0, sp.buffer, sp.offset, RS_N / 2); // it lands in the shadow, as the GPU's writes do
+    vk_mem_shadow_sync();                             // prologue 4
+    RSCHECK(!rs_shadow_read(c, sb, sa, st, a + off, RS_N, seen), "the shadow is readable after the GPU's write");
+    int bad = 0;
+    for (int i = 0; i < (int)RS_N; i++) bad += seen[i] != (i < RS_N / 2 ? 0x11 : effective ? 0xCC : 0xAA);
+    RSCHECK(!bad, "after the GPU's write: %d unexpected bytes (its first half stays, the second half is %s)", bad,
+            effective ? "the CPU's (refreshed)" : "stale (no refresh)");
+    g_rs_checks += 2;
+
+    vk_gpu_written(a + off, RS_N);                    // the fence merge
+    int gbad = 0;
+    for (int i = 0; i < (int)RS_N; i++) gbad += m[off + i] != (i < RS_N / 2 ? 0x11 : 0xCC);
+    RSCHECK(!gbad, "the fence merge converges in both arms: the GPU's first half, the CPU's second half");
+    g_rs_checks += 1;
+
+    vmaDestroyBuffer(c->vma, sb, sa);   // the probe owns its staging allocation (vk_staging with an alloc hands it over)
+    vk_pool_fini(&pool);
+    return 0;
+}
+
+int probe_racesnap(void) {
+    int bad = test_race_refresh();
+    vk_mem_shutdown();
+    vk_shutdown();
+    long errors = vk_validation_errors_total();
+    if (bad || errors) {
+        printf("probe-racesnap: FAILED (%s, %ld validation errors)\n", bad ? "a check failed" : "checks passed", errors);
+        return 1;
+    }
+    printf("probe-racesnap: passed (%s; %u checks, 0 validation errors)\n",
+           g_rs_skipped ? "shadow storage off, skipped" : "the race-refresh scenario checked", g_rs_checks);
+    return 0;
+}

@@ -867,6 +867,13 @@ static int nspend, cspend, nspend_submitted;       // the submitted ranges form 
 static int shadow_writeback;                      // this submission needs a host-read barrier, even after a split
 static int64_t s_live_n, s_live_bytes;            // shadow_lock
 static uint64_t s_syncs, s_copied, s_queries, s_untracked, s_wb_bytes, s_ticks;   // shadow_lock: since the last log
+// KarPur TOTK_RACE_REFRESH: the run-ahead race the readback watch named. A CPU write that lands after a submitted
+// part's prologue synced the shadow leaves the part's GPU work reading the older bytes (on the Switch the GPU reads
+// live memory and would see the write). At each later sync, words of guest memory that the CPU changed are pulled
+// into the shadow bytes of still-pending GPU-write ranges - but only where the GPU has not written its own word yet
+// (the shadow still equals the range's base): the GPU's words stay the GPU's until the fence merge picks them.
+static int s_refresh = -1;               // TOTK_RACE_REFRESH, read at the first sync; needs SHADOW_MERGE's bases
+static uint64_t s_refreshed;             // shadow_lock: words pulled in since the last log
 static int s_merge = -1;                          // TOTK_SHADOW_MERGE, read at the first sync
 static uint64_t s_seq;                            // shadow_lock: submits synced
 static uint64_t s_kept, s_conflict, s_merged, s_nobase;   // shadow_lock, since the last log
@@ -922,11 +929,25 @@ static void shadow_forget(PoolRec *r) {
 
 // shadow_lock held: copies guest [a, b) into the shadow, leaving out GPU writes that were submitted and have
 // yet to be copied back (spend from index i on).
+// shadow_lock and gen_lock held, pool_lock shared (s_merge's lock): pulls the CPU's newer words of [a, b) into the
+// shadow bytes a still-pending GPU-write range covers. The word rule is the merge's, read backwards: a word goes to
+// the shadow only where the guest left the base AND the shadow still is the base - the shadow != base words are the
+// GPU's own writes, which stay the GPU's until the fence merge takes them.
+static void shadow_refresh(PoolRec *r, uint64_t a, uint64_t b, const SRange *w) {
+    uint8_t *s = r->smap + (a - r->import_lo);
+    const uint8_t *g = (const uint8_t *)(uintptr_t)a, *base = w->base + (a - w->lo);
+    for (uint64_t k = 0, n = b - a; k < n; k++) {
+        if (g[k] != base[k] && s[k] == base[k]) s[k] = g[k], s_refreshed++;
+    }
+}
+
 static void shadow_copy(PoolRec *r, uint64_t a, uint64_t b, int i) {
     for (; i < nspend_submitted; i++)
         if (spend[i].lo < b && spend[i].hi > a) {
             if (spend[i].lo > a) shadow_copy(r, a, spend[i].lo, i + 1);
             if (spend[i].hi < b) shadow_copy(r, spend[i].hi, b, i + 1);
+            if (s_refresh > 0)   // the dirty run reaches into the pending range: refresh its shadow bytes
+                shadow_refresh(r, spend[i].lo > a ? spend[i].lo : a, spend[i].hi < b ? spend[i].hi : b, &spend[i]);
             return;
         }
     memcpy(r->smap + (a - r->import_lo), (const void *)(uintptr_t)a, b - a);
@@ -981,6 +1002,11 @@ void vk_mem_shadow_sync(void) {
         rt_log("mem: shadow write-back: %s (TOTK_SHADOW_MERGE)",
                s_merge ? "only the words the GPU changed; CPU writes made while it ran are kept"
                        : "whole ranges, over CPU writes made while the GPU ran");
+        // KarPur TOTK_RACE_REFRESH: needs SHADOW_MERGE's base copies to tell the GPU's words from the CPU's.
+        s_refresh = s_merge ? rt_knob("RACE_REFRESH", "0") != 0 : 0;
+        if (s_refresh)
+            rt_log("mem: race refresh on: a CPU write newer than a pending range's sync reaches the shadow copy its "
+                   "GPU work reads (TOTK_RACE_REFRESH)");
     }
     if (s_merge) plat_mutex_lock_shared(&pool_lock);   // before shadow_lock: the bases are read from the shadows
     plat_mutex_lock(&shadow_lock);
@@ -1106,8 +1132,12 @@ static void shadow_log(uint64_t frame) {
         rt_log("mem: shadow merge: %llu ranges merged (%llu copied whole), %llu words the CPU wrote while the GPU ran "
                "kept, %llu written by both (the GPU's taken)", (unsigned long long)s_merged,
                (unsigned long long)s_nobase, (unsigned long long)s_kept, (unsigned long long)s_conflict);
+    if (s_refresh > 0)
+        rt_log("mem: race refresh: %llu words pulled into pending ranges' shadows since the last log (TOTK_RACE_REFRESH)",
+               (unsigned long long)s_refreshed);
     s_syncs = s_queries = s_copied = s_untracked = s_wb_bytes = s_ticks = 0;
     s_kept = s_conflict = s_merged = s_nobase = 0;
+    s_refreshed = 0;
     plat_mutex_unlock(&shadow_lock);
 }
 
