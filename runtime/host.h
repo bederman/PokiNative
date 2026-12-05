@@ -119,6 +119,9 @@ const char *hostfn_name(uint64_t addr);                    // name registered at
 void hostfn_seal(void);                                    // build the dispatch table (rt_dispatch_init over every
                                                            // linked module); idempotent; registration ends here
 uint64_t hostfn_calls(void);                               // host-function calls so far, all threads
+void hostfn_set_counting(int on);                          // probe-hostfn: skip the per-call count; the game path always counts
+int hostfn_inflight(uint64_t addr);                        // calls in flight at a host-function address (0 past the end); the
+                                                           // pc sampler drops samples pinned there with no call in flight
 uint64_t hostfn_ns_take(void);                             // TOTK_TRACE=host: host-function time since the last take
 int hostfn_count(void);                                    // registered host functions (slots); fixed after hostfn_seal
 const char *hostfn_slot_name(int i);                       // name of slot i, NULL past the end
@@ -155,6 +158,7 @@ int mem_commit_free(uint64_t a, uint64_t n);               // plugin.c: commit f
 void mem_decommit_free(uint64_t a, uint64_t n);
 uint32_t mem_map_physical(uint64_t a, uint64_t n);                              // 0x2C
 uint32_t mem_unmap_physical(uint64_t a, uint64_t n);                            // 0x2D
+void mem_alias_fault_info(uint64_t a);                     // crash report: map/history state of one alias page
 int mem_info(uint32_t id, uint64_t *out);                  // GetInfo memory ids 2-7, 12-17, 21, 22, 28; 0 if not a memory id
 void *mem_kernel_alloc(uint64_t size, uint64_t align);     // zeroed, guest-visible, in the kernel region; align <= 64 KiB
 uint64_t mem_written_pages(uint64_t addr, uint64_t size, uint64_t *pages, uint64_t max);
@@ -277,6 +281,7 @@ void kern_core_diag_frame(uint64_t frame, uint64_t interval_ns);   // perf_prese
 void kern_sched_report(uint64_t frame);                    // TOTK_TRACE=sched: per-thread time split, on present
 void kern_pc_frame_end(uint64_t frame_ns);                 // TOTK_TRACE=sched: clear the frame's pc samples; a 150 ms frame reports them
 void kern_pc_report(void);                                 // TOTK_TRACE=sched: where the presenting thread's lifted code ran, at exit
+void kern_pc_report_crash(void);                           // the same report from the crash reporter, without taking the kernel mutex
 uint32_t kern_handle_new(int kind, void *obj);             // kind: KERN_SESSION or KERN_TMEM (ipc.c)
 void *kern_handle_get(uint32_t h, int kind);
 void kern_handle_close(uint32_t h);                        // CloseHandle from the host side, any thread; fatal on a
@@ -382,6 +387,7 @@ int probe_loader(void), probe_kernel(void), probe_ipc(void), probe_services(void
 int probe_gfx_abi(void);                                   // gfx_abi_probe.c
 int probe_vkdevice(void);                                 // vk_device.c
 int probe_texup(void);                                    // vk_texture.c: the pooled texture unpack vs the serial one
+int probe_hostfn(void);                                   // probe_hostfn.c: the host-call dispatch cost, counting on and off
 int probe_nvn(void), probe_nvn_tex(void);                  // nvn_probe.c, nvn_tex_probe.c
 int probe_window(void);                                    // gfx_window_probe.c
 int probe_shader(void);                                    // gfx_shader.c

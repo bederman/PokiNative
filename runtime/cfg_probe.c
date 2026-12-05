@@ -59,7 +59,7 @@ int probe_cfg(void) {
           "system info marks a setting that differs from its built-in default");
     CHECK(strstr(report, "GPU_INDEX = 0 (no fixed built-in default)") != NULL,
           "system info identifies a setting without a fixed built-in default");
-    CHECK(strstr(report, "TRACE = b (built-in default not recorded)") != NULL,
+    CHECK(strstr(report, "TRACE = b (no fixed built-in default)") != NULL,
           "system info identifies a setting without default metadata");
     plat_setenv("TOTK_FPS60", "1");
     CHECK(EQ(cfg_get("TOTK_FPS60"), "1"), "environment overrides the file");

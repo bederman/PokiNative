@@ -343,6 +343,36 @@ static void crash_handler(const PlatCrash *x) {
             if (next <= fp || next - fp > (64u << 20)) break;
             fp = next;
         }
+        // The fault address's memory state: RESERVED-but-uncommitted names our commit gap, FREE names a
+        // pointer the game computed past its reservations; committed states name a stale mapping.
+        if (x->addr) {
+            uint64_t end = 0;
+            int st = plat_mem_state(x->addr, x->addr + (1ull << 32), &end);
+            const char *names[] = { "free (not reserved by us)", "reserved (uncommitted)", "none (guard)",
+                                    "read-only", "read-write" };
+            rt_logf("  fault address %#llx: %s through %#llx\n", (unsigned long long)x->addr, names[st + 2],
+                    (unsigned long long)end);
+            mem_alias_fault_info(x->addr);
+            const RtGuestLayout *lay = mem_layout();
+            rt_logf("  guest memory: heap %#llx+%#llx, alias %#llx+%#llx, pool %#llx\n",
+                    (unsigned long long)lay->heap.base, (unsigned long long)lay->heap.size,
+                    (unsigned long long)lay->alias.base, (unsigned long long)lay->alias.size,
+                    (unsigned long long)lay->pool);
+            for (int r = 0; r < 2; r++) {   // the allocator object lives in a register; dump what reads
+                uint64_t a = c->x[r ? 19 : 0];
+                if (!a || !readable(a, 32)) continue;
+                const uint8_t *p = (const uint8_t *)(uintptr_t)a;
+                char hex[80];
+                int o = 0;
+                for (int i = 0; i < 32; i++) o += snprintf(hex + o, sizeof hex - (size_t)o, "%s%02x", i % 8 ? "" : " ", p[i]);
+                rt_logf("  object at x%d %#llx: %s\n", r ? 19 : 0, (unsigned long long)a, hex);
+            }
+        }
+        // The pc sampler's histograms at the moment of the crash: what every sampled thread was running
+        // when the guest died, with the frame chains. Lock-free (see kern_pc_report_crash), and it logs
+        // through the same channel as everything above.
+        kern_pc_report_crash();
+        if (rt_trace & RT_TRACE_HOSTCALL) hostfn_report();
     } else {
         rt_logf_force("  not on a guest thread\n");
     }
@@ -605,7 +635,7 @@ static int usage(const char *argv0) {
     fprintf(stderr, "usage: %s [--exefs DIR] [--romfs DIR] [--profile DIR] [--mod NAME] [--selftest | --probe-loader | "
                     "--probe-cfg | --probe-settings | --probe-audio | --probe-dpi | --probe-kernel | --probe-ipc | --probe-services | --probe-fs | --probe-gfx-abi | "
                     "--probe-nvn | --probe-nvn-tex | --probe-window | --probe-shader | --probe-vkmem | "
-                    "--probe-vkexec | --probe-astc | --probe-texup | --probe-movie | --prepare-shaders | --warm-shaders | --boot |--seconds S [--shot PNG]]\n", argv0);
+                    "--probe-vkexec | --probe-astc | --probe-texup | --probe-hostfn | --probe-movie | --prepare-shaders | --warm-shaders | --boot |--seconds S [--shot PNG]]\n", argv0);
     return 2;
 }
 
@@ -727,6 +757,7 @@ int main(int argc, char **argv) {
     if (!strcmp(mode, "--probe-astc")) return probe_astc();
     if (!strcmp(mode, "--probe-vkdevice")) return probe_vkdevice();
     if (!strcmp(mode, "--probe-texup")) return probe_texup();
+    if (!strcmp(mode, "--probe-hostfn")) return probe_hostfn();
     if (!strcmp(mode, "--probe-movie")) return probe_movie();
     if ((!strcmp(mode, "--prepare-shaders") || !strcmp(mode, "--warm-shaders")) && !getenv("TOTK_WARM_CHILD")) {
         // A driver can crash compiling one shader. The work runs in a child process; after a crash the child is started

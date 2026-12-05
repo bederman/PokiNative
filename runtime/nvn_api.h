@@ -72,7 +72,8 @@ const pool_t *nvn_pool_find(uint64_t addr, uint64_t len);  // GPU-visible pool h
 uint64_t nvn_new_serial(void);                             // next tex_t / prog_t serial, from 1
 uint64_t nvn_fence_last(void);                             // fence value of the newest submit (0 before the first)
 uint64_t nvn_run_ahead_fence(uint64_t fence, uint64_t call_pc, uint64_t main_base, int ahead);
-void nvn_inline_stats(uint64_t *ns, uint64_t *bytes);      // KarPur: CallCommands/CopyCommands copies so far (time, bytes)
+void nvn_inline_stats(uint64_t *ns, uint64_t *bytes, uint64_t *n);   // KarPur: CallCommands/CopyCommands copies so far (time, bytes, calls)
+void nvn_endrec_stats(uint64_t *n, uint64_t *bytes);                 // KarPur: EndRecording copies so far (count, bytes)
 int nvn_depth_minus_w(void);                               // 1 after DeviceSetDepthMode(NEAR_IS_MINUS_W), else 0
 void nvn_guest_written(uint64_t addr, uint64_t size);      // the host or the game wrote pool storage: back end re-reads
 // TOTK_TRACE=perf: MemoryPoolFlushMappedRange [0] and BufferFlushMappedRange [1] calls [0] and bytes [1] by the pool's
@@ -82,6 +83,10 @@ void nvn_submit_prepare(const uint64_t *handles, int n);   // weak no-op; the co
 // Asynchronous replay: as nvn_submit_prepare, writing the handles to replay to out (a clone where a still queued
 // submission uses the same recording with other deferred binds)
 void nvn_submit_prepare_async(const uint64_t *handles, uint64_t *out, int n);
+void nvn_submit_ns_take(uint64_t *prepare, uint64_t *backend);   // per-window ns of the submit path: our
+                                                                 // nvn_submit_prepare, then the backend's vkQueueSubmit
+// run-wide totals, never reset (read alongside the pc report's sample shares at exit)
+void nvn_submit_ns_all(uint64_t *prepare, uint64_t *backend);
 int gfx_replay_async(void);                                // 1: the back end replays submissions on its own thread
 uint64_t gfx_replayed_submits(void);                       // newest submit number (nvn_submit_count) replayed
 #define NVN_HANDLE_TEX(h) ((int)((h) & 0xfffff))           // combined texture handle = texture id | sampler id << 20
