@@ -371,6 +371,27 @@ def f1_menu_preset_problems():
     return problems
 
 
+def game_build_overlay_problems():
+    menu = (RUNTIME / 'ui' / 'menu.cpp').read_text(encoding='utf-8')
+    ui_text = (RUNTIME / 'ui_text.c').read_text(encoding='utf-8')
+    full_start = menu.find('static void perf_full_draw(')
+    fps_start = menu.find('static void perf_draw(')
+    frame_start = menu.find('extern "C" int menu_overlay_frame(')
+    if min(full_start, fps_start, frame_start) < 0:
+        return ['performance overlay drawing functions are missing']
+    full = menu[full_start:fps_start]
+    fps = menu[fps_start:frame_start]
+    problems = []
+    for mode, source in (('full', full), ('FPS', fps)):
+        if 'menu_text(UI_MENU_OV_BUILD), rt_port_version' not in source:
+            problems.append(f'{mode} overlay does not use the executable-embedded game build version')
+    if '[UI_MENU_OV_BUILD] = "Game build %s"' not in ui_text:
+        problems.append('English game-build overlay label is missing')
+    if '[UI_MENU_OV_BUILD] = "Сборка игры %s"' not in ui_text:
+        problems.append('Russian game-build overlay label is missing')
+    return problems
+
+
 def nvidia_performance_preset_problems():
     windows = (LAUNCHER / 'MainForm.cs').read_text(encoding='utf-8')
     shared = (LAUNCHER / 'PerformancePresets.cs').read_text(encoding='utf-8')
@@ -466,6 +487,8 @@ def main():
           'Balanced, Performance and Quality are consistent across both launchers')
     check('F1 menu presets', f1_menu_preset_problems(),
           'general presets appear on both platforms, NVIDIA presets are Windows-only, and the overlay is in Gameplay')
+    check('Game build overlay', game_build_overlay_problems(),
+          "FPS and full modes show the game executable's embedded build version, not the launcher version")
     check('Windows NVIDIA presets', nvidia_performance_preset_problems(),
           'DLSS and DLAA presets remain Windows-only and preserve resolution')
 

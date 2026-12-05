@@ -1,5 +1,13 @@
 # Progress
 
+## Show the game build in the performance overlay (2026-12-05)
+
+- Added the game executable's embedded build version to both FPS-only and full performance overlays. It uses the build-time `rt_port_version` already shown in the F1 menu, so screenshots identify the game build rather than the launcher's current version. Added English and Russian labels.
+- Changed files: [runtime/ui/menu.cpp](../runtime/ui/menu.cpp), [runtime/ui_text.h](../runtime/ui_text.h), [runtime/ui_text.c](../runtime/ui_text.c), [tools/check_launcher.py](../tools/check_launcher.py), [README.md](../README.md), and this progress record.
+- Verification: `python tools/check_compile.py` checked 130 Windows runtime source files with 0 failures; `.venv\Scripts\python.exe tools\check_launcher.py`, `.venv\Scripts\python.exe tools\check_content.py`, and `git diff --check` passed.
+- Remaining limitation: no game build or in-game visual test has been run.
+- Next: visually confirm the game-build label in both overlay modes in a built game.
+
 ## Add performance presets to the F1 menu (2026-12-05)
 
 - Added Apply Balanced, Apply Performance and Apply Quality actions to the F1 Gameplay tab on Windows and Linux. They apply the same graphics, population, detail, stutter-reduction and run-ahead values as the launchers, save automatically, and leave environment-fixed values unchanged. Added Windows-only DLSS and DLAA actions to F1 Graphics; Linux does not expose those NVIDIA presets. Moved the Performance overlay selector from Controls to Gameplay.

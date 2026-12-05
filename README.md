@@ -154,7 +154,7 @@ in the data your own copy of the game already contains; PokiNative adds none.
 - **Mouse and keyboard or controller**; the mouse turns the camera.
 - **🎮 New F1 Menu!
 - **Graphics**: display and image settings, DLSS/FSR, and a Windows-only NVIDIA preset for DLSS or DLAA.
-- **Gameplay**: frame-rate, population and detail settings, Balanced/Performance/Quality presets, performance overlay, and compatibility options.
+- **Gameplay**: frame-rate, population and detail settings, Balanced/Performance/Quality presets, and a performance overlay that identifies the game build.
 - **Controls** Reconfigure your buttons on the fly
 - **Advanced** Settings for testing and troubleshooting, Change them only when you know why!
 - **Logs!** 

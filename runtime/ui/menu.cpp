@@ -1850,6 +1850,9 @@ static void perf_full_draw(const MenuTarget *t, float scale) {
     perf_picture(t, pic_c);
     if (s.gpu_name[0]) ImGui::TextDisabled("%s", s.gpu_name);
     if (s.cpu_name[0]) ImGui::TextDisabled("%s", s.cpu_name);
+    char build[128];
+    snprintf(build, sizeof build, menu_text(UI_MENU_OV_BUILD), rt_port_version);
+    ImGui::TextDisabled("%s", build);
     ImGui::End();
 }
 
@@ -1859,11 +1862,18 @@ static void perf_draw(const MenuTarget *t, float scale) {
     if (!g_perf_mode || !g_perf_text[0]) return;
     // with the menu open: under its window, over the dimming layout_menu drew before
     ImDrawList *dl = g_open.load(std::memory_order_relaxed) ? ImGui::GetBackgroundDrawList() : ImGui::GetForegroundDrawList();
-    ImVec2 sz = ImGui::CalcTextSize(g_perf_text);
+    char build[128];
+    snprintf(build, sizeof build, menu_text(UI_MENU_OV_BUILD), rt_port_version);
+    ImVec2 fps_sz = ImGui::CalcTextSize(g_perf_text);
+    ImVec2 build_sz = ImGui::CalcTextSize(build);
     float pad = 6 * scale;
-    ImVec2 p(w - 12 * scale - sz.x - pad * 2, 12 * scale);   // the top right corner: the game's HUD leaves it empty
-    dl->AddRectFilled(p, ImVec2(p.x + sz.x + pad * 2, p.y + sz.y + pad * 2), IM_COL32(0, 0, 0, 150), 4 * scale);
+    float width = fmaxf(fps_sz.x, build_sz.x);
+    float gap = 2 * scale;
+    float height = fps_sz.y + gap + build_sz.y;
+    ImVec2 p(w - 12 * scale - width - pad * 2, 12 * scale);   // the top right corner: the game's HUD leaves it empty
+    dl->AddRectFilled(p, ImVec2(p.x + width + pad * 2, p.y + height + pad * 2), IM_COL32(0, 0, 0, 150), 4 * scale);
     dl->AddText(ImVec2(p.x + pad, p.y + pad), IM_COL32(255, 255, 255, 235), g_perf_text);
+    dl->AddText(ImVec2(p.x + pad, p.y + pad + fps_sz.y + gap), IM_COL32(190, 190, 190, 235), build);
 }
 
 extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const char **shot) {
