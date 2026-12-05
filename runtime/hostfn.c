@@ -58,7 +58,10 @@ static int counting = 1;   // hostfn_set_counting: probe-hostfn measures the dis
 // the two getters are pure dispatch overhead, the events and the critical section add kernel work on top. A hot slot
 // skips the per-call count and the first-call trace (the tracked path and the report's timing stay); TOTK_HOTFN=0
 // restores full counting for a complete hostfn_report.
+// The nn::os names carry their sampling share; the marking only bites for names that register as slots (memcpy
+// always; the getters once an override binds them - logs86 ran them as plain lifted code).
 static const char *const hot_names[] = {
+    "memcpy",                                                         // logs86: 33-40 M calls, 3.2-4.1 s timed - the busiest slot
     "_ZN2nn2os16GetCurrentThreadEv",                                  // nn::os::GetCurrentThread()
     "_ZN2nn2os11GetTlsValueENS0_7TlsSlotE",                           // nn::os::GetTlsValue(TlsSlot)
     "_ZN2nn2os16SignalLightEventEPNS0_14LightEventTypeE",             // nn::os::SignalLightEvent(LightEventType*)
@@ -107,6 +110,20 @@ static GuestFn table_find(int observers, const char *name) {
 GuestFn hostfn_override(const char *name) {
     for (int i = 0; i < nadded; i++)
         if (!strcmp(added[i].name, name)) return added[i].fn;
+    // TOTK_NO_OVERRIDE=a,b: bind the named symbols to their guest definitions instead - a suspect HOST_OVERRIDE goes
+    // off for an A/B without a rebuild (hostfn_add_override entries above stay: probes register their own).
+    static char list[512];
+    static int read;
+    if (!read) {
+        const char *e = cfg_get("TOTK_NO_OVERRIDE");
+        if (e && *e) snprintf(list, sizeof list, ",%s,", e);
+        read = 1;
+    }
+    if (list[0]) {
+        char pat[128];
+        snprintf(pat, sizeof pat, ",%s,", name);
+        if (strlen(pat) < sizeof pat && strstr(list, pat)) return NULL;
+    }
     return table_find(0, name);
 }
 

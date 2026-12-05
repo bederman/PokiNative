@@ -1352,9 +1352,81 @@ static void fs_failed(Cpu *c, const char *what, const char *path, uint32_t r) {
     rt_log("fs: %s %s -> %#x (x2 %#llx) from %s", what, path ? path : "(null)", r, (unsigned long long)arg_x(c, 2),
            ldr_describe(c->x[30] - 4, from, sizeof from));
 }
+
+// TOTK_FS_ALIAS: "from=to" pairs, ";"-separated. When an open or entry query of a `from` path comes back
+// not found (0x202), the same query runs on the `to` path instead. For dumps whose content layout differs
+// from what the game asks - the local dump has the Wwise banks directly under audio/wwise/bin/Switch/,
+// while the game inserts a language directory - this serves them from where they are, without touching
+// real dumps (the alias is unset there). Logged once per pair when it first fires.
+static struct { char from[128], to[128]; int fired; } aliases[8];
+static unsigned alias_version;
+static int alias_loaded, alias_n;
+
+static int alias_load(void) {
+    unsigned ver = cfg_version();
+    if (alias_loaded && alias_version == ver) return alias_n;
+    alias_loaded = 1;
+    alias_version = ver;
+    alias_n = 0;
+    memset(aliases, 0, sizeof aliases);
+    const char *s = cfg_get("TOTK_FS_ALIAS");
+    if (!s || !*s) return 0;
+    while (*s && alias_n < 8) {
+        while (*s == ';' || *s == ' ') s++;
+        const char *eq = strchr(s, '=');
+        const char *end = strchr(s, ';');
+        if (!eq || eq[1] == 0 || (end && eq > end)) { s = end ? end + 1 : s + strlen(s); continue; }
+        size_t fl = (size_t)(eq - s), tl = end ? (size_t)(end - eq - 1) : strlen(eq + 1);
+        if (fl && tl && fl < sizeof aliases[0].from && tl < sizeof aliases[0].to) {
+            memcpy(aliases[alias_n].from, s, fl);
+            memcpy(aliases[alias_n].to, eq + 1, tl);
+            alias_n++;
+        }
+        s = end ? end + 1 : s + strlen(s);
+    }
+    return alias_n;
+}
+
+// The aliased path when the query is not found and a pair matches, else NULL. out holds the copy.
+static const char *alias_map(const char *path, char *out, size_t out_n, int *pair) {
+    int n = alias_load();
+    if (!n || !path) return NULL;
+    for (int i = 0; i < n; i++) {
+        size_t fl = strlen(aliases[i].from);
+        if (!strncmp(path, aliases[i].from, fl) && strlen(path) - fl + strlen(aliases[i].to) < out_n) {
+            snprintf(out, out_n, "%s%s", aliases[i].to, path + fl);
+            *pair = i;
+            return out;
+        }
+    }
+    return NULL;
+}
+
+static void alias_fired(int pair) {
+    if (!aliases[pair].fired++)
+        rt_log("fs: alias %s -> %s (fallback after not found)", aliases[pair].from, aliases[pair].to);
+}
 static void ov_open_file(Cpu *c) {
     const char *path = arg_p(c, 1);
     uint32_t r = open_file(arg_p(c, 0), path, I32(2));
+    char mapped[512];
+    int pair;
+    if (r == 0x202) {
+        const char *to = alias_map(path, mapped, sizeof mapped, &pair);
+        if (to) {
+            uint64_t h2;
+            uint32_t r2 = open_file(&h2, to, I32(2));
+            if (!r2) {
+                *(uint64_t *)arg_p(c, 0) = h2;
+                alias_fired(pair);
+                ret_x(c, r2);
+                return;
+            }
+            static int32_t retry_failures;
+            if (plat_inc32(&retry_failures) < 5)
+                rt_log("fs: alias retry of %s -> %s failed %#x (the alias target is missing too)", path, to, r2);
+        }
+    }
     fs_failed(c, "OpenFile", path, r);
     ret_x(c, r);
 }
@@ -1363,6 +1435,19 @@ static void ov_close_file(Cpu *c) { close_file(arg_x(c, 0)); }
 static void ov_entry_type(Cpu *c) {
     const char *path = arg_p(c, 1);
     uint32_t r = entry_type(arg_p(c, 0), path);
+    char mapped[512];
+    int pair;
+    if (r == 0x202) {
+        const char *to = alias_map(path, mapped, sizeof mapped, &pair);
+        if (to) {
+            uint32_t r2 = entry_type(arg_p(c, 0), to);
+            if (r2 != 0x202) {
+                alias_fired(pair);
+                ret_x(c, r2);
+                return;
+            }
+        }
+    }
     fs_failed(c, "GetEntryType", path, r);
     ret_x(c, r);
 }

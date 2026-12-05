@@ -71,10 +71,16 @@ def parse(path):
                 out["census"].append(line.rstrip())
                 continue
             mode = None
-        if mode in ("presenting", "all", "chains", "other", "otherframes", "slow"):
+        if mode in ("presenting", "all", "chains", "other", "otherframes"):
             m = PC_ROW.match(line)
             if m:
                 out["tables"][-1]["rows"].append(line.rstrip())
+                continue
+            mode = None
+        if mode == "slow":
+            m = PC_ROW.match(line)
+            if m:
+                out["slow"][-1]["rows"].append(line.rstrip())
                 continue
             mode = None
         if "cfg: TRACE" in line and not out["trace"]:

@@ -2575,7 +2575,11 @@ static int vb_on(void) {
     if (!vb_init) {
         vb_init = 1;
         const char *e = cfg_get("TOTK_VB_VRAM");
-        vb_min_inv = e && *e ? strtoull(e, NULL, 10) : 4096;   // KarPur: on (4096) by default since 2026-11-08 (test BT)
+        // Default: on for discrete GPUs (test BT's case, the PCIe premise holds), off when no device-local heap is
+        // private (unified memory: the streams never cross a bus, and every copy costs a full barrier, a pass break
+        // and a re-begin - logs91 A/B: about 9% faster in battle without it on the Deck). The Deck's device-local
+        // heap is host-visible but coherent, not cached, so a cached-bit test never fired there (logs95).
+        vb_min_inv = e && *e ? strtoull(e, NULL, 10) : vk_memory_unified() ? 0 : 4096;
         if (vb_min_inv == 1) vb_min_inv = 4096;
         if (vb_min_inv) {
             VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = VB_RING,
@@ -2588,6 +2592,9 @@ static int vb_on(void) {
                    (unsigned long long)vb_min_inv);
         } else if (e && *e) {
             rt_log("vk_exec: no VRAM ring for vertex streams (TOTK_VB_VRAM=%s)", e);   // the off arm's confirmation line
+        } else {
+            rt_log("vk_exec: no VRAM ring for vertex streams: the GPU has no private memory (unified memory), "
+                   "the streams never cross a bus");
         }
     }
     return vb_min_inv != 0;

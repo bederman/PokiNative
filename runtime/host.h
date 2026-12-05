@@ -386,6 +386,7 @@ int probe_dpi(void);                                       // dpi_probe_win.c (W
 int probe_loader(void), probe_kernel(void), probe_ipc(void), probe_services(void), probe_fs(void);
 int probe_gfx_abi(void);                                   // gfx_abi_probe.c
 int probe_vkdevice(void);                                 // vk_device.c
+int vk_memory_unified(void);                              // 1: every device-local heap is host-visible (unified memory, no private VRAM)
 int probe_texup(void);                                    // vk_texture.c: the pooled texture unpack vs the serial one
 int probe_hostfn(void);                                   // probe_hostfn.c: the host-call dispatch cost, counting on and off
 int probe_nvn(void), probe_nvn_tex(void);                  // nvn_probe.c, nvn_tex_probe.c
