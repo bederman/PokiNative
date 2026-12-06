@@ -1,5 +1,13 @@
 # Progress
 
+## Use mailbox presentation on Steam Deck (2026-12-06)
+
+- Changed the Steam Deck runtime profile's default frame-sync mode from FIFO to mailbox. Explicit environment or `karpur.ini` settings still take precedence.
+- Changed files: [runtime/cfg.c](../runtime/cfg.c) and this progress record.
+- Verification: `clang -fsyntax-only -std=gnu11 -Iruntime runtime/cfg.c` and `git diff --check` passed. `python tools/check_compile.py` could not run because `python` is unavailable and the installed `python3` is 3.9.6, which lacks `hashlib.file_digest`.
+- Remaining limitation: mailbox presentation has not been tested on Steam Deck hardware; Vulkan falls back to FIFO if mailbox is unavailable.
+- Next: verify the selected presentation mode on a Steam Deck.
+
 ## Add a runtime logging toggle and Developer tab (2026-12-05)
 
 - Added a default-on, live F1 **Runtime logging** toggle in a new **Developer** tab. Turning it off suppresses routine runtime messages to stderr and the game log; fatal and crash reports bypass the toggle. If logging is off at launch, the runtime does not create or rotate the game log until logging is enabled. Moved performance tracing, the flight recorder, input recording and system-info tools from Advanced to Developer.

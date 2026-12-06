@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("totk_xlate")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+07e5d86c2be31c848e7fc34fea51877844524adc")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
 [assembly: System.Reflection.AssemblyProductAttribute("totk_xlate")]
 [assembly: System.Reflection.AssemblyTitleAttribute("totk_xlate")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
