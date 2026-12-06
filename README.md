@@ -77,7 +77,7 @@ You also need **`prod.keys`** from the same console for an `.xci`, an `.nsp`, DL
 | **Internet** | For the first build (about 250 MB of tools, all checked against fixed checksums) |
 | **Resizable Bar Activated** | For better performance and less crash |
 
-## At this time we recommend an SSD/HDD or NVME drive for installation, we cannot support SD card installs at this time
+## At this time we recommend an SSD/HDD or NVME drive for installation, SD cards do work on steam deck but are limited in speed
 
 ### Platforms
 
