@@ -14,16 +14,13 @@ namespace KarPurLauncher;
 class PackNupDialog : Form
 {
     private TableLayoutPanel layout;
-    private TextBox baseBox, updateBox, outputBox;
-    private ListBox dlcListBox;
-    private TextBox dlcIdBox;
+    private TextBox baseBox, updateBox, dlcBox, outputBox;
     private CheckBox compressCheckBox;
-    private Button addDlcButton, removeDlcButton, browseBaseButton, browseUpdateButton, browseOutputButton;
+    private Button browseBaseButton, browseUpdateButton, browseDlcButton, browseOutputButton;
     private Button packButton, cancelButton;
     private TextBox logBox;
     private ProgressBar progressBar;
     private Label statusLabel;
-    private List<(string Path, ulong TitleId)> dlcFiles = new();
     private CancellationTokenSource? cancellationTokenSource;
 
     public PackNupDialog()
@@ -38,66 +35,47 @@ class PackNupDialog : Form
         BackColor = Theme.Back;
         try { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!); } catch { }
 
-        ClientSize = new Size(900, 720);
+        ClientSize = new Size(860, 720);
         Padding = new Padding(20);
 
-        // Same file-row pattern as the launcher's Setup page: label | rounded Field | button, inside a Card.
-        layout = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, BackColor = Theme.Card };
+        // Rows match the mockup: label | rounded field | Browse..., flat on the dark window background.
+        layout = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, BackColor = Theme.Back };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         baseBox = Theme.TextBox();
         updateBox = Theme.TextBox();
+        dlcBox = Theme.TextBox();
         outputBox = Theme.TextBox();
-        var dlcFileBox = Theme.TextBox();
-        dlcIdBox = Theme.TextBox();
-        dlcIdBox.Text = "0x01008F6008C5F001";
 
-        browseBaseButton = AddRow("Base game (.xci or .nsp)", new Field(baseBox), "Browse", Theme.GlyphFolder);
+        browseBaseButton = AddRow("Base Game (XCI or NSP):", baseBox);
         browseBaseButton.Click += (_, _) => BrowseFile(baseBox, "Game files|*.xci;*.nsp");
-        browseUpdateButton = AddRow("Update (.nsp)", new Field(updateBox), "Browse", Theme.GlyphFolder);
+        browseUpdateButton = AddRow("Update (NSP):", updateBox);
         browseUpdateButton.Click += (_, _) => BrowseFile(updateBox, "NSP files|*.nsp");
-
-        dlcListBox = new ListBox
-        {
-            Dock = DockStyle.Fill, Height = 76, BackColor = Theme.Field, ForeColor = Theme.Text,
-            BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 10f), IntegralHeight = false,
-        };
-        var dlcListHost = new Panel { Dock = DockStyle.Fill, Height = 84, Padding = new Padding(12, 8, 12, 8), BackColor = Theme.Field, Margin = new Padding(0, 4, 10, 4) };
-        dlcListHost.Controls.Add(dlcListBox);
-        removeDlcButton = AddRow("DLC added (optional)", dlcListHost, "Remove", "");
-        removeDlcButton.Click += (_, _) => RemoveDlc();
-
-        var browseDlcButton = AddRow("Add DLC (.nsp)", new Field(dlcFileBox), "Browse", Theme.GlyphFolder);
-        browseDlcButton.Click += (_, _) => BrowseFile(dlcFileBox, "NSP files|*.nsp");
-        addDlcButton = AddRow("DLC title ID (hex)", new Field(dlcIdBox), "Add DLC", "");
-        addDlcButton.Click += (_, _) => AddDlc(dlcFileBox);
-
-        browseOutputButton = AddRow("Output (.nup)", new Field(outputBox), "Browse", Theme.GlyphFolder);
+        browseDlcButton = AddRow("DLC Files (Optional):\nAdded DLC:", dlcBox);
+        browseDlcButton.Click += (_, _) => BrowseFile(dlcBox, "NSP files|*.nsp");
+        browseOutputButton = AddRow("Output NUP:", outputBox, 30, new Padding(25, 34, 33, 18));
         browseOutputButton.Click += (_, _) => BrowseFolder(outputBox);
 
-        var card = new Card { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
-        card.Controls.Add(layout);
-
-        compressCheckBox = new CheckBox { Text = "Compress with zstd", AutoSize = true, ForeColor = Theme.Text, BackColor = Theme.Back, Location = new Point(2, 14) };
-        var logLabel = Theme.Label("Log", 10f, muted: true);
-        logLabel.Location = new Point(200, 15);
-        var optionsRow = new Panel { Dock = DockStyle.Top, Height = 44, BackColor = Theme.Back };
+        compressCheckBox = new CheckBox { Text = "Compress with zstd", AutoSize = true, ForeColor = Theme.Text, BackColor = Theme.Back, Location = new Point(0, 62) };
+        var logLabel = Theme.Label("Log:", 9.5f, muted: false);
+        logLabel.Location = new Point(145, 63);
+        var optionsRow = new Panel { Dock = DockStyle.Top, Height = 130, BackColor = Theme.Back };
         optionsRow.Controls.Add(compressCheckBox);
         optionsRow.Controls.Add(logLabel);
 
         logBox = new TextBox
         {
-            Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, WordWrap = true,
-            BackColor = Theme.Field, ForeColor = Theme.Muted, BorderStyle = BorderStyle.None, Font = new Font("Cascadia Mono", 8.5f),
+            Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false,
+            BackColor = Theme.Field, ForeColor = Theme.Muted, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Cascadia Mono", 8.5f),
         };
-        var logHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12), BackColor = Theme.Field };
+        var logHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(7, 0, 8, 8), BackColor = Theme.Back };
         logHost.Controls.Add(logBox);
 
         statusLabel = Theme.Label("Ready to pack NUP", 9.5f, muted: true);
         statusLabel.Location = new Point(2, 22);
-        progressBar = new ProgressBar { Style = ProgressBarStyle.Marquee, Height = 4, Dock = DockStyle.Top, Visible = false };
+        progressBar = new ProgressBar { Style = ProgressBarStyle.Marquee, Height = 4, Dock = DockStyle.Bottom, Visible = false };
 
         packButton = Theme.Button("Pack NUP", true, "");
         packButton.Click += (_, _) => PackNup();
@@ -117,19 +95,21 @@ class PackNupDialog : Form
         Controls.Add(progressBar);
         Controls.Add(bottom);
         Controls.Add(optionsRow);
-        Controls.Add(card);
+        Controls.Add(layout);
     }
 
-    // One grid row: label, field and button, spaced like the Setup page.
-    private Button AddRow(string label, Control field, string buttonText, string glyph)
+    // One grid row: label, rounded field, "Browse..." button.
+    private Button AddRow(string label, TextBox box, int extraTop = 0, Padding? fieldMargin = null)
     {
         int row = layout.RowCount++;
         var l = Theme.Label(label);
-        l.Margin = new Padding(14, 16, 16, 0);
+        l.Margin = new Padding(0, 14 + extraTop, 12, 0);
         layout.Controls.Add(l, 0, row);
+        var field = new Field(box);
+        if (fieldMargin != null) field.Margin = fieldMargin.Value;
         layout.Controls.Add(field, 1, row);
-        var b = Theme.Button(buttonText, glyph: glyph);
-        b.Margin = new Padding(0, 4, 14, 4);
+        var b = Theme.Button("Browse...");
+        b.Margin = new Padding(0, 4 + extraTop, 0, 4);
         layout.Controls.Add(b, 2, row);
         return b;
     }
@@ -146,45 +126,6 @@ class PackNupDialog : Form
         using var dialog = new SaveFileDialog { Filter = "NUP files|*.nup", DefaultExt = "nup" };
         if (dialog.ShowDialog(this) == DialogResult.OK)
             textBox.Text = dialog.FileName;
-    }
-
-    private void AddDlc(TextBox fileBox)
-    {
-        string filePath = fileBox.Text.Trim();
-        string idText = dlcIdBox.Text.Trim();
-
-        if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
-        {
-            MessageBox.Show(this, "Please select a valid DLC file", "Invalid DLC", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
-        }
-
-        if (!ulong.TryParse(idText.Replace("0x", ""), System.Globalization.NumberStyles.HexNumber, null, out var titleId))
-        {
-            MessageBox.Show(this, "Invalid title ID format (use hex, e.g., 0x01008F6008C5F001)", "Invalid Title ID", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
-        }
-
-        dlcFiles.Add((filePath, titleId));
-        RefreshDlcList();
-        fileBox.Clear();
-        dlcIdBox.Text = "0x01008F6008C5F001";
-    }
-
-    private void RemoveDlc()
-    {
-        if (dlcListBox.SelectedIndex >= 0)
-        {
-            dlcFiles.RemoveAt(dlcListBox.SelectedIndex);
-            RefreshDlcList();
-        }
-    }
-
-    private void RefreshDlcList()
-    {
-        dlcListBox.Items.Clear();
-        foreach (var (path, id) in dlcFiles)
-            dlcListBox.Items.Add($"{Path.GetFileName(path)} ({id:X016})");
     }
 
     private void PackNup()
@@ -211,6 +152,13 @@ class PackNupDialog : Form
             return;
         }
 
+        string dlcPath = dlcBox.Text.Trim();
+        if (dlcPath.Length > 0 && !File.Exists(dlcPath))
+        {
+            MessageBox.Show(this, "The DLC file was not found; clear the field or pick a valid NSP", "Invalid DLC", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
         // Disable controls
         packButton.Enabled = false;
         cancelButton.Enabled = false;
@@ -219,10 +167,10 @@ class PackNupDialog : Form
 
         // Start packing in background
         cancellationTokenSource = new CancellationTokenSource();
-        _ = Task.Run(() => RunPacking(basePath, updatePath, outputPath, compressCheckBox.Checked, cancellationTokenSource.Token));
+        _ = Task.Run(() => RunPacking(basePath, updatePath, dlcPath, outputPath, compressCheckBox.Checked, cancellationTokenSource.Token));
     }
 
-    private async Task RunPacking(string basePath, string updatePath, string outputPath, bool compress, CancellationToken cancellation)
+    private async Task RunPacking(string basePath, string updatePath, string dlcPath, string outputPath, bool compress, CancellationToken cancellation)
     {
         try
         {
@@ -234,16 +182,8 @@ class PackNupDialog : Form
             args.Append($"--base \"{basePath}\" ");
             args.Append($"--update \"{updatePath}\" ");
             
-            if (dlcFiles.Count > 0)
-            {
-                args.Append("--dlc ");
-                foreach (var (path, _) in dlcFiles)
-                    args.Append($"\"{path}\" ");
-                
-                args.Append("--dlc-id ");
-                foreach (var (_, id) in dlcFiles)
-                    args.Append($"0x{id:X016} ");
-            }
+            if (dlcPath.Length > 0)
+                args.Append($"--dlc \"{dlcPath}\" ");
             
             if (compress)
                 args.Append("--compress ");

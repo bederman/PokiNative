@@ -2,10 +2,10 @@
 
 ## Rebuild Pack NUP dialog and Tools page layout on the Setup page pattern (2026-12-07)
 
-- Rewrote the [PackNupDialog](../launcher/PackNupDialog.cs) constructor to use the same controls as the Setup page: a `Card` holding a label / `Field` / button grid (Base game, Update, DLC added with Remove, Add DLC with Browse, DLC title ID with Add DLC, Output), then the zstd checkbox and Log label, a large log area, and a bottom bar with the status text on the left and Pack NUP / Cancel on the right with 12 px between them. Fixed a crash: `progressBar` was never created, so clicking Pack NUP threw a NullReferenceException. The Tools page in [launcher/MainForm.cs](../launcher/MainForm.cs) now uses `Surface`, `CardOf` and `Header` like Setup.
+- Rewrote the [PackNupDialog](../launcher/PackNupDialog.cs) constructor to match the maintainer's mockup exactly: four flat rows on the dark background (Base Game (XCI or NSP), Update (NSP), DLC Files (Optional), Output NUP), each a rounded `Field` with a `Browse...` button; then the zstd checkbox with the Log label, a large log box, and a bottom bar with the status text on the left and Pack NUP / Cancel on the right. Removed the extra Add DLC, Added DLC list and DLC title ID controls; one optional DLC file is passed to [tools/pack_nup.py](../tools/pack_nup.py), whose `--dlc-id` is now optional and read from the DLC NSP with `read_title_id()` when omitted. Fixed a crash: `progressBar` was never created, so clicking Pack NUP threw a NullReferenceException. The Tools page in [launcher/MainForm.cs](../launcher/MainForm.cs) now uses `Surface`, `CardOf` and `Header` like Setup.
 - Verification: not built or run locally by request; the maintainer tests the GitHub Actions build.
-- Limitation: the DLC title ID row is kept (not in the mockup) because the backend needs a title ID per DLC. Linux launcher equivalent, `_write_nup()` binary format and zstd compression are still pending.
-- Next: test the new dialog layout from the Actions build.
+- Limitation: only one DLC file per pack from the dialog; DLC title ID extraction from `hactool` output is untested. Linux launcher equivalent, `_write_nup()` binary format, zstd compression and the `pack_nup.py` lookup path from the launcher are still pending.
+- Next: compare the Actions build against the mockup and fix any visible differences.
 
 ## Implement Pack NUP feature in Windows launcher (2026-12-07)
 

@@ -206,6 +206,8 @@ def pack_to_nup(output_path, base_path, update_path, dlc_specs, keys_path, compr
             log(f'=== Extracting DLC {dlc_idx} ===')
             dlc_temp = temp_root / f'dlc_{dlc_idx}'
             _, dlc_romfs = extract_title(dlc_path, keys_path, dlc_temp)
+            if dlc_title_id is None:
+                dlc_title_id = read_title_id(dlc_path, keys_path)
             
             # Validate DLC title ID is in the right range
             if dlc_title_id < base_title_id + 0x1000 or dlc_title_id >= base_title_id + 0x2000:
@@ -345,8 +347,8 @@ def main():
     parser.add_argument('output', type=Path, help='Output NUP file path')
     parser.add_argument('--base', type=Path, required=True, help='Base game (XCI or NSP)')
     parser.add_argument('--update', type=Path, required=True, help='Update file (NSP)')
-    parser.add_argument('--dlc', type=Path, nargs='*', help='DLC files (NSP); use --dlc-id for each')
-    parser.add_argument('--dlc-id', type=lambda x: int(x, 16), nargs='*', help='DLC title IDs (hex); one per --dlc')
+    parser.add_argument('--dlc', type=Path, nargs='*', help='DLC files (NSP)')
+    parser.add_argument('--dlc-id', type=lambda x: int(x, 16), nargs='*', help='DLC title IDs (hex); one per --dlc, read from the NSP when omitted')
     parser.add_argument('--keys', type=Path, help='Path to prod.keys file')
     parser.add_argument('--compress', action='store_true', help='Compress RomFS with zstd')
     
@@ -355,9 +357,12 @@ def main():
     # Validate DLC args
     dlc_specs = []
     if args.dlc:
-        if args.dlc_id is None or len(args.dlc) != len(args.dlc_id):
+        if args.dlc_id is None:
+            dlc_specs = [(path, None) for path in args.dlc]
+        elif len(args.dlc) != len(args.dlc_id):
             parser.error('--dlc and --dlc-id must have the same count')
-        dlc_specs = list(zip(args.dlc, args.dlc_id))
+        else:
+            dlc_specs = list(zip(args.dlc, args.dlc_id))
     
     try:
         pack_to_nup(args.output, args.base, args.update, dlc_specs, args.keys, args.compress)
