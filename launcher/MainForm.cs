@@ -309,7 +309,7 @@ partial class MainForm : Form
         int y = 128;
         foreach (var (name, glyph) in new[] { ("Home", Theme.GlyphHome), ("Setup", Theme.GlyphSetup), ("Settings", Theme.GlyphSettings),
                                                ("Controls", Theme.GlyphGame), ("Saves", Theme.GlyphSave),
-                                               ("Mods", ""), ("Update", Theme.GlyphUpdate),
+                                               ("Mods", ""), ("Tools", Theme.GlyphSetup), ("Update", Theme.GlyphUpdate),
                                                ("Feedback", Theme.GlyphFeedback) })
         {
             var b = new NavButton { Text = name, Glyph = glyph, Width = side.Width, Location = new Point(0, y) };
