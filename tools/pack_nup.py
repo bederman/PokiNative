@@ -153,6 +153,7 @@ def pack_to_nup(output, base, update, dlcs, keys_path, compress, dlc_ids=None):
 
         log('Merging the update RomFS...')
         merge(base, update, keys_path, keys, work / 'merged', hactool=hactool)
+        log('Extracting the merged update RomFS...')
         update_romfs = update_dir / 'romfs'
         update_romfs.mkdir()
         run_hactool(hactool, ['-t', 'romfs', '-x', f'--romfsdir={update_romfs}', work / 'merged' / 'romfs.bin'])
@@ -191,6 +192,7 @@ def pack_to_nup(output, base, update, dlcs, keys_path, compress, dlc_ids=None):
         log(f'Writing {len(packages)} NUP titles...')
         nup_writer.write_package(output, packages, compress)
         log(f'NUP created: {output} ({output.stat().st_size / 2**20:.1f} MiB)')
+        log('Cleaning up temporary files...')
 
 
 def main():

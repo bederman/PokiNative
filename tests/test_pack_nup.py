@@ -2,6 +2,7 @@
 
 import sys
 import hashlib
+import io
 import os
 import struct
 import tempfile
@@ -191,8 +192,12 @@ class PackNupTests(unittest.TestCase):
                  mock.patch.object(pack_nup, 'metadata_versions', side_effect=metadata), \
                  mock.patch.object(pack_nup, 'copy_range', side_effect=lambda *a: a[3].touch()), \
                  mock.patch.object(pack_nup, 'run_hactool', side_effect=run), \
-                 mock.patch.object(pack_nup, 'merge', side_effect=fake_merge):
+                 mock.patch.object(pack_nup, 'merge', side_effect=fake_merge), \
+                 mock.patch('sys.stdout', new_callable=io.StringIO) as log:
                 pack_nup.pack_to_nup(output, base, update, [dlc], keys, True)
+            text = log.getvalue()
+            self.assertLess(text.index('Merging the update RomFS...'), text.index('Extracting the merged update RomFS...'))
+            self.assertLess(text.index('NUP created:'), text.index('Cleaning up temporary files...'))
             with nup.Package(output) as package:
                 self.assertEqual(package.game_title()['version'], 786432)
                 self.assertEqual([index for index, _ in package.dlc_titles(app)], [1, 2])

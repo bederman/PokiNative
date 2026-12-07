@@ -1,5 +1,12 @@
 # Progress
 
+## Show Pack NUP stage and elapsed time (2026-12-07)
+
+- [launcher/PackNupDialog.cs](../launcher/PackNupDialog.cs) now shows the current packing stage instead of leaving the status at "Ready to pack NUP", and displays a running elapsed timer that stops on success or failure. It keeps the existing indeterminate progress bar; no percentage is shown. [launcher/MainForm.cs](../launcher/MainForm.cs) shares Setup's elapsed-time formatter. [tools/pack_nup.py](../tools/pack_nup.py) also logs the merged-update extraction and temporary-file cleanup stages. [tests/test_pack_nup.py](../tests/test_pack_nup.py) checks their order, and [docs/setup-windows.en.md](./setup-windows.en.md) describes the display.
+- Verification: Windows launcher `dotnet build --no-restore --no-incremental` passed with no warnings. A temporary Windows Forms harness exercised all stage messages, ordinary log preservation, timer initialization, ticking, and stopping after an error; all passed. The ten synthetic packer tests and Pylance syntax check passed; no game files or keys were used.
+- Limitations: the packaged dialog and a complete real-game pack have not been visually tested with this change. Linux has no Pack NUP dialog.
+- Next: rebuild the packaged launcher and confirm the stage text and elapsed timer during a real pack.
+
 ## Rebuild standard NUP packing (2026-12-07)
 
 - Replaced the placeholder packer in [tools/pack_nup.py](../tools/pack_nup.py). It reads title IDs and versions from encrypted container metadata, uses the existing ExeFS extractor and verified BKTR merge, extracts base and DLC RomFS with hactool, and includes every DLC title in the selected NSP. The new [tools/nup_writer.py](../tools/nup_writer.py) streams raw or zstd files into standard NUP records, writes hashes and metadata, and replaces the output only after writing succeeds. [tools/extract_romfs.py](../tools/extract_romfs.py) accepts the discovered hactool path for the existing merge.

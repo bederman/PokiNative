@@ -1210,7 +1210,7 @@ partial class MainForm : Form
         }
     }
 
-    static string FormatElapsed(TimeSpan elapsed) =>
+    internal static string FormatElapsed(TimeSpan elapsed) =>
         $"{(long)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
 
     async Task Cleanup()

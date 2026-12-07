@@ -20,8 +20,10 @@ class PackNupDialog : Form
     private Button packButton, cancelButton;
     private TextBox logBox;
     private ProgressBar progressBar;
-    private Label statusLabel;
+    private Label statusLabel, elapsedLabel;
     private CancellationTokenSource? cancellationTokenSource;
+    private readonly Stopwatch elapsedWatch = new();
+    private readonly System.Windows.Forms.Timer elapsedTimer = new() { Interval = 1000 };
 
     private readonly string root;
     private readonly string keysPath;
@@ -79,7 +81,16 @@ class PackNupDialog : Form
         logHost.Controls.Add(logBox);
 
         statusLabel = Theme.Label("Ready to pack NUP", 9.5f, muted: true);
-        statusLabel.Location = new Point(2, 22);
+        statusLabel.AutoSize = false;
+        statusLabel.AutoEllipsis = true;
+        statusLabel.Dock = DockStyle.Fill;
+        statusLabel.TextAlign = ContentAlignment.MiddleLeft;
+        elapsedLabel = Theme.Label("", 9.5f, muted: true);
+        elapsedLabel.AutoSize = false;
+        elapsedLabel.Dock = DockStyle.Fill;
+        elapsedLabel.TextAlign = ContentAlignment.MiddleRight;
+        elapsedTimer.Tick += (_, _) => UpdateElapsed();
+        FormClosed += (_, _) => { elapsedTimer.Stop(); elapsedTimer.Dispose(); elapsedWatch.Stop(); };
         progressBar = new ProgressBar { Style = ProgressBarStyle.Marquee, Height = 4, Dock = DockStyle.Bottom, Visible = false };
 
         packButton = Theme.Button("Pack NUP", true, "");
@@ -91,9 +102,14 @@ class PackNupDialog : Form
         cancelButton.Margin = new Padding(0);
         buttons.Controls.Add(packButton);
         buttons.Controls.Add(cancelButton);
+        var statusPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, BackColor = Theme.Back };
+        statusPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        statusPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
+        statusPanel.Controls.Add(statusLabel, 0, 0);
+        statusPanel.Controls.Add(elapsedLabel, 1, 0);
         var bottom = new Panel { Dock = DockStyle.Bottom, Height = 64, BackColor = Theme.Back, Padding = new Padding(0, 12, 0, 0) };
+        bottom.Controls.Add(statusPanel);
         bottom.Controls.Add(buttons);
-        bottom.Controls.Add(statusLabel);
 
         // Fill first, then the docked edges, so the log takes whatever space is left.
         Controls.Add(logHost);
@@ -174,8 +190,14 @@ class PackNupDialog : Form
         // Disable controls
         packButton.Enabled = false;
         cancelButton.Enabled = false;
+        statusLabel.Text = "Starting NUP packing...";
+        statusLabel.ForeColor = Theme.Muted;
+        progressBar.Style = ProgressBarStyle.Marquee;
         progressBar.Visible = true;
         logBox.Clear();
+        elapsedWatch.Restart();
+        UpdateElapsed();
+        elapsedTimer.Start();
 
         // Start packing in background
         cancellationTokenSource = new CancellationTokenSource();
@@ -243,7 +265,7 @@ class PackNupDialog : Form
             while ((line = await process.StandardOutput.ReadLineAsync()) != null)
             {
                 string outputLine = line;
-                BeginInvoke(() => logBox.AppendText(outputLine + Environment.NewLine));
+                BeginInvoke(() => ShowOutput(outputLine));
             }
             
             string errors = await stderr;
@@ -255,6 +277,7 @@ class PackNupDialog : Form
             
             BeginInvoke(() =>
             {
+                StopElapsed();
                 if (exitCode == 0)
                 {
                     Log("");
@@ -290,6 +313,7 @@ class PackNupDialog : Form
         {
             BeginInvoke(() =>
             {
+                StopElapsed();
                 Log("Packing cancelled by user");
                 statusLabel.Text = "Cancelled";
                 progressBar.Visible = false;
@@ -301,6 +325,7 @@ class PackNupDialog : Form
         {
             BeginInvoke(() =>
             {
+                StopElapsed();
                 Log($"Error: {e.Message}");
                 statusLabel.Text = "Error occurred";
                 statusLabel.ForeColor = System.Drawing.Color.Red;
@@ -309,6 +334,30 @@ class PackNupDialog : Form
                 cancelButton.Enabled = true;
             });
         }
+    }
+
+    private void ShowOutput(string line)
+    {
+        logBox.AppendText(line + Environment.NewLine);
+        string message = line.Length > 11 && line[0] == '[' && line[9] == ']' && line[10] == ' '
+            ? line.Substring(11) : line;
+        if (message == "Reading base game and update..."
+            || message == "Extracting the base RomFS..."
+            || message == "Merging the update RomFS..."
+            || message == "Extracting the merged update RomFS..."
+            || message == "Cleaning up temporary files..."
+            || (message.StartsWith("Reading DLC ", StringComparison.Ordinal) && message.EndsWith("...", StringComparison.Ordinal))
+            || (message.StartsWith("Writing ", StringComparison.Ordinal) && message.EndsWith(" NUP titles...", StringComparison.Ordinal)))
+            statusLabel.Text = message;
+    }
+
+    private void UpdateElapsed() => elapsedLabel.Text = $"Elapsed: {MainForm.FormatElapsed(elapsedWatch.Elapsed)}";
+
+    private void StopElapsed()
+    {
+        elapsedTimer.Stop();
+        elapsedWatch.Stop();
+        UpdateElapsed();
     }
 
     private void Log(string message)
