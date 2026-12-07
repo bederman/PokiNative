@@ -35,6 +35,7 @@ class PackNupDialog : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
+        BackColor = Theme.Back;
 
         // Main layout
         layout = new TableLayoutPanel
@@ -44,6 +45,7 @@ class PackNupDialog : Form
             ColumnCount = 3,
             RowCount = 12,
             AutoSize = false,
+            BackColor = Theme.Back,
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -51,7 +53,7 @@ class PackNupDialog : Form
 
         // Base game
         layout.Controls.Add(Theme.Label("Base Game (XCI or NSP):", muted: false), 0, 0);
-        var basePanel = new Panel { Dock = DockStyle.Fill };
+        var basePanel = new Panel { Dock = DockStyle.Fill, Height = 24, BackColor = Theme.Field };
         baseBox = Theme.TextBox();
         basePanel.Controls.Add(baseBox);
         layout.Controls.Add(basePanel, 1, 0);
@@ -61,7 +63,7 @@ class PackNupDialog : Form
 
         // Update
         layout.Controls.Add(Theme.Label("Update (NSP):", muted: false), 0, 1);
-        var updatePanel = new Panel { Dock = DockStyle.Fill };
+        var updatePanel = new Panel { Dock = DockStyle.Fill, Height = 24, BackColor = Theme.Field };
         updateBox = Theme.TextBox();
         updatePanel.Controls.Add(updateBox);
         layout.Controls.Add(updatePanel, 1, 1);
@@ -71,7 +73,7 @@ class PackNupDialog : Form
 
         // Output path
         layout.Controls.Add(Theme.Label("Output NUP:", muted: false), 0, 2);
-        var outputPanel = new Panel { Dock = DockStyle.Fill };
+        var outputPanel = new Panel { Dock = DockStyle.Fill, Height = 24, BackColor = Theme.Field };
         outputBox = Theme.TextBox();
         outputPanel.Controls.Add(outputBox);
         layout.Controls.Add(outputPanel, 1, 2);
