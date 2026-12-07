@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -13,6 +14,13 @@ namespace KarPurLauncher;
 /// <summary>Dialog for packing NUP files from base game, update, and optional DLC files.</summary>
 class PackNupDialog : Form
 {
+    private static readonly Color PageColor = ColorTranslator.FromHtml("#14121F");
+    private static readonly Color CardColor = ColorTranslator.FromHtml("#211E32");
+    private static readonly Color ButtonColor = ColorTranslator.FromHtml("#302A46");
+    private static readonly Color TextColor = ColorTranslator.FromHtml("#F0ECFF");
+    private static readonly Color MutedColor = ColorTranslator.FromHtml("#C1B7D1");
+    private static Color AccentColor => Theme.Current.Name == "scarlet"
+        ? ColorTranslator.FromHtml("#E26077") : ColorTranslator.FromHtml("#9C75F4");
     private TableLayoutPanel layout;
     private TextBox baseBox, updateBox, dlcBox, outputBox;
     private CheckBox compressCheckBox;
@@ -33,106 +41,202 @@ class PackNupDialog : Form
         root = Builder.Root(target);
         keysPath = keys.Trim();
         Text = "Pack NUP Archive";
-        Width = 900;
-        Height = 800;
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
-        BackColor = Theme.Back;
+        BackColor = PageColor;
         try { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!); } catch { }
 
-        ClientSize = new Size(860, 720);
-        Padding = new Padding(20);
+        ClientSize = new Size(860, 800);
+        var body = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = PageColor, Padding = new Padding(32, 30, 32, 20) };
+        var content = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1, BackColor = PageColor, Margin = Padding.Empty };
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        body.Controls.Add(content);
+        content.Controls.Add(NupLabel("TOOLS", 9f, ColorTranslator.FromHtml("#B49CE1"), new Padding(0, 0, 0, 12)));
+        content.Controls.Add(NupLabel("Pack a standard NUP archive", 22.5f, TextColor, new Padding(0, 0, 0, 20)));
 
-        // Rows match the mockup: label | rounded field | Browse..., flat on the dark window background.
-        layout = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, BackColor = Theme.Back };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var formCard = new NupCard { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
+        layout = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1, BackColor = CardColor, Margin = Padding.Empty };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        formCard.Controls.Add(layout);
+        layout.Controls.Add(NupLabel("Pack NUP", 15f, TextColor, new Padding(0, 0, 0, 12)));
+        var description = NupLabel("Uses the installation folder and prod.keys selected in Setup. Packing needs substantial free space and can take a long time.",
+            10.5f, MutedColor, new Padding(0, 0, 0, 16));
+        description.MaximumSize = new Size(700, 0);
+        layout.Controls.Add(description);
 
-        baseBox = Theme.TextBox();
-        updateBox = Theme.TextBox();
-        dlcBox = Theme.TextBox();
-        outputBox = Theme.TextBox();
+        baseBox = NupTextBox("Base game (.xci or .nsp)");
+        updateBox = NupTextBox("Update (.nsp)");
+        dlcBox = NupTextBox("DLC (.nsp, optional)");
+        outputBox = NupTextBox("Output NUP");
 
-        browseBaseButton = AddRow("Base Game (XCI or NSP):", baseBox);
+        browseBaseButton = AddRow("Base game (.xci or .nsp)", baseBox);
         browseBaseButton.Click += (_, _) => BrowseFile(baseBox, "Game files|*.xci;*.nsp");
-        browseUpdateButton = AddRow("Update (NSP):", updateBox);
+        browseUpdateButton = AddRow("Update (.nsp)", updateBox);
         browseUpdateButton.Click += (_, _) => BrowseFile(updateBox, "NSP files|*.nsp");
-        browseDlcButton = AddRow("DLC Files (Optional):\nAdded DLC:", dlcBox);
+        browseDlcButton = AddRow("DLC (.nsp, optional)", dlcBox);
         browseDlcButton.Click += (_, _) => BrowseFile(dlcBox, "NSP files|*.nsp");
-        browseOutputButton = AddRow("Output NUP:", outputBox, 30, new Padding(25, 34, 33, 18));
+        browseOutputButton = AddRow("Output NUP", outputBox);
         browseOutputButton.Click += (_, _) => BrowseFolder(outputBox);
 
-        compressCheckBox = new CheckBox { Text = "Compress with zstd", AutoSize = true, ForeColor = Theme.Text, BackColor = Theme.Back, Location = new Point(0, 62) };
-        var logLabel = Theme.Label("Log:", 9.5f, muted: false);
-        logLabel.Location = new Point(145, 63);
-        var optionsRow = new Panel { Dock = DockStyle.Top, Height = 130, BackColor = Theme.Back };
-        optionsRow.Controls.Add(compressCheckBox);
-        optionsRow.Controls.Add(logLabel);
+        compressCheckBox = new CheckBox { Text = "Compress with zstd", AutoSize = true, ForeColor = TextColor,
+            BackColor = CardColor, Font = new Font("Segoe UI", 10.5f), Margin = new Padding(0, 0, 0, 16) };
+        layout.Controls.Add(compressCheckBox);
+        packButton = new NupButton("Pack NUP", true) { Margin = new Padding(0) };
+        packButton.Click += (_, _) => PackNup();
+        layout.Controls.Add(packButton);
+        formCard.Margin = new Padding(0, 0, 0, 16);
+        content.Controls.Add(formCard);
 
         logBox = new TextBox
         {
-            Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false,
-            BackColor = Theme.Field, ForeColor = Theme.Muted, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Cascadia Mono", 8.5f),
+            Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, WordWrap = true,
+            BackColor = PageColor, ForeColor = TextColor, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 10f),
         };
-        var logHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(7, 0, 8, 8), BackColor = Theme.Back };
-        logHost.Controls.Add(logBox);
+        var logCard = new NupCard { Dock = DockStyle.Top, Height = 240, Margin = Padding.Empty };
+        logCard.Controls.Add(logBox);
+        content.Controls.Add(logCard);
 
-        statusLabel = Theme.Label("Ready to pack NUP", 9.5f, muted: true);
+        statusLabel = NupLabel("Ready to pack NUP", 9.5f, MutedColor, Padding.Empty);
         statusLabel.AutoSize = false;
         statusLabel.AutoEllipsis = true;
         statusLabel.Dock = DockStyle.Fill;
         statusLabel.TextAlign = ContentAlignment.MiddleLeft;
-        elapsedLabel = Theme.Label("", 9.5f, muted: true);
+        elapsedLabel = NupLabel("", 9.5f, MutedColor, Padding.Empty);
         elapsedLabel.AutoSize = false;
         elapsedLabel.Dock = DockStyle.Fill;
         elapsedLabel.TextAlign = ContentAlignment.MiddleRight;
         elapsedTimer.Tick += (_, _) => UpdateElapsed();
         FormClosed += (_, _) => { elapsedTimer.Stop(); elapsedTimer.Dispose(); elapsedWatch.Stop(); };
-        progressBar = new ProgressBar { Style = ProgressBarStyle.Marquee, Height = 4, Dock = DockStyle.Bottom, Visible = false };
-
-        packButton = Theme.Button("Pack NUP", true, "");
-        packButton.Click += (_, _) => PackNup();
-        cancelButton = Theme.Button("Cancel", glyph: "");
+        progressBar = new ProgressBar { Style = ProgressBarStyle.Marquee, Height = 4, Dock = DockStyle.Top, Visible = false };
+        cancelButton = new NupButton("Cancel");
         cancelButton.Click += (_, _) => Close();
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = Theme.Back };
-        packButton.Margin = new Padding(0, 0, 12, 0);
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = PageColor };
         cancelButton.Margin = new Padding(0);
-        buttons.Controls.Add(packButton);
         buttons.Controls.Add(cancelButton);
-        var statusPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, BackColor = Theme.Back };
+        var statusPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, BackColor = PageColor };
         statusPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         statusPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
         statusPanel.Controls.Add(statusLabel, 0, 0);
         statusPanel.Controls.Add(elapsedLabel, 1, 0);
-        var bottom = new Panel { Dock = DockStyle.Bottom, Height = 64, BackColor = Theme.Back, Padding = new Padding(0, 12, 0, 0) };
+        var bottom = new Panel { Dock = DockStyle.Bottom, Height = 76, BackColor = PageColor, Padding = new Padding(32, 8, 32, 12) };
         bottom.Controls.Add(statusPanel);
         bottom.Controls.Add(buttons);
+        bottom.Controls.Add(progressBar);
 
-        // Fill first, then the docked edges, so the log takes whatever space is left.
-        Controls.Add(logHost);
-        Controls.Add(progressBar);
+        Controls.Add(body);
         Controls.Add(bottom);
-        Controls.Add(optionsRow);
-        Controls.Add(layout);
+        Shown += (_, _) => Theme.DarkTitleBar(this);
     }
 
-    // One grid row: label, rounded field, "Browse..." button.
-    private Button AddRow(string label, TextBox box, int extraTop = 0, Padding? fieldMargin = null)
+    private static Label NupLabel(string text, float size, Color color, Padding margin) => new()
     {
-        int row = layout.RowCount++;
-        var l = Theme.Label(label);
-        l.Margin = new Padding(0, 14 + extraTop, 12, 0);
-        layout.Controls.Add(l, 0, row);
-        var field = new Field(box);
-        if (fieldMargin != null) field.Margin = fieldMargin.Value;
-        layout.Controls.Add(field, 1, row);
-        var b = Theme.Button("Browse...");
-        b.Margin = new Padding(0, 4 + extraTop, 0, 4);
-        layout.Controls.Add(b, 2, row);
-        return b;
+        Text = text, AutoSize = true, UseMnemonic = false, ForeColor = color,
+        Font = new Font("Segoe UI", size), BackColor = Color.Transparent, Margin = margin,
+    };
+
+    private static TextBox NupTextBox(string placeholder) => new()
+    {
+        BackColor = PageColor, ForeColor = TextColor, BorderStyle = BorderStyle.None,
+        Font = new Font("Segoe UI", 10f), Dock = DockStyle.Fill, PlaceholderText = placeholder,
+    };
+
+    private Button AddRow(string label, TextBox box)
+    {
+        layout.Controls.Add(NupLabel(label, 9.75f, MutedColor, new Padding(0, 0, 0, 8)));
+        var row = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2,
+            BackColor = CardColor, Margin = new Padding(0, 0, 0, 16) };
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        row.Controls.Add(new NupField(box), 0, 0);
+        var browse = new NupButton("Browse ...") { Margin = Padding.Empty };
+        row.Controls.Add(browse, 1, 0);
+        layout.Controls.Add(row);
+        return browse;
+    }
+
+    private sealed class NupCard : Panel
+    {
+        public NupCard()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            BackColor = CardColor;
+            Padding = new Padding(24);
+        }
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Parent?.BackColor ?? PageColor);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using var path = Theme.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), 16);
+            using var brush = new SolidBrush(CardColor);
+            e.Graphics.FillPath(brush, path);
+        }
+    }
+
+    private sealed class NupField : Panel
+    {
+        private readonly TextBox box;
+        public NupField(TextBox input)
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            box = input;
+            BackColor = PageColor;
+            Height = 44;
+            Dock = DockStyle.Fill;
+            Padding = new Padding(12, 12, 12, 8);
+            Margin = new Padding(0, 0, 10, 0);
+            Controls.Add(box);
+            box.GotFocus += (_, _) => Invalidate();
+            box.LostFocus += (_, _) => Invalidate();
+        }
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            e.Graphics.Clear(CardColor);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using var path = Theme.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), 4);
+            using var brush = new SolidBrush(PageColor);
+            using var border = new Pen(box.Focused ? AccentColor : ColorTranslator.FromHtml("#595263"));
+            e.Graphics.FillPath(brush, path);
+            e.Graphics.DrawPath(border, path);
+        }
+    }
+
+    private sealed class NupButton : Button
+    {
+        private readonly bool primary;
+        private bool hover;
+        public NupButton(string text, bool primary = false)
+        {
+            this.primary = primary;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            Text = text;
+            Font = new Font("Segoe UI", 10f);
+            Height = 44;
+            Width = Math.Max(108, TextRenderer.MeasureText(text, Font).Width + 40);
+            FlatStyle = FlatStyle.Flat;
+            FlatAppearance.BorderSize = 0;
+            Cursor = Cursors.Hand;
+        }
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Parent?.BackColor ?? CardColor);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Color color = primary ? AccentColor : ButtonColor;
+            if (hover && Enabled) color = Theme.Mix(color, Color.White, 0.12f);
+            if (!Enabled) color = Theme.Mix(color, PageColor, 0.5f);
+            using var path = Theme.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), 9);
+            using var brush = new SolidBrush(color);
+            e.Graphics.FillPath(brush, path);
+            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, Enabled ? TextColor : MutedColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            if (Focused) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, -5, -5), TextColor, color);
+        }
     }
 
     private void BrowseFile(TextBox textBox, string filter)

@@ -1,5 +1,13 @@
 # Progress
 
+## Match the Windows NUP dialog to Linux (2026-12-07)
+
+- Redesigned [launcher/PackNupDialog.cs](../launcher/PackNupDialog.cs) to match the Linux Tools page: stacked input rows, matching dark rounded cards and buttons, compression and Pack NUP controls, a scrollable log, and a persistent stage and elapsed-time footer. The standalone Windows dialog keeps its Cancel button and existing packing behavior. The local colors match Linux, including the Scarlet accent; the rest of the Windows launcher and the already-matching Linux page are unchanged.
+- Updated [docs/setup-windows.en.md](./setup-windows.en.md) to explain where to find the log.
+- Verification: Windows launcher build succeeded with no warnings. A temporary Windows Forms harness rendered the dialog and checked field layout, scrolling, stage updates, elapsed time, Scarlet accent, and control reset after a synthetic packing subprocess failed. All 10 synthetic packer tests, `tools/check_launcher.py` and `tools/check_content.py` passed.
+- Limitations: no real game files were packed; the packaged launcher and display scaling other than the tested Windows environment still need a user check.
+- Next: rebuild the Windows launcher, inspect the dialog at the user's display scale, and test a pack with the user's own files.
+
 ## Add Linux NUP builder (2026-12-07)
 
 - Added **Tools > Pack NUP** to [launcher-linux/MainWindow.cs](../launcher-linux/MainWindow.cs), using the installation folder and Setup `prod.keys` with a base game, update, optional DLC, output and optional zstd compression. It displays the current stage, elapsed time and log without a percentage, keeps packing running until completion, and saves a log beside the NUP without overwriting an existing log. Missing setup tools are reported with repair instructions. [launcher-linux/Services.cs](../launcher-linux/Services.cs) validates inputs and constructs the shared Python packer's arguments; [launcher-linux/SelfCheck.cs](../launcher-linux/SelfCheck.cs) checks validation, arguments, stages and packaged sources.
