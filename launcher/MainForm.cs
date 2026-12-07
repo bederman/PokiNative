@@ -908,8 +908,21 @@ partial class MainForm : Form
 
     Control ToolsPage()
     {
-        var page = new Panel { BackColor = Theme.Back };
-        var grid = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Theme.Back };
+        var page = new Panel { BackColor = Theme.Back, Dock = DockStyle.Fill };
+        
+        var header = Header("Tools", "Utilities for managing game files and formats.");
+        header.Dock = DockStyle.Top;
+        page.Controls.Add(header);
+        
+        var grid = new FlowLayoutPanel 
+        { 
+            Dock = DockStyle.Top, 
+            AutoSize = true, 
+            FlowDirection = FlowDirection.TopDown, 
+            WrapContents = false, 
+            BackColor = Theme.Back,
+            Padding = new Padding(28, 20, 28, 20)
+        };
         
         var packNupButton = Theme.Button("Pack NUP Archive", true, Theme.GlyphSetup);
         packNupButton.Click += (_, _) =>
@@ -927,7 +940,6 @@ partial class MainForm : Form
         grid.Controls.Add(packNupDesc);
         
         page.Controls.Add(grid);
-        page.Controls.Add(Header("Tools", "Utilities for managing game files and formats."));
         return page;
     }
 
