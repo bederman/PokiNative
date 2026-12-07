@@ -910,7 +910,7 @@ partial class MainForm : Form
     {
         var page = new Panel { BackColor = Theme.Back };
         
-        var grid = new FlowLayoutPanel 
+        var container = new FlowLayoutPanel 
         { 
             Dock = DockStyle.Top, 
             AutoSize = true, 
@@ -920,23 +920,44 @@ partial class MainForm : Form
             Padding = new Padding(28, 20, 28, 20)
         };
         
+        // Pack NUP tool card
+        var packNupCard = new Panel 
+        { 
+            BackColor = Theme.Card, 
+            AutoSize = true,
+            Padding = new Padding(16),
+            Margin = new Padding(0, 0, 0, 12)
+        };
+        
+        var cardGrid = new FlowLayoutPanel 
+        { 
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            BackColor = Theme.Card
+        };
+        
         var packNupButton = Theme.Button("Pack NUP Archive", true, Theme.GlyphSetup);
         packNupButton.Click += (_, _) =>
         {
             var dialog = new PackNupDialog();
             dialog.ShowDialog(this);
         };
+        packNupButton.Margin = new Padding(0, 0, 0, 12);
         
         var packNupDesc = Theme.Label("Combine base game, update, and DLC into a single .nup file for easier distribution and installation.", 9.5f, muted: true);
         packNupDesc.AutoSize = true;
         packNupDesc.MaximumSize = new Size(500, 0);
-        packNupDesc.Margin = new Padding(0, 0, 0, 20);
         
-        grid.Controls.Add(packNupButton);
-        grid.Controls.Add(packNupDesc);
+        cardGrid.Controls.Add(packNupButton);
+        cardGrid.Controls.Add(packNupDesc);
+        packNupCard.Controls.Add(cardGrid);
+        
+        container.Controls.Add(packNupCard);
         
         page.Controls.Add(Header("Tools", "Utilities for managing game files and formats."));
-        page.Controls.Add(grid);
+        page.Controls.Add(container);
         return page;
     }
 
