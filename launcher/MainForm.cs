@@ -209,6 +209,7 @@ partial class MainForm : Form
         AddPage("Controls", ControlsPage());
         AddPage("Saves", SavesPage());
         AddPage("Mods", ModsPage());
+        AddPage("Tools", ToolsPage());
         AddPage("Update", UpdatePage());
         AddPage("Feedback", FeedbackPage());
 
@@ -904,6 +905,31 @@ partial class MainForm : Form
 
     static string Value(ComboBox c) => ((string Value, string Name)[])c.Tag! is var items && c.SelectedIndex >= 0
         ? items[c.SelectedIndex].Value : "";
+
+    Control ToolsPage()
+    {
+        var page = new Panel { BackColor = Theme.Back };
+        var grid = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Theme.Back };
+        
+        var packNupButton = Theme.Button("Pack NUP Archive", true, Theme.GlyphSetup);
+        packNupButton.Click += (_, _) =>
+        {
+            var dialog = new PackNupDialog();
+            dialog.ShowDialog(this);
+        };
+        
+        var packNupDesc = Theme.Label("Combine base game, update, and DLC into a single .nup file for easier distribution and installation.", 9.5f, muted: true);
+        packNupDesc.AutoSize = true;
+        packNupDesc.MaximumSize = new Size(500, 0);
+        packNupDesc.Margin = new Padding(0, 0, 0, 20);
+        
+        grid.Controls.Add(packNupButton);
+        grid.Controls.Add(packNupDesc);
+        
+        page.Controls.Add(grid);
+        page.Controls.Add(Header("Tools", "Utilities for managing game files and formats."));
+        return page;
+    }
 
     Control UpdatePage()
     {

@@ -366,8 +366,18 @@ def main():
     try:
         with Package(args.package) as package:
             title = package.game_title()
-            print(f'{GAMES[title["id"]]} title {title["id"]:016X}, version {title["version"]}')
-            print(f'DLC titles: {len(package.dlc_titles(title["id"]))}')
+            app_id = title["id"]
+            print(f'{GAMES[app_id]} title {app_id:016X}, version {title["version"]}')
+            dlc = package.dlc_titles(app_id)
+            print(f'DLC titles: {len(dlc)}')
+            print(f'\nAll titles in NUP ({len(package.titles)} total):')
+            for i, t in enumerate(package.titles):
+                is_base = t['id'] == app_id
+                is_dlc = app_id + 0x1000 <= t['id'] < app_id + 0x2000
+                type_label = "BASE" if is_base else ("DLC" if is_dlc else "OTHER")
+                has_romfs = "✓" if t['romfs'] != NONE else "✗"
+                has_exefs = "✓" if t['exefs'] != NONE else "✗"
+                print(f"  [{i}] ID: {t['id']:016X} v{t['version']:3d} RomFS:{has_romfs} ExeFS:{has_exefs} [{type_label}]")
     except (NupError, OSError) as error:
         parser.exit(1, f'error: {error}\n')
 

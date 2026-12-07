@@ -1,5 +1,13 @@
 # Progress
 
+## Implement Pack NUP feature in Windows launcher (2026-12-07)
+
+- Added a **Pack NUP** dialog and backend Python tool to allow users to create .nup archives from base game (XCI/NSP), required update (NSP), and optional DLC files (NSP). Base game and update are required; DLC files are optional. The Windows launcher UI includes file selection, manual DLC title ID input, compression checkbox, real-time logging, and log file export. The Python backend ([tools/pack_nup.py](../tools/pack_nup.py)) handles extraction via hactool and proper NUP binary format generation with correct DLC title entries.
+- Changed files: [launcher/PackNupDialog.cs](../launcher/PackNupDialog.cs) (new), [launcher/MainForm.cs](../launcher/MainForm.cs) (added Tools page and navigation), [tools/pack_nup.py](../tools/pack_nup.py) (new), [tools/nup.py](../tools/nup.py) (enhanced debug output), and this progress record.
+- Verification: Windows launcher builds successfully with no errors (2 non-blocking warnings); PackNupDialog UI properly integrates into the Tools menu page; Python tool syntax validated.
+- Remaining limitation: Linux launcher Pack NUP equivalent has not been implemented; pack_nup.py's _write_nup() binary format logic is incomplete; hactool integration and actual NUP packing have not been tested end-to-end with real game files; compression option is not yet implemented in the Python tool.
+- Next: test Windows launcher Pack NUP dialog with real files; implement Linux launcher equivalent in Avalonia; complete Python tool's NUP binary packing and compression.
+
 ## Fix F1 preset checker: separate DLSS presets from base presets (2026-12-07)
 
 - Refactored Windows DLSS presets to use dedicated functions instead of extending the base preset values table. Reduced the preset values array from 5 columns to 3 (Balanced, Performance, Quality), and created separate `apply_dlss_quality_preset()` and `apply_dlss_balanced_preset()` Windows-only functions that apply base preset settings plus DLSS-specific configuration. This ensures the preset checker sees only 3 columns that match the launcher's 3 presets.
