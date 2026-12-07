@@ -12,7 +12,7 @@ This guide takes you from an empty PC to the running game, with no prior knowled
 
 **Important:** dumps, keys and the `game\` folder stay with you. Never share or upload them.
 
-The Windows launcher's **Pack NUP** tool uses the `prod.keys` selected on Setup and packs a base XCI/NSP, its update NSP and an optional DLC NSP. It creates a standard NUP with the base, merged update and individual DLC titles; **Compress with zstd** is optional. The dialog shows the current packing stage and elapsed time. Packing needs substantial additional free space in the target folder and beside the output, and can take a long time. This rebuilt tool has not yet been tested with a real game; keep the original files and test the resulting NUP before relying on it. Linux does not currently have the Pack NUP dialog.
+The Windows launcher's **Pack NUP** tool uses the `prod.keys` selected on Setup and packs a base XCI/NSP, its update NSP and an optional DLC NSP. It creates a standard NUP with the base, merged update and individual DLC titles; **Compress with zstd** is optional. The dialog shows the current packing stage and elapsed time. Packing needs substantial additional free space in the target folder and beside the output, and can take a long time. This rebuilt tool has not yet been tested with a real game; keep the original files and test the resulting NUP before relying on it. Linux also offers **Tools > Pack NUP**; see the [Linux launcher guide](./launcher-linux.md).
 
 ## 1. Open a terminal
 

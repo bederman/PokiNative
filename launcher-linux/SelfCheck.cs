@@ -41,6 +41,8 @@ static class SelfCheck
                 using var archive = ZipFile.OpenRead(payload);
                 Check(archive.GetEntry("tools/setup_build.py") != null && archive.GetEntry("runtime/platform/linux.c") != null,
                     "packaged Linux build sources");
+                Check(new[] { "tools/pack_nup.py", "tools/nup_writer.py" }.All(name => archive.GetEntry(name) != null),
+                    "NUP packing sources in Linux payload");
                 foreach (string helper in new[] { "toolchain/python/bin/python3", "toolchain/hactool/hactool", "build/xlate/totk_xlate",
                     "toolchain/zig/zig", "toolchain/portable/bin/ninja" })
                 {
@@ -107,6 +109,37 @@ static class SelfCheck
                 "Linux settings reuse normalized choices without duplicate formatted values");
             Check(MainWindow.FormatElapsed(new TimeSpan(27, 4, 5)) == "27:04:05",
                 "Linux build elapsed time formats runs longer than a day");
+            string nupRoot = Path.Combine(root, "nup tools");
+            Directory.CreateDirectory(nupRoot);
+            string baseFile = Path.Combine(nupRoot, "base file.xci");
+            string updateFile = Path.Combine(nupRoot, "update file.nsp");
+            string dlcFile = Path.Combine(nupRoot, "DLC file.nsp");
+            string keysFile = Path.Combine(nupRoot, "prod.keys");
+            string outputFile = Path.Combine(nupRoot, "output file.nup");
+            foreach (string file in new[] { baseFile, updateFile, dlcFile, keysFile }) File.WriteAllText(file, "");
+            Check(NupPacking.Validate(nupRoot, baseFile, updateFile, "", keysFile, outputFile)?.Contains("packing tools") == true &&
+                NupPacking.Validate(nupRoot, baseFile, updateFile, "missing", keysFile, outputFile)?.Contains("DLC") == true &&
+                NupPacking.Validate(nupRoot, baseFile, updateFile, "", "", outputFile)?.Contains("prod.keys") == true,
+                "Linux NUP packing reports missing tools, DLC and keys");
+            foreach (string file in new[] { Install.Python(nupRoot), Path.Combine(nupRoot, "tools", "pack_nup.py"),
+                Path.Combine(nupRoot, "toolchain", "hactool", "hactool") })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.WriteAllText(file, "");
+            }
+            Check(NupPacking.Validate(nupRoot, baseFile, updateFile, dlcFile, keysFile, outputFile) == null &&
+                NupPacking.Arguments(outputFile, baseFile, updateFile, dlcFile, keysFile, true).SequenceEqual(
+                    new[] { Path.Combine("tools", "pack_nup.py"), outputFile, "--base", baseFile, "--update", updateFile,
+                        "--keys", keysFile, "--dlc", dlcFile, "--compress" }) &&
+                !NupPacking.Arguments(outputFile, baseFile, updateFile, "", keysFile, false)
+                    .Any(arg => arg is "--dlc" or "--compress"),
+                "Linux NUP packing preserves paths and optional arguments");
+            string[] nupStages = ["Reading base game and update...", "Extracting the base RomFS...",
+                "Merging the update RomFS...", "Extracting the merged update RomFS...", "Reading DLC 1...",
+                "Writing 3 NUP titles...", "Cleaning up temporary files..."];
+            Check(nupStages.All(stage => NupPacking.Stage("[14:16:50] " + stage) == stage) &&
+                NupPacking.Stage("[14:16:50] Extracting a file") == null,
+                "Linux NUP packing displays stages rather than ordinary log lines");
             var timingLines = new List<string>();
             Install.WriteTiming(root, "self_check", 1234, "completed", timingLines.Add);
             Check(timingLines.SequenceEqual(["TIMING phase=self_check duration_ms=1234 outcome=completed"]) &&

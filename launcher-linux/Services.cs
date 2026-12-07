@@ -111,6 +111,43 @@ sealed class InputProblemException(string input, string reason) : IOException(re
     public string Input { get; } = input;
 }
 
+static class NupPacking
+{
+    public static string? Validate(string root, string basePath, string update, string dlc, string keys, string output)
+    {
+        if (string.IsNullOrWhiteSpace(root)) return "Choose an installation folder in Setup first.";
+        if (!File.Exists(basePath)) return "Choose a valid base game file.";
+        if (!File.Exists(update)) return "Choose a valid update file.";
+        if (dlc.Length > 0 && !File.Exists(dlc)) return "The DLC file was not found.";
+        if (!File.Exists(keys)) return "Choose your prod.keys on the Setup page.";
+        if (string.IsNullOrWhiteSpace(output)) return "Choose an output NUP file.";
+        if (!File.Exists(Install.Python(root)) || !File.Exists(Path.Combine(root, "tools", "pack_nup.py")) ||
+            !File.Exists(Path.Combine(root, "toolchain", "hactool", "hactool")))
+            return "The packing tools are missing from the installation. Run Install / update / repair in Setup first.";
+        return null;
+    }
+
+    public static List<string> Arguments(string output, string basePath, string update, string dlc, string keys, bool compress)
+    {
+        var args = new List<string> { Path.Combine("tools", "pack_nup.py"), output, "--base", basePath, "--update", update, "--keys", keys };
+        if (dlc.Length > 0) args.AddRange(["--dlc", dlc]);
+        if (compress) args.Add("--compress");
+        return args;
+    }
+
+    public static string? Stage(string line)
+    {
+        string message = line.Length > 11 && line[0] == '[' && line[9] == ']' && line[10] == ' '
+            ? line[11..] : line;
+        if (message is "Reading base game and update..." or "Extracting the base RomFS..." or
+            "Merging the update RomFS..." or "Extracting the merged update RomFS..." or "Cleaning up temporary files..." ||
+            (message.StartsWith("Reading DLC ", StringComparison.Ordinal) && message.EndsWith("...", StringComparison.Ordinal)) ||
+            (message.StartsWith("Writing ", StringComparison.Ordinal) && message.EndsWith(" NUP titles...", StringComparison.Ordinal)))
+            return message;
+        return null;
+    }
+}
+
 static class Install
 {
     // The firmware for the shared fonts: a folder of the console's system NCAs, or a .zip of one.

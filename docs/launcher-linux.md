@@ -44,6 +44,12 @@ After a successful build, **Play** starts `build/game/karpur`. The launcher also
 
 After installation, **Setup > Clean setup files** can remove the generated C, compiler/toolchain copies, and build-only source and intermediate files. It keeps the shader translator, executable and libraries, extracted game data, settings, saves, and shader caches. A later repair or update regenerates the removed build files and takes longer. The launcher package contains the build tools, so this can be done offline while that launcher is available; downloading the launcher again requires Internet access.
 
+## Pack a NUP
+
+After **Install / update / repair** has prepared the installation files, choose **Tools > Pack NUP**. Select your base XCI or NSP, its update NSP, an optional DLC NSP, and an output path. The tool uses the `prod.keys` selected in Setup and optionally compresses the archive with zstd. It shows the current packing stage, elapsed time, and log without a percentage. Leave the launcher open until packing finishes.
+
+Packing needs substantial free space in the installation folder and beside the output. A successful pack saves a `.log` beside the NUP if that log does not already exist. **Clean setup files** removes the packing tools; run **Install / update / repair** to restore them. The Linux interface and real-game packing have not yet been tested: keep your original files and test the NUP before relying on it.
+
 ## RecompLauncher
 
 The Linux release includes `recomplauncher.json` both at the AppImage root and beside the folder-package launcher. RecompLauncher takes an XCI or NSP with `prod.keys`, or a NUP without them (a NUP is unencrypted; `prod.keys` are asked for only if DLC is chosen too), the update for an XCI or NSP, and optional DLC. A RecompLauncher with the "other" input role (elripalda/RecompLauncher#861) also asks for the optional firmware, a folder or a `.zip`; older versions don't show it, and an NSP or NUP then builds with the free fonts. A firmware without the system font titles stops the setup with `wrong-input firmware <reason>`, so RecompLauncher asks for it again.

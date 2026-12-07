@@ -28,11 +28,13 @@ sealed class MainWindow : Window
     readonly TextBlock status = Text("Ready", 13, "#AFA9C9");
     readonly TextBlock elapsedStatus = Text("", 13, "#AFA9C9");
     readonly TextBox details = new() { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 280 };
+    readonly TextBox packLog = new() { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 200 };
     readonly ProgressBar progress = new() { Height = 4, Minimum = 0, Maximum = 100 };
     readonly List<Button> navigation = [];
     readonly List<Action> navigationPages = [];
     readonly List<string> log = [];
     readonly List<Control> operations = [];
+    readonly List<Control> packFields = [];
     readonly Canvas padLayer = new() { IsHitTestVisible = false };
     // The ring that marks the control the pad (or the keyboard) is on: keyboard focus alone is invisible on the
     // page's custom-styled controls, so pad users could not see which row the stick had reached (the Windows
@@ -56,6 +58,10 @@ sealed class MainWindow : Window
     long padRepeatAt;
     bool busy;
     bool buildComplete;
+    bool packing;
+    bool packInitialized;
+    string packBase = "", packUpdate = "", packDlc = "", packOutput = "";
+    bool packCompress;
 
     static TextBlock Text(string text, double size = 15, string color = "#F0ECFF") => new()
     {
@@ -102,7 +108,7 @@ sealed class MainWindow : Window
         sidebar.Children.Add(new Border { Height = 26 });
         foreach (var (title, render) in new (string, Action)[] {
             ("Home", Home), ("Setup", Setup), ("Settings", Settings), ("Controls", Controls),
-            ("Saves", Saves), ("Update", UpdatePage), ("Logs", Logs) })
+            ("Saves", Saves), ("Update", UpdatePage), ("Logs", Logs), ("Tools", Tools) })
         {
             int index = navigation.Count;
             var button = new Button { Content = title, HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -123,7 +129,11 @@ sealed class MainWindow : Window
         padCursor.BorderBrush = Brush.Parse(Scarlet() ? "#E26077" : "#9C75F4");
         AddHandler(Control.GotFocusEvent, (_, e) => TrackPadCursor(e.Source as Control));
         var root = new Grid { ColumnDefinitions = new ColumnDefinitions("238,*"), RowDefinitions = new RowDefinitions("*,Auto") };
-        root.Children.Add(new Border { Background = Brush.Parse("#1B1728"), Child = sidebar });
+        root.Children.Add(new Border { Background = Brush.Parse("#1B1728"), Child = new ScrollViewer
+        {
+            Content = sidebar, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        } });
         contentScroll.Content = page;
         contentScroll.Margin = new Thickness(32, 30, 32, 20);
         contentScroll.HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled;
@@ -140,7 +150,9 @@ sealed class MainWindow : Window
         footer.Margin = new Thickness(270, 12, 32, 20);
         Grid.SetRow(footer, 1); Grid.SetColumnSpan(footer, 2); root.Children.Add(footer);
         Content = root;
-        Closing += (_, e) => { if (busy) { e.Cancel = true; Report("Cancel the build and wait for it to stop before closing the launcher."); } };
+        Closing += (_, e) => { if (busy) { e.Cancel = true; Report(packing
+            ? "Wait for NUP packing to finish before closing the launcher."
+            : "Cancel the build and wait for it to stop before closing the launcher."); } };
         Closing += (_, e) =>
         {
             if (e.Cancel) return;
@@ -197,7 +209,7 @@ sealed class MainWindow : Window
         if (smoke) Opened += async (_, _) =>
         {
             foreach (var (name, show) in new (string, Action)[] { ("home", Home), ("setup", Setup),
-                ("settings", Settings), ("controls", Controls), ("update", UpdatePage), ("saves", Saves),
+                ("settings", Settings), ("controls", Controls), ("update", UpdatePage), ("saves", Saves), ("tools", Tools),
                 ("complete", () => { buildComplete = true; progress.IsVisible = false; Logs(); }) })
             {
                 show();
@@ -678,6 +690,142 @@ sealed class MainWindow : Window
                 Text("Remove generated code, compiler files, and build-only source files. The game, game data, settings, saves, and shader caches stay.", 14, "#C1B7D1"),
                 Action("Clean setup files", ConfirmCleanupBuildFiles))));
         Page("Setup", "Build your game on Linux", sections.ToArray());
+    }
+
+    void Tools()
+    {
+        SelectNavigation(7);
+        packFields.Clear();
+        if (!packInitialized)
+        {
+            packBase = state.Base;
+            packUpdate = state.Update;
+            packDlc = state.Dlc;
+            packInitialized = true;
+        }
+        Control FileRow(string title, string initial, bool output, Action<string> save, out TextBox box, params string[] extensions)
+        {
+            var input = new TextBox { Text = initial, Watermark = title, IsEnabled = !busy, MinWidth = 100 };
+            box = input;
+            packFields.Add(input);
+            input.TextChanged += (_, _) => save(input.Text ?? "");
+            var browse = Action("Browse …", async () =>
+            {
+                string? path;
+                if (output)
+                {
+                    var selected = await StorageProvider.SaveFilePickerAsync(new()
+                    {
+                        Title = title, SuggestedFileName = "game.nup", DefaultExtension = "nup",
+                        FileTypeChoices = [new(title) { Patterns = ["*.nup"] }],
+                    });
+                    path = selected?.Path.LocalPath;
+                }
+                else
+                {
+                    var selected = await StorageProvider.OpenFilePickerAsync(new()
+                    {
+                        Title = title, AllowMultiple = false,
+                        FileTypeFilter = [new(title) { Patterns = extensions.Select(e => "*." + e).ToArray() }],
+                    });
+                    path = selected.FirstOrDefault()?.Path.LocalPath;
+                }
+                if (path != null) input.Text = path;
+            });
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10 };
+            row.Children.Add(input);
+            Grid.SetColumn(browse, 1);
+            row.Children.Add(browse);
+            return Stack(Text(title, 13, "#C1B7D1"), row);
+        }
+
+        var baseRow = FileRow("Base game (.xci or .nsp)", packBase, false, value => packBase = value, out var baseBox, "xci", "nsp");
+        var updateRow = FileRow("Update (.nsp)", packUpdate, false, value => packUpdate = value, out var updateBox, "nsp");
+        var dlcRow = FileRow("DLC (.nsp, optional)", packDlc, false, value => packDlc = value, out var dlcBox, "nsp");
+        var outputRow = FileRow("Output NUP", packOutput, true, value => packOutput = value, out var outputBox, "nup");
+        var compress = new CheckBox { Content = "Compress with zstd", IsChecked = packCompress, IsEnabled = !busy };
+        compress.IsCheckedChanged += (_, _) => packCompress = compress.IsChecked == true;
+        packFields.Add(compress);
+        if (packLog.Parent is Border old) old.Child = null;
+        Page("Tools", "Pack a standard NUP archive",
+            Card(Stack(Text("Pack NUP", 20),
+                Text("Uses the installation folder and prod.keys selected in Setup. Packing needs substantial free space and can take a long time.", 14, "#C1B7D1"),
+                baseRow, updateRow, dlcRow, outputRow, compress,
+                Action("Pack NUP", () => PackNup(baseBox.Text?.Trim() ?? "", updateBox.Text?.Trim() ?? "",
+                    dlcBox.Text?.Trim() ?? "", outputBox.Text?.Trim() ?? "", compress.IsChecked == true), true))),
+            Card(packLog));
+    }
+
+    async Task PackNup(string basePath, string update, string dlc, string output, bool compress)
+    {
+        if (busy) return;
+        string? problem = NupPacking.Validate(state.Target, basePath, update, dlc, state.Keys, output);
+        if (problem != null) throw new IOException(problem);
+        string root = Path.GetFullPath(state.Target);
+        basePath = Path.GetFullPath(basePath);
+        update = Path.GetFullPath(update);
+        if (dlc.Length > 0) dlc = Path.GetFullPath(dlc);
+        output = Path.GetFullPath(output);
+        string keys = Path.GetFullPath(state.Keys);
+        var args = NupPacking.Arguments(output, basePath, update, dlc, keys, compress);
+        var elapsedWatch = Stopwatch.StartNew();
+        var elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        void UpdateElapsed() => elapsedStatus.Text = $"Elapsed: {FormatElapsed(elapsedWatch.Elapsed)}";
+        elapsedTimer.Tick += (_, _) => UpdateElapsed();
+        UpdateElapsed();
+        elapsedTimer.Start();
+        busy = true;
+        packing = true;
+        foreach (Control c in operations) c.IsEnabled = false;
+        foreach (Control c in packFields) c.IsEnabled = false;
+        foreach (TextBox c in inputs.Values) c.IsEnabled = false;
+        progress.IsVisible = true;
+        progress.IsIndeterminate = true;
+        packLog.Text = "";
+        void PackLine(string line)
+        {
+            packLog.Text += line + Environment.NewLine;
+            packLog.CaretIndex = packLog.Text.Length;
+            AppendLog(line);
+            if (NupPacking.Stage(line) is string stage) status.Text = stage;
+        }
+        status.Text = "Starting NUP packing...";
+        PackLine("Starting NUP packing...");
+        try
+        {
+            await Install.Run(Install.Python(root), args, root,
+                line => Dispatcher.UIThread.Invoke(() => PackLine(line)), CancellationToken.None);
+            PackLine("NUP packing completed successfully.");
+            status.Text = "NUP packed successfully.";
+            string logPath = Path.ChangeExtension(output, ".log");
+            try
+            {
+                using var file = new FileStream(logPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+                using var writer = new StreamWriter(file);
+                await writer.WriteAsync(packLog.Text);
+                PackLine("Log saved to: " + logPath);
+            }
+            catch (IOException e) { PackLine("NUP created, but the log could not be saved: " + e.Message); }
+            catch (UnauthorizedAccessException e) { PackLine("NUP created, but the log could not be saved: " + e.Message); }
+        }
+        catch (Exception e)
+        {
+            PackLine("NUP packing failed: " + e.Message);
+            status.Text = "NUP packing failed. See the packing log for details.";
+        }
+        finally
+        {
+            elapsedTimer.Stop();
+            elapsedWatch.Stop();
+            UpdateElapsed();
+            busy = false;
+            packing = false;
+            foreach (Control c in operations) c.IsEnabled = true;
+            foreach (Control c in packFields) c.IsEnabled = true;
+            foreach (TextBox c in inputs.Values) c.IsEnabled = true;
+            progress.IsVisible = false;
+            progress.IsIndeterminate = false;
+        }
     }
 
     async Task ConfirmCleanupBuildFiles()
@@ -1186,13 +1334,17 @@ sealed class MainWindow : Window
     {
         if (!message.StartsWith("PERCENT ") && !message.StartsWith("DONE ") && !message.StartsWith("TIMING "))
             status.Text = message.StartsWith("LOG ") ? message[4..] : message;
+        AppendLog(message);
+        if (message.StartsWith("PERCENT ") && int.TryParse(message[8..], out int pct))
+        { progress.IsIndeterminate = false; progress.Value = Math.Clamp(pct, 0, 100); }
+        if (message.StartsWith("STEP ")) progress.IsIndeterminate = true;
+    }
+    void AppendLog(string message)
+    {
         log.Add(message);
         if (log.Count > 600) log.RemoveRange(0, log.Count - 600);
         details.Text = string.Join(Environment.NewLine, log);
         details.CaretIndex = details.Text.Length;
-        if (message.StartsWith("PERCENT ") && int.TryParse(message[8..], out int pct))
-        { progress.IsIndeterminate = false; progress.Value = Math.Clamp(pct, 0, 100); }
-        if (message.StartsWith("STEP ")) progress.IsIndeterminate = true;
     }
 }
 

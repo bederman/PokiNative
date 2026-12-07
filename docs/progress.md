@@ -1,5 +1,13 @@
 # Progress
 
+## Add Linux NUP builder (2026-12-07)
+
+- Added **Tools > Pack NUP** to [launcher-linux/MainWindow.cs](../launcher-linux/MainWindow.cs), using the installation folder and Setup `prod.keys` with a base game, update, optional DLC, output and optional zstd compression. It displays the current stage, elapsed time and log without a percentage, keeps packing running until completion, and saves a log beside the NUP without overwriting an existing log. Missing setup tools are reported with repair instructions. [launcher-linux/Services.cs](../launcher-linux/Services.cs) validates inputs and constructs the shared Python packer's arguments; [launcher-linux/SelfCheck.cs](../launcher-linux/SelfCheck.cs) checks validation, arguments, stages and packaged sources.
+- Updated [docs/launcher-linux.md](./launcher-linux.md) with instructions and [docs/setup-windows.en.md](./setup-windows.en.md) to link to the Linux feature. Windows already has Pack NUP and was not changed.
+- Verification: Linux x64 and Windows-host Avalonia launcher builds succeeded with no warnings; the 51 launcher self-checks passed on Windows. The Avalonia smoke test rendered the Tools page on Windows. All 10 synthetic packer tests, the elapsed-check regression, `tools/check_launcher.py` and `tools/check_content.py` passed. AppImage source selection includes both packing scripts; `git diff --check` passed.
+- Limitations: the Linux AppImage and real-game packing have not been tested. WSL could not start because its virtual disk was missing. The Linux packing tools must first be prepared by Setup and are removed by Clean setup files.
+- Next: build the Linux AppImage and test Tools > Pack NUP on Linux with the user's own base, update and optional DLC; verify the result in PokiNative and another NUP consumer while retaining the original files.
+
 ## Fix launcher elapsed timer check (2026-12-07)
 
 - [tools/check_launcher.py](../tools/check_launcher.py) now recognizes the `internal static` elapsed formatter shared by Setup and Pack NUP, while continuing to check that Setup starts and stops its timer. [tests/test_check_launcher_elapsed.py](../tests/test_check_launcher_elapsed.py) covers both formatter visibility forms and a missing timer stop.
