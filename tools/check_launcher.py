@@ -225,7 +225,7 @@ def settings_dropdown_problems():
 
 def build_elapsed_problems():
     source = (LAUNCHER / 'MainForm.cs').read_text(encoding='utf-8')
-    build = re.search(r'async Task Build\(bool repair\)\s*\{(.*?)\n\s*static string FormatElapsed', source, re.S)
+    build = re.search(r'async Task Build\(bool repair\)\s*\{(.*?)\n\s*(?:internal\s+)?static string FormatElapsed', source, re.S)
     if not build:
         return ['Build method or elapsed formatter is missing']
     problems = []

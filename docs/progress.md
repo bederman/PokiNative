@@ -1,5 +1,12 @@
 # Progress
 
+## Fix launcher elapsed timer check (2026-12-07)
+
+- [tools/check_launcher.py](../tools/check_launcher.py) now recognizes the `internal static` elapsed formatter shared by Setup and Pack NUP, while continuing to check that Setup starts and stops its timer. [tests/test_check_launcher_elapsed.py](../tests/test_check_launcher_elapsed.py) covers both formatter visibility forms and a missing timer stop.
+- Verification: `.venv\Scripts\python.exe tools\check_launcher.py` and the focused regression test passed; Pylance reported no syntax errors. The system `python tools\check_launcher.py` passes the elapsed check but fails unrelated tool checks because that interpreter lacks `lz4` and `cryptography`.
+- Limitation: no launcher behavior changed.
+- Next: rerun the CI launcher check with this fix.
+
 ## Show Pack NUP stage and elapsed time (2026-12-07)
 
 - [launcher/PackNupDialog.cs](../launcher/PackNupDialog.cs) now shows the current packing stage instead of leaving the status at "Ready to pack NUP", and displays a running elapsed timer that stops on success or failure. It keeps the existing indeterminate progress bar; no percentage is shown. [launcher/MainForm.cs](../launcher/MainForm.cs) shares Setup's elapsed-time formatter. [tools/pack_nup.py](../tools/pack_nup.py) also logs the merged-update extraction and temporary-file cleanup stages. [tests/test_pack_nup.py](../tests/test_pack_nup.py) checks their order, and [docs/setup-windows.en.md](./setup-windows.en.md) describes the display.
