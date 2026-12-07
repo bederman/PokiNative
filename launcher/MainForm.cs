@@ -419,10 +419,11 @@ partial class MainForm : Form
         FileRow(grid, "Update (.nsp; required unless using .nup)", updateBox, () => PickFile(updateBox, "Update as NSP|*.nsp"));
         FileRow(grid, "DLC (.nsp, optional)", dlcBox, () => PickFile(dlcBox, "DLC as NSP|*.nsp"));
         FileRow(grid, "prod.keys (not needed for a .nup alone)", keysBox, () => PickFile(keysBox, "Keys|*.keys|All files|*.*"));
-        // Optional: the console's system NCAs (a folder, or a .zip typed in) for the shared fonts, when the base game is
+        // Optional: the console's system NCAs (a folder or .zip) for the shared fonts, when the base game is
         // an NSP or NUP, or an XCI converted from one, which lacks them (issue #18). Without it an NSP or NUP uses the free
         // fallback fonts.
-        FileRow(grid, "Firmware folder or .zip (optional)", firmwareBox, PickFirmware);
+        FileRow(grid, "Firmware folder or .zip (optional)", firmwareBox, PickFirmware,
+                () => PickFile(firmwareBox, "Firmware ZIP|*.zip"));
         FileRow(grid, "Target folder", targetBox, PickFolder);
 
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, BackColor = Theme.Card, Margin = new Padding(0) };
@@ -472,17 +473,34 @@ partial class MainForm : Form
         return page;
     }
 
-    static void FileRow(TableLayoutPanel grid, string label, TextBox box, Action browse)
+    static void FileRow(TableLayoutPanel grid, string label, TextBox box, Action browse, Action? browseZip = null)
     {
         int row = grid.RowCount++;
         var l = Theme.Label(label);
         l.Margin = new Padding(0, 13, 16, 0);
         grid.Controls.Add(l, 0, row);
         grid.Controls.Add(new Field(box), 1, row);
-        var b = Theme.Button("Browse", glyph: Theme.GlyphFolder);
-        b.Margin = new Padding(0, 3, 0, 3);
-        b.Click += (_, _) => browse();
-        grid.Controls.Add(b, 2, row);
+        if (browseZip == null)
+        {
+            var b = Theme.Button("Browse", glyph: Theme.GlyphFolder);
+            b.Margin = new Padding(0, 3, 0, 3);
+            b.Click += (_, _) => browse();
+            grid.Controls.Add(b, 2, row);
+            return;
+        }
+
+        var choices = new FlowLayoutPanel
+        {
+            AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = new Padding(0),
+        };
+        var folderButton = Theme.Button("Folder…", glyph: Theme.GlyphFolder);
+        folderButton.Margin = new Padding(0, 3, 6, 3);
+        folderButton.Click += (_, _) => browse();
+        var zipButton = Theme.Button("ZIP…", glyph: Theme.GlyphImport);
+        zipButton.Margin = new Padding(0, 3, 0, 3);
+        zipButton.Click += (_, _) => browseZip();
+        choices.Controls.AddRange(new Control[] { folderButton, zipButton });
+        grid.Controls.Add(choices, 2, row);
     }
 
     Control SettingsPage()
@@ -1097,7 +1115,7 @@ partial class MainForm : Form
         {
             Description = "The folder with your console's system files (.nca), e.g. an emulator's nand\\system\\Contents\\registered. " +
                           "Optional: without it an .nsp or .nup uses free fonts (no button icons); an XCI includes " +
-                          "the console's fonts. A firmware .zip can be typed into the field instead.",
+                          "the console's fonts.",
             UseDescriptionForTitle = true,
         };
         if (Directory.Exists(firmwareBox.Text)) d.InitialDirectory = firmwareBox.Text;

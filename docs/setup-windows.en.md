@@ -122,7 +122,7 @@ copy config.example.toml config.local.toml
 notepad config.local.toml
 ```
 
-Enter the **paths** to the base game, the update and `prod.keys`, and save. For a NUP package, set `update = ''`; the package supplies the game update. A NUP alone needs no `prod.keys`: you may set `prod = ''`. For NSP/NUP, you may select your firmware (folder or `.zip`) in the launcher or pass it to the setup tools. If you have no separate DLC, write `dlc = []`. Git ignores this file, so it stays with you.
+Enter the **paths** to the base game, the update and `prod.keys`, and save. For a NUP package, set `update = ''`; the package supplies the game update. A NUP alone needs no `prod.keys`: you may set `prod = ''`. For NSP/NUP, the launcher's Setup page has separate **Folder…** and **ZIP…** buttons for optional firmware; you can also pass its folder or `.zip` path to the setup tools. If you have no separate DLC, write `dlc = []`. Git ignores this file, so it stays with you.
 
 For NUP or NSP manual setup, supply your firmware folder or `.zip` when extracting the shared fonts, or skip that step to use the free fallback fonts (no button icons). For an XCI, the system fonts come from the cartridge image and no firmware argument is needed.
 

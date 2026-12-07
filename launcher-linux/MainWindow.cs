@@ -626,10 +626,10 @@ sealed class MainWindow : Window
             catch (IOException e) { Report(e.Message); }
             catch (UnauthorizedAccessException e) { Report(e.Message); }
         };
-        var browse = Action("Browse …", async () =>
+        async Task Browse(bool chooseFolder)
         {
             string? path;
-            if (folder)
+            if (chooseFolder)
             {
                 var selected = await StorageProvider.OpenFolderPickerAsync(new() { Title = title, AllowMultiple = false });
                 path = selected.FirstOrDefault()?.Path.LocalPath;
@@ -641,9 +641,19 @@ sealed class MainWindow : Window
                 path = selected.FirstOrDefault()?.Path.LocalPath;
             }
             if (path != null) { box.Text = path; save(path); state.Save(); }
-        });
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10 };
-        row.Children.Add(box); Grid.SetColumn(browse, 1); row.Children.Add(browse);
+        }
+        bool folderAndZip = folder && extensions.Length > 0;
+        var browse = Action(folderAndZip ? "Folder…" : "Browse …", () => Browse(folder));
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions(folderAndZip ? "*,Auto,Auto" : "*,Auto"), ColumnSpacing = 10 };
+        row.Children.Add(box);
+        Grid.SetColumn(browse, 1);
+        row.Children.Add(browse);
+        if (folderAndZip)
+        {
+            var zip = Action("ZIP…", () => Browse(false));
+            Grid.SetColumn(zip, 2);
+            row.Children.Add(zip);
+        }
         return Stack(Text(title, 13, "#C1B7D1"), row);
     }
     void Setup()
@@ -657,7 +667,7 @@ sealed class MainWindow : Window
                 Pick("base", "Base game (.xci, .nsp, or .nup)", state.Base, false, v => state.Base = v, "xci", "nsp", "nup"),
                 Pick("update", "Update (.nsp; required unless using .nup)", state.Update, false, v => state.Update = v, "nsp"),
                 Pick("keys", "Your console's prod.keys (not needed for a .nup alone)", state.Keys, false, v => state.Keys = v, "keys"),
-                Pick("firmware", "Firmware folder or .zip (optional; without it NSP or NUP use free fonts, no button icons)", state.Firmware, true, v => state.Firmware = v),
+                Pick("firmware", "Firmware folder or .zip (optional; without it NSP or NUP use free fonts, no button icons)", state.Firmware, true, v => state.Firmware = v, "zip"),
                 Pick("dlc", "DLC (.nsp, optional)", state.Dlc, false, v => state.Dlc = v, "nsp"))),
             Card(Stack(Text("Ready to build", 20),
                 Text("The AppImage includes the compiler, Python, and required development files. Select your own game files and allow at least 30 GB of free disk space. The first build can take a while.", 14, "#C1B7D1"))),

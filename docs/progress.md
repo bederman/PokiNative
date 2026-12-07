@@ -1,5 +1,13 @@
 # Progress
 
+## Add firmware ZIP browse buttons (2026-12-07)
+
+- The Windows Setup page previously opened only a folder picker for firmware, so users could not browse to a `.zip`; the Linux picker had the same limitation. Added separate **Folder…** and **ZIP…** buttons on both launchers, with the ZIP picker filtered to `.zip`, and updated the Windows setup guide to explain the controls. The existing firmware ZIP extraction path is unchanged.
+- Changed files: [launcher/MainForm.cs](../launcher/MainForm.cs), [launcher-linux/MainWindow.cs](../launcher-linux/MainWindow.cs), [docs/setup-windows.en.md](./setup-windows.en.md), and this progress record.
+- Verification: Windows and Linux launcher `dotnet build` succeeded; `git diff --check` passed; `.venv\Scripts\python.exe tests\test_extract_fonts.py` passed using synthetic folder and ZIP fixtures. The Windows build has one pre-existing CA2024 warning in `launcher/PackNupDialog.cs`.
+- Limitation: the picker controls have not been manually exercised in either packaged launcher.
+- Next: test choosing a firmware ZIP from the Setup page in both launchers.
+
 ## Add skip-big-reads rule for progress.md (2026-12-07)
 
 - Added a rule that agents must not read all of `docs/progress.md` (about 470 KB); they read only the top entries with `view_range` and use `grep` for older topics. Changed files: [.github/AGENT-RULES.md](../.github/AGENT-RULES.md) (Session Startup and Token Efficiency), [CLAUDE.md](../CLAUDE.md), [.github/copilot-instructions.md](../.github/copilot-instructions.md), and this progress record.
