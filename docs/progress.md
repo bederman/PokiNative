@@ -1,5 +1,21 @@
 # Progress
 
+## Investigate FSR 3 frame generation dependency (2026-12-07)
+
+- Frame generation was not implemented. AMD's frame-interpolation effect requires optical-flow vectors and scene-change resources; the vendored FSR SDK contains only `ffx_opticalflow.h`, not its component implementation or shader accessors. The incomplete prototype was removed rather than leave an opt-in setting that could dispatch invalid resources.
+- Changed: this progress entry only; no runtime or launcher behavior changed.
+- Verification: searched the vendored SDK for optical-flow files and API references; both searches found only the host header. The earlier native syntax-check attempt stopped because Clang is unavailable. No native build, launcher build or gameplay test was performed.
+- Limitations: FSR 3.1.4 frame generation remains unimplemented; Windows/Linux stability is unverified.
+- Next: integrate a compatible, licensed FfxOpticalflow implementation and shader accessors, then build and test the native runtime on Windows and Linux before exposing the setting.
+
+## Investigate local Mystery Gift support (2026-12-07)
+
+- The maintainer chose player-supplied local gift files rather than automatic downloads. No Mystery Gift implementation or runtime behavior changed.
+- Reviewed [ZA Recomp's Mystery Gift documentation](https://github.com/Hexveil404/PokeZ-ARecomp/blob/fefec268d064beac420c117c9e78929d999b3dd9/README.md#mystery-gift) and its game-specific login hook and BCAT delivery cache. Its approach cannot be copied directly to Scarlet/Violet: [runtime/ov_offline.c](../runtime/ov_offline.c) reports network and BCAT services unavailable, and the corresponding Scarlet/Violet login and gift flow has not been identified. Scarlet/Violet uses WC9 cards of 0x2C8 bytes according to [PKHeX's WC9 format](https://github.com/kwsch/PKHeX/blob/master/PKHeX.Core/MysteryGifts/WC9.cs), but matching card size alone does not establish delivery compatibility.
+- Verification: source and documentation review only; no gameplay test was performed.
+- Limitations: local gift delivery, supported game versions, save safety and in-game redemption remain unverified. Official online services and code redemption are not part of the selected approach.
+- Next: back up the save, attempt Poké Portal > Mystery Gift > Get via Internet, and record the game/update version, displayed error and `offline:` lines from that run's `build/game/logs/karpur.log`. These lines are logged only on the first call of each stub, so further targeted diagnostics may be needed. Share no game files, gift files, saves, keys or game bytes.
+
 ## Match the Windows NUP dialog to Linux (2026-12-07)
 
 - Redesigned [launcher/PackNupDialog.cs](../launcher/PackNupDialog.cs) to match the Linux Tools page: stacked input rows, matching dark rounded cards and buttons, compression and Pack NUP controls, a scrollable log, and a persistent stage and elapsed-time footer. The standalone Windows dialog keeps its Cancel button and existing packing behavior. The local colors match Linux, including the Scarlet accent; the rest of the Windows launcher and the already-matching Linux page are unchanged.
