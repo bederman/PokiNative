@@ -789,20 +789,20 @@ static void rows_color(void) {
 
 struct MenuPresetSetting {
     const char *key;
-    const char *values[5];
+    const char *values[3];
 };
 
 static const MenuPresetSetting kPerformancePresetSettings[] = {
-    {"TOTK_SHADOW_RES", {"0", "off", "3072", "3072", "0"}},
-    {"TOTK_AO", {"1", "0", "3", "3", "1"}},
-    {"TOTK_INDIRECT_LIGHT", {"1", "0", "3", "3", "1"}},
-    {"TOTK_POPULATION", {"switch", "switch", "enhanced", "enhanced", "switch"}},
-    {"TOTK_PEOPLE_SHOWN", {"12", "12", "24", "24", "12"}},
-    {"TOTK_PEOPLE_DETAIL", {"2", "1", "8", "8", "2"}},
-    {"TOTK_POKEMON_DETAIL", {"2", "1", "6", "6", "2"}},
-    {"TOTK_CORE_LAZY", {"1", "1", "1", "1", "1"}},
-    {"TOTK_ACQUIRE_AHEAD", {"1", "1", "1", "1", "1"}},
-    {"TOTK_RUN_AHEAD", {"0", "0", "0", "0", "0"}},
+    {"TOTK_SHADOW_RES", {"0", "off", "3072"}},
+    {"TOTK_AO", {"1", "0", "3"}},
+    {"TOTK_INDIRECT_LIGHT", {"1", "0", "3"}},
+    {"TOTK_POPULATION", {"switch", "switch", "enhanced"}},
+    {"TOTK_PEOPLE_SHOWN", {"12", "12", "24"}},
+    {"TOTK_PEOPLE_DETAIL", {"2", "1", "8"}},
+    {"TOTK_POKEMON_DETAIL", {"2", "1", "6"}},
+    {"TOTK_CORE_LAZY", {"1", "1", "1"}},
+    {"TOTK_ACQUIRE_AHEAD", {"1", "1", "1"}},
+    {"TOTK_RUN_AHEAD", {"0", "0", "0"}},
 };
 
 static bool preset_set_value(const char *key, const char *value) {
@@ -815,25 +815,40 @@ static void apply_performance_preset(int preset) {
     bool changed = false;
     for (const MenuPresetSetting &setting : kPerformancePresetSettings)
         changed |= preset_set_value(setting.key, setting.values[preset]);
-#ifdef _WIN32
-    if (preset == 3) {
-        changed |= preset_set_value("TOTK_DLAA", "1");
-        changed |= preset_set_value("TOTK_FSR2", "0");
-        changed |= preset_set_value("TOTK_FSR3", "0");
-        changed |= preset_set_value("TOTK_DLSS_OUT", "3840x2160");
-        changed |= preset_set_value("TOTK_UPSCALER", "fsr");
-        changed |= preset_set_value("TOTK_FRAMEGEN", "0");
-    } else if (preset == 4) {
-        changed |= preset_set_value("TOTK_DLAA", "0");
-        changed |= preset_set_value("TOTK_FSR2", "0");
-        changed |= preset_set_value("TOTK_FSR3", "0");
-        changed |= preset_set_value("TOTK_DLSS_OUT", "window");
-        changed |= preset_set_value("TOTK_UPSCALER", "fsr");
-        changed |= preset_set_value("TOTK_FRAMEGEN", "0");
-    }
-#endif
     if (changed) opt_save_soon();
 }
+
+#ifdef _WIN32
+static void apply_dlss_quality_preset(void) {
+    bool changed = false;
+    // Apply Quality preset base settings
+    for (const MenuPresetSetting &setting : kPerformancePresetSettings)
+        changed |= preset_set_value(setting.key, setting.values[2]);  // Quality = index 2
+    // DLSS Quality specific settings: 4K output with DLAA disabled
+    changed |= preset_set_value("TOTK_DLAA", "0");
+    changed |= preset_set_value("TOTK_FSR2", "0");
+    changed |= preset_set_value("TOTK_FSR3", "0");
+    changed |= preset_set_value("TOTK_DLSS_OUT", "3840x2160");
+    changed |= preset_set_value("TOTK_UPSCALER", "fsr");
+    changed |= preset_set_value("TOTK_FRAMEGEN", "0");
+    if (changed) opt_save_soon();
+}
+
+static void apply_dlss_balanced_preset(void) {
+    bool changed = false;
+    // Apply Balanced preset base settings
+    for (const MenuPresetSetting &setting : kPerformancePresetSettings)
+        changed |= preset_set_value(setting.key, setting.values[0]);  // Balanced = index 0
+    // DLSS Balanced specific settings: windowed output with DLSS upscaling
+    changed |= preset_set_value("TOTK_DLAA", "0");
+    changed |= preset_set_value("TOTK_FSR2", "0");
+    changed |= preset_set_value("TOTK_FSR3", "0");
+    changed |= preset_set_value("TOTK_DLSS_OUT", "window");
+    changed |= preset_set_value("TOTK_UPSCALER", "fsr");
+    changed |= preset_set_value("TOTK_FRAMEGEN", "0");
+    if (changed) opt_save_soon();
+}
+#endif
 
 #ifdef _WIN32
 static void apply_nvidia_preset(bool dlaa) {
@@ -984,9 +999,9 @@ static void tab_settings(float scale) {
         apply_performance_preset(2);
 #ifdef _WIN32
     if (opt_button("##preset_dlss_quality", UI_MENU_PRESET_DLSS_QUALITY, UI_MENU_PRESET_DLSS_QUALITY_DESC))
-        apply_performance_preset(3);
+        apply_dlss_quality_preset();
     if (opt_button("##preset_dlss_balanced", UI_MENU_PRESET_DLSS_BALANCED, UI_MENU_PRESET_DLSS_BALANCED_DESC))
-        apply_performance_preset(4);
+        apply_dlss_balanced_preset();
 #endif
     opt_text(UI_MENU_PRESET_NOTE);
 

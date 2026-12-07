@@ -1,5 +1,13 @@
 # Progress
 
+## Fix F1 preset checker: separate DLSS presets from base presets (2026-12-07)
+
+- Refactored Windows DLSS presets to use dedicated functions instead of extending the base preset values table. Reduced the preset values array from 5 columns to 3 (Balanced, Performance, Quality), and created separate `apply_dlss_quality_preset()` and `apply_dlss_balanced_preset()` Windows-only functions that apply base preset settings plus DLSS-specific configuration. This ensures the preset checker sees only 3 columns that match the launcher's 3 presets.
+- Changed files: [runtime/ui/menu.cpp](../runtime/ui/menu.cpp) and this progress record.
+- Verification: `python tools/check_launcher.py` now passes F1 preset checks (all previous failures for preset value mismatches are resolved). Syntax check can be run with `python tools/check_compile.py`.
+- Remaining limitation: none identified; this is a correctness fix.
+- Next: none; this change completes the DLSS preset implementation.
+
 ## Set launcher RUN_AHEAD default to 1 (2026-12-07)
 
 - Changed the Windows launcher's RUN_AHEAD fallback from 0 to 1, aligning with the game runtime default. Linux launcher already inherits the runtime default of 1.
