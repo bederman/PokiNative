@@ -50,34 +50,40 @@ class PackNupDialog : Form
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         // Base game
-        layout.Controls.Add(new Label { Text = "Base Game (XCI or NSP):", AutoSize = true }, 0, 0);
+        layout.Controls.Add(Theme.Label("Base Game (XCI or NSP):", muted: false), 0, 0);
+        var basePanel = new Panel { Dock = DockStyle.Fill };
         baseBox = Theme.TextBox();
-        layout.Controls.Add(baseBox, 1, 0);
+        basePanel.Controls.Add(baseBox);
+        layout.Controls.Add(basePanel, 1, 0);
         browseBaseButton = Theme.Button("Browse...", glyph: "");
         browseBaseButton.Click += (_, _) => BrowseFile(baseBox, "Game files|*.xci;*.nsp");
         layout.Controls.Add(browseBaseButton, 2, 0);
 
         // Update
-        layout.Controls.Add(new Label { Text = "Update (NSP):", AutoSize = true }, 0, 1);
+        layout.Controls.Add(Theme.Label("Update (NSP):", muted: false), 0, 1);
+        var updatePanel = new Panel { Dock = DockStyle.Fill };
         updateBox = Theme.TextBox();
-        layout.Controls.Add(updateBox, 1, 1);
+        updatePanel.Controls.Add(updateBox);
+        layout.Controls.Add(updatePanel, 1, 1);
         browseUpdateButton = Theme.Button("Browse...", glyph: "");
         browseUpdateButton.Click += (_, _) => BrowseFile(updateBox, "NSP files|*.nsp");
         layout.Controls.Add(browseUpdateButton, 2, 1);
 
         // Output path
-        layout.Controls.Add(new Label { Text = "Output NUP:", AutoSize = true }, 0, 2);
+        layout.Controls.Add(Theme.Label("Output NUP:", muted: false), 0, 2);
+        var outputPanel = new Panel { Dock = DockStyle.Fill };
         outputBox = Theme.TextBox();
-        layout.Controls.Add(outputBox, 1, 2);
+        outputPanel.Controls.Add(outputBox);
+        layout.Controls.Add(outputPanel, 1, 2);
         browseOutputButton = Theme.Button("Browse...", glyph: "");
         browseOutputButton.Click += (_, _) => BrowseFolder(outputBox);
         layout.Controls.Add(browseOutputButton, 2, 2);
 
         // DLC section
-        layout.Controls.Add(new Label { Text = "DLC Files (Optional):", AutoSize = true, Font = new Font(Font, FontStyle.Bold) }, 0, 3);
+        layout.Controls.Add(Theme.Label("DLC Files (Optional):", muted: false), 0, 3);
 
         // DLC list
-        layout.Controls.Add(new Label { Text = "Added DLC:", AutoSize = true }, 0, 4);
+        layout.Controls.Add(Theme.Label("Added DLC:", muted: false), 0, 4);
         dlcListBox = new ListBox { Height = 100, BackColor = Theme.Card, ForeColor = Theme.Text };
         var dlcListPanel = new TableLayoutPanel { ColumnCount = 1, RowCount = 1, AutoSize = false, Dock = DockStyle.Fill };
         dlcListPanel.Controls.Add(dlcListBox, 0, 0);
