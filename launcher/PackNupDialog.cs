@@ -240,10 +240,11 @@ class PackNupDialog : Form
                 BeginInvoke(() => logBox.AppendText(errors + Environment.NewLine));
             
             process.WaitForExit();
+            int exitCode = process.ExitCode;
             
             BeginInvoke(() =>
             {
-                if (process.ExitCode == 0)
+                if (exitCode == 0)
                 {
                     Log("");
                     Log("âœ“ NUP packing completed successfully!");
@@ -258,7 +259,7 @@ class PackNupDialog : Form
                 else
                 {
                     Log("");
-                    Log($"âœ— Packing failed with exit code {process.ExitCode}");
+                    Log($"âœ— Packing failed with exit code {exitCode}");
                     statusLabel.Text = "Packing failed";
                     statusLabel.ForeColor = System.Drawing.Color.Red;
                 }

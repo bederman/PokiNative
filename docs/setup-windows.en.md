@@ -12,6 +12,8 @@ This guide takes you from an empty PC to the running game, with no prior knowled
 
 **Important:** dumps, keys and the `game\` folder stay with you. Never share or upload them.
 
+The Windows launcher's **Pack NUP** tool is not yet a reliable way to create a NUP: its extraction and archive writing are incomplete. Use an existing NUP or the separate XCI/NSP inputs for setup instead.
+
 ## 1. Open a terminal
 
 Start menu → type **"Terminal"** → open *Terminal*. The tab at the top should say "PowerShell".

@@ -35,15 +35,15 @@ def log(message):
 
 def find_hactool():
     """Find hactool executable."""
-    hactool_path = Path(__file__).parent.parent / 'bin' / 'hactool'
-    if not hactool_path.exists():
-        # Try to find in PATH
-        import shutil as sh
-        result = sh.which('hactool')
-        if result:
-            return Path(result)
-        raise PackerError('hactool not found; install it or place it in bin/ directory')
-    return hactool_path
+    root = Path(__file__).resolve().parent.parent
+    executable = 'hactool.exe' if os.name == 'nt' else 'hactool'
+    for path in (root / 'toolchain' / 'hactool' / executable, root / 'bin' / executable):
+        if path.is_file():
+            return path
+    result = shutil.which('hactool')
+    if result:
+        return Path(result)
+    raise PackerError(f'hactool not found at {root / "toolchain" / "hactool" / executable} or in PATH; repair Setup')
 
 
 def extract_title(container_path, keys_path, temp_dir):

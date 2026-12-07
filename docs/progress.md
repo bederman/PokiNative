@@ -1,5 +1,12 @@
 # Progress
 
+## Fix Pack NUP process failure reporting (2026-12-07)
+
+- [launcher/PackNupDialog.cs](../launcher/PackNupDialog.cs) captures the Python process exit code before disposing the process, so the queued Windows UI callback can report failure without the "No process is associated with this object" exception. [tools/pack_nup.py](../tools/pack_nup.py) now checks the Setup-bundled `toolchain/hactool` executable, then the existing `bin` and PATH fallbacks; [tests/test_pack_nup.py](../tests/test_pack_nup.py) covers discovery. [docs/setup-windows.en.md](./setup-windows.en.md) warns that Pack NUP is not yet reliable.
+- Verification: Windows launcher `dotnet build --no-restore` succeeded with the pre-existing CA2024 warning; the three synthetic hactool discovery tests and existing NUP reader and setup tests passed; Pylance reported no syntax errors in the packer or its new test; `git diff --check` passed. No game files or keys were used.
+- Limitations: the Windows dialog has not been exercised interactively. Finding hactool does not complete the packer: it passes XCI/NSP containers as NCAs, does not obtain the Setup key path, and its archive writer and compression remain incomplete. Linux has no Pack NUP dialog.
+- Next: implement and test container extraction and valid NUP writing before relying on Pack NUP; retest failure reporting in a packaged Windows launcher.
+
 ## Add firmware ZIP browse buttons (2026-12-07)
 
 - The Windows Setup page previously opened only a folder picker for firmware, so users could not browse to a `.zip`; the Linux picker had the same limitation. Added separate **Folder…** and **ZIP…** buttons on both launchers, with the ZIP picker filtered to `.zip`, and updated the Windows setup guide to explain the controls. The existing firmware ZIP extraction path is unchanged.
