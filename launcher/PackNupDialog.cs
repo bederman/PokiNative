@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -23,8 +23,11 @@ class PackNupDialog : Form
     private Label statusLabel;
     private CancellationTokenSource? cancellationTokenSource;
 
-    public PackNupDialog()
+    private readonly string root;
+
+    public PackNupDialog(string target)
     {
+        root = Builder.Root(target);
         Text = "Pack NUP Archive";
         Width = 900;
         Height = 800;
@@ -188,14 +191,16 @@ class PackNupDialog : Form
             if (compress)
                 args.Append("--compress ");
             
-            // Find Python
-            string pythonPath = FindPython();
-            if (string.IsNullOrEmpty(pythonPath))
-                throw new Exception("Python not found; ensure Python 3.11+ is installed");
+            // Same Python and tools folder the Mods page uses
+            string pythonPath = Builder.IsSourceRoot(root)
+                ? Path.Combine(root, ".venv", "Scripts", "python.exe")
+                : Path.Combine(root, "python", "python.exe");
+            if (!File.Exists(pythonPath))
+                throw new Exception("Python is missing in the game folder: press Repair in Setup.");
             
-            string toolPath = Path.Combine(Path.GetDirectoryName(pythonPath) ?? "", "..", "tools", "pack_nup.py");
+            string toolPath = Path.Combine(root, "tools", "pack_nup.py");
             if (!File.Exists(toolPath))
-                toolPath = "tools/pack_nup.py";
+                throw new Exception($"tools\\pack_nup.py not found in {root}: press Update or Repair in Setup.");
             
             Log($"Python: {pythonPath}");
             Log($"Tool: {toolPath}");
@@ -203,8 +208,9 @@ class PackNupDialog : Form
             Log("");
             
             // Run Python tool
-            var psi = new ProcessStartInfo(pythonPath, $"{toolPath} {args}")
+            var psi = new ProcessStartInfo(pythonPath, $"\"{toolPath}\" {args}")
             {
+                WorkingDirectory = root,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -240,7 +246,7 @@ class PackNupDialog : Form
                 if (process.ExitCode == 0)
                 {
                     Log("");
-                    Log("✓ NUP packing completed successfully!");
+                    Log("âœ“ NUP packing completed successfully!");
                     statusLabel.Text = "NUP packed successfully";
                     statusLabel.ForeColor = System.Drawing.Color.LimeGreen;
                     
@@ -252,7 +258,7 @@ class PackNupDialog : Form
                 else
                 {
                     Log("");
-                    Log($"✗ Packing failed with exit code {process.ExitCode}");
+                    Log($"âœ— Packing failed with exit code {process.ExitCode}");
                     statusLabel.Text = "Packing failed";
                     statusLabel.ForeColor = System.Drawing.Color.Red;
                 }
@@ -278,7 +284,7 @@ class PackNupDialog : Form
         {
             BeginInvoke(() =>
             {
-                Log($"✗ Error: {e.Message}");
+                Log($"âœ— Error: {e.Message}");
                 statusLabel.Text = "Error occurred";
                 statusLabel.ForeColor = System.Drawing.Color.Red;
                 progressBar.Visible = false;
@@ -286,40 +292,6 @@ class PackNupDialog : Form
                 cancelButton.Enabled = true;
             });
         }
-    }
-
-    private string? FindPython()
-    {
-        // Try common Python installations
-        var candidates = new[]
-        {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Python314", "python.exe"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Python313", "python.exe"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Python", "Python314", "python.exe"),
-            "python",
-        };
-
-        foreach (var candidate in candidates)
-        {
-            if (File.Exists(candidate))
-                return candidate;
-            
-            // Check PATH
-            try
-            {
-                var psi = new ProcessStartInfo("where", candidate) { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true };
-                using var p = Process.Start(psi);
-                if (p != null)
-                {
-                    string result = p.StandardOutput.ReadToEnd().Trim();
-                    if (!string.IsNullOrEmpty(result))
-                        return result;
-                }
-            }
-            catch { }
-        }
-
-        return null;
     }
 
     private void Log(string message)

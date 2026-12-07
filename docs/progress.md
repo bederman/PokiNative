@@ -1,5 +1,12 @@
 # Progress
 
+## Fix Pack NUP failing to start Python (2026-12-07)
+
+- Pack NUP used `where python` output as the executable path; with several matches (WindowsApps stub plus a real install) the multi-line string was not a valid path, so the process never started. [launcher/PackNupDialog.cs](../launcher/PackNupDialog.cs) now takes the target folder, uses the launcher's own Python (`python\python.exe`, or `.venv\Scripts\python.exe` for a source root) and `tools\pack_nup.py` in that root, and runs it with the root as the working directory. Removed `FindPython()`. [launcher/MainForm.cs](../launcher/MainForm.cs) passes `targetBox.Text` to the dialog.
+- Verification: not built locally; the maintainer tests the GitHub Actions build.
+- Limitation: requires a completed Setup build so the target folder has `python\` and `tools\`; Linux launcher has no Pack NUP yet.
+- Next: rebuild, retry the pack, and report any error from `pack_nup.py` itself.
+
 ## Rebuild Pack NUP dialog and Tools page layout on the Setup page pattern (2026-12-07)
 
 - Rewrote the [PackNupDialog](../launcher/PackNupDialog.cs) constructor to match the maintainer's mockup exactly: four flat rows on the dark background (Base Game (XCI or NSP), Update (NSP), DLC Files (Optional), Output NUP), each a rounded `Field` with a `Browse...` button; then the zstd checkbox with the Log label, a large log box, and a bottom bar with the status text on the left and Pack NUP / Cancel on the right. Removed the extra Add DLC, Added DLC list and DLC title ID controls; one optional DLC file is passed to [tools/pack_nup.py](../tools/pack_nup.py), whose `--dlc-id` is now optional and read from the DLC NSP with `read_title_id()` when omitted. Fixed a crash: `progressBar` was never created, so clicking Pack NUP threw a NullReferenceException. The Tools page in [launcher/MainForm.cs](../launcher/MainForm.cs) now uses `Surface`, `CardOf` and `Header` like Setup.

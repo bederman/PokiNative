@@ -913,7 +913,7 @@ partial class MainForm : Form
         var packNupButton = Theme.Button("Pack NUP Archive", true, Theme.GlyphSetup);
         packNupButton.Click += (_, _) =>
         {
-            var dialog = new PackNupDialog();
+            var dialog = new PackNupDialog(targetBox.Text);
             dialog.ShowDialog(this);
         };
         packNupButton.Margin = new Padding(6, 0, 0, 0);
