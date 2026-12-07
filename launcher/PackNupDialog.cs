@@ -24,10 +24,12 @@ class PackNupDialog : Form
     private CancellationTokenSource? cancellationTokenSource;
 
     private readonly string root;
+    private readonly string keysPath;
 
-    public PackNupDialog(string target)
+    public PackNupDialog(string target, string keys)
     {
         root = Builder.Root(target);
+        keysPath = keys.Trim();
         Text = "Pack NUP Archive";
         Width = 900;
         Height = 800;
@@ -162,6 +164,13 @@ class PackNupDialog : Form
             return;
         }
 
+        if (!File.Exists(keysPath))
+        {
+            MessageBox.Show(this, "Choose your prod.keys on the Setup page before packing.", "Missing prod.keys",
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
         // Disable controls
         packButton.Enabled = false;
         cancelButton.Enabled = false;
@@ -170,7 +179,8 @@ class PackNupDialog : Form
 
         // Start packing in background
         cancellationTokenSource = new CancellationTokenSource();
-        _ = Task.Run(() => RunPacking(basePath, updatePath, dlcPath, outputPath, compressCheckBox.Checked, cancellationTokenSource.Token));
+        bool compress = compressCheckBox.Checked;
+        _ = Task.Run(() => RunPacking(basePath, updatePath, dlcPath, outputPath, compress, cancellationTokenSource.Token));
     }
 
     private async Task RunPacking(string basePath, string updatePath, string dlcPath, string outputPath, bool compress, CancellationToken cancellation)
@@ -184,6 +194,7 @@ class PackNupDialog : Form
             args.Append($"\"{outputPath}\" ");
             args.Append($"--base \"{basePath}\" ");
             args.Append($"--update \"{updatePath}\" ");
+            args.Append($"--keys \"{keysPath}\" ");
             
             if (dlcPath.Length > 0)
                 args.Append($"--dlc \"{dlcPath}\" ");
@@ -227,19 +238,19 @@ class PackNupDialog : Form
                 catch { }
             });
             
-            // Read output line by line
-            while (!process.StandardOutput.EndOfStream)
+            Task<string> stderr = process.StandardError.ReadToEndAsync();
+            string? line;
+            while ((line = await process.StandardOutput.ReadLineAsync()) != null)
             {
-                string? line = process.StandardOutput.ReadLine();
-                if (line != null)
-                    BeginInvoke(() => logBox.AppendText(line + Environment.NewLine));
+                string outputLine = line;
+                BeginInvoke(() => logBox.AppendText(outputLine + Environment.NewLine));
             }
             
-            string errors = process.StandardError.ReadToEnd();
+            string errors = await stderr;
             if (!string.IsNullOrEmpty(errors))
                 BeginInvoke(() => logBox.AppendText(errors + Environment.NewLine));
             
-            process.WaitForExit();
+            await process.WaitForExitAsync();
             int exitCode = process.ExitCode;
             
             BeginInvoke(() =>
@@ -247,19 +258,24 @@ class PackNupDialog : Form
                 if (exitCode == 0)
                 {
                     Log("");
-                    Log("âœ“ NUP packing completed successfully!");
+                    Log("NUP packing completed successfully!");
                     statusLabel.Text = "NUP packed successfully";
                     statusLabel.ForeColor = System.Drawing.Color.LimeGreen;
                     
                     // Save log to file
                     string logPath = Path.ChangeExtension(outputPath, ".log");
-                    File.WriteAllText(logPath, logBox.Text);
-                    Log($"Log saved to: {logPath}");
+                    try
+                    {
+                        File.WriteAllText(logPath, logBox.Text);
+                        Log($"Log saved to: {logPath}");
+                    }
+                    catch (IOException e) { Log($"NUP created, but the log could not be saved: {e.Message}"); }
+                    catch (UnauthorizedAccessException e) { Log($"NUP created, but the log could not be saved: {e.Message}"); }
                 }
                 else
                 {
                     Log("");
-                    Log($"âœ— Packing failed with exit code {exitCode}");
+                    Log($"Packing failed with exit code {exitCode}");
                     statusLabel.Text = "Packing failed";
                     statusLabel.ForeColor = System.Drawing.Color.Red;
                 }
@@ -285,7 +301,7 @@ class PackNupDialog : Form
         {
             BeginInvoke(() =>
             {
-                Log($"âœ— Error: {e.Message}");
+                Log($"Error: {e.Message}");
                 statusLabel.Text = "Error occurred";
                 statusLabel.ForeColor = System.Drawing.Color.Red;
                 progressBar.Visible = false;
@@ -297,9 +313,11 @@ class PackNupDialog : Form
 
     private void Log(string message)
     {
-        BeginInvoke(() =>
+        if (InvokeRequired)
         {
-            logBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
-        });
+            BeginInvoke(() => Log(message));
+            return;
+        }
+        logBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
     }
 }

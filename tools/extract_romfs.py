@@ -130,7 +130,7 @@ def index_romfs(path):
     return sorted(files)
 
 
-def merge(base_path, update_path, keys_path, keys, out_dir):
+def merge(base_path, update_path, keys_path, keys, out_dir, *, hactool=HACTOOL):
     base_nca, base_tickets = program_nca(base_path, keys, update=False)
     update_nca, update_tickets = program_nca(update_path, keys, update=True)
     # hactool reads the base NCA through --basenca with the same title keys as the update: a base game as NSP is
@@ -165,7 +165,7 @@ def merge(base_path, update_path, keys_path, keys, out_dir):
 
         say('Merging with hactool (verifies every hash level) ...')
         t = time.perf_counter()
-        command = [str(HACTOOL), '-x', '-y', '--disablekeywarns', '--suppresskeys', '-k', str(tmp / 'hactool.keys'),
+        command = [str(hactool), '-x', '-y', '--disablekeywarns', '--suppresskeys', '-k', str(tmp / 'hactool.keys'),
                    f'--basenca={tmp / "base.nca"}', f'--section{sections[0]}={result / "romfs.bin"}',
                    str(tmp / 'update.nca')]
         run = subprocess.run(command, env=dict(os.environ, MNG_TITLE_KEYS=str(tmp / 'title.keys')),
