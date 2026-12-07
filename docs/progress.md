@@ -1,5 +1,12 @@
 # Progress
 
+## Rebuild Pack NUP dialog and Tools page layout on the Setup page pattern (2026-12-07)
+
+- Rewrote the [PackNupDialog](../launcher/PackNupDialog.cs) constructor to use the same controls as the Setup page: a `Card` holding a label / `Field` / button grid (Base game, Update, DLC added with Remove, Add DLC with Browse, DLC title ID with Add DLC, Output), then the zstd checkbox and Log label, a large log area, and a bottom bar with the status text on the left and Pack NUP / Cancel on the right with 12 px between them. Fixed a crash: `progressBar` was never created, so clicking Pack NUP threw a NullReferenceException. The Tools page in [launcher/MainForm.cs](../launcher/MainForm.cs) now uses `Surface`, `CardOf` and `Header` like Setup.
+- Verification: not built or run locally by request; the maintainer tests the GitHub Actions build.
+- Limitation: the DLC title ID row is kept (not in the mockup) because the backend needs a title ID per DLC. Linux launcher equivalent, `_write_nup()` binary format and zstd compression are still pending.
+- Next: test the new dialog layout from the Actions build.
+
 ## Implement Pack NUP feature in Windows launcher (2026-12-07)
 
 - Added a **Pack NUP** dialog and backend Python tool to allow users to create .nup archives from base game (XCI/NSP), required update (NSP), and optional DLC files (NSP). Base game and update are required; DLC files are optional. The Windows launcher UI includes file selection, manual DLC title ID input, compression checkbox, real-time logging, and log file export. The Python backend ([tools/pack_nup.py](../tools/pack_nup.py)) handles extraction via hactool and proper NUP binary format generation with correct DLC title entries.

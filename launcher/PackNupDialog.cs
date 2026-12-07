@@ -38,137 +38,100 @@ class PackNupDialog : Form
         BackColor = Theme.Back;
         try { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!); } catch { }
 
-        // Main layout
-        layout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            Padding = new Padding(16),
-            ColumnCount = 3,
-            RowCount = 12,
-            AutoSize = false,
-            BackColor = Theme.Back,
-        };
+        ClientSize = new Size(900, 720);
+        Padding = new Padding(20);
+
+        // Same file-row pattern as the launcher's Setup page: label | rounded Field | button, inside a Card.
+        layout = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, BackColor = Theme.Card };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-        int row = 0;
-
-        // Base game
-        layout.Controls.Add(Theme.Label("Base Game (XCI or NSP):", muted: false), 0, row);
-        var basePanel = new Panel { Dock = DockStyle.Fill, Height = 24, BackColor = Theme.Field, Margin = new Padding(0, 0, 8, 0) };
         baseBox = Theme.TextBox();
-        basePanel.Controls.Add(baseBox);
-        layout.Controls.Add(basePanel, 1, row);
-        browseBaseButton = Theme.Button("Browse...", glyph: "");
-        browseBaseButton.Click += (_, _) => BrowseFile(baseBox, "Game files|*.xci;*.nsp");
-        browseBaseButton.Margin = new Padding(4, 0, 0, 0);
-        layout.Controls.Add(browseBaseButton, 2, row);
-        row++;
-
-        // Update
-        layout.Controls.Add(Theme.Label("Update (NSP):", muted: false), 0, row);
-        var updatePanel = new Panel { Dock = DockStyle.Fill, Height = 24, BackColor = Theme.Field, Margin = new Padding(0, 0, 8, 0) };
         updateBox = Theme.TextBox();
-        updatePanel.Controls.Add(updateBox);
-        layout.Controls.Add(updatePanel, 1, row);
-        browseUpdateButton = Theme.Button("Browse...", glyph: "");
-        browseUpdateButton.Click += (_, _) => BrowseFile(updateBox, "NSP files|*.nsp");
-        browseUpdateButton.Margin = new Padding(4, 0, 0, 0);
-        layout.Controls.Add(browseUpdateButton, 2, row);
-        row++;
-
-        // DLC Files section
-        layout.Controls.Add(Theme.Label("DLC Files (Optional):", muted: false), 0, row);
-        dlcListBox = new ListBox { Height = 60, BackColor = Theme.Card, ForeColor = Theme.Text, Margin = new Padding(0, 0, 8, 0) };
-        layout.Controls.Add(dlcListBox, 1, row);
-        removeDlcButton = Theme.Button("Remove", glyph: "");
-        removeDlcButton.Click += (_, _) => RemoveDlc();
-        removeDlcButton.Margin = new Padding(4, 0, 0, 0);
-        layout.Controls.Add(removeDlcButton, 2, row);
-        row++;
-
-        // DLC NSP file selection
-        layout.Controls.Add(Theme.Label("Add DLC NSP:", muted: false), 0, row);
-        var dlcFilePanel = new Panel { Dock = DockStyle.Fill, Height = 24, BackColor = Theme.Field, Margin = new Padding(0, 0, 8, 0) };
+        outputBox = Theme.TextBox();
         var dlcFileBox = Theme.TextBox();
-        dlcFilePanel.Controls.Add(dlcFileBox);
-        layout.Controls.Add(dlcFilePanel, 1, row);
-        var browseDlcButton = Theme.Button("Browse...", glyph: "");
-        browseDlcButton.Click += (_, _) => BrowseFile(dlcFileBox, "NSP files|*.nsp");
-        browseDlcButton.Margin = new Padding(4, 0, 0, 0);
-        layout.Controls.Add(browseDlcButton, 2, row);
-        row++;
-
-        // Title ID row (hidden, used for DLC input)
-        layout.Controls.Add(Theme.Label("Title ID (hex):", muted: false), 0, row);
-        var dlcIdPanel = new Panel { Dock = DockStyle.Fill, Height = 24, BackColor = Theme.Field, Margin = new Padding(0, 0, 8, 0) };
         dlcIdBox = Theme.TextBox();
         dlcIdBox.Text = "0x01008F6008C5F001";
-        dlcIdPanel.Controls.Add(dlcIdBox);
-        layout.Controls.Add(dlcIdPanel, 1, row);
-        addDlcButton = Theme.Button("Add DLC", glyph: "");
+
+        browseBaseButton = AddRow("Base game (.xci or .nsp)", new Field(baseBox), "Browse", Theme.GlyphFolder);
+        browseBaseButton.Click += (_, _) => BrowseFile(baseBox, "Game files|*.xci;*.nsp");
+        browseUpdateButton = AddRow("Update (.nsp)", new Field(updateBox), "Browse", Theme.GlyphFolder);
+        browseUpdateButton.Click += (_, _) => BrowseFile(updateBox, "NSP files|*.nsp");
+
+        dlcListBox = new ListBox
+        {
+            Dock = DockStyle.Fill, Height = 76, BackColor = Theme.Field, ForeColor = Theme.Text,
+            BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 10f), IntegralHeight = false,
+        };
+        var dlcListHost = new Panel { Dock = DockStyle.Fill, Height = 84, Padding = new Padding(12, 8, 12, 8), BackColor = Theme.Field, Margin = new Padding(0, 4, 10, 4) };
+        dlcListHost.Controls.Add(dlcListBox);
+        removeDlcButton = AddRow("DLC added (optional)", dlcListHost, "Remove", "");
+        removeDlcButton.Click += (_, _) => RemoveDlc();
+
+        var browseDlcButton = AddRow("Add DLC (.nsp)", new Field(dlcFileBox), "Browse", Theme.GlyphFolder);
+        browseDlcButton.Click += (_, _) => BrowseFile(dlcFileBox, "NSP files|*.nsp");
+        addDlcButton = AddRow("DLC title ID (hex)", new Field(dlcIdBox), "Add DLC", "");
         addDlcButton.Click += (_, _) => AddDlc(dlcFileBox);
-        addDlcButton.Margin = new Padding(4, 0, 0, 0);
-        layout.Controls.Add(addDlcButton, 2, row);
-        row++;
 
-        // Output NUP
-        layout.Controls.Add(Theme.Label("Output NUP:", muted: false), 0, row);
-        var outputPanel = new Panel { Dock = DockStyle.Fill, Height = 24, BackColor = Theme.Field, Margin = new Padding(0, 0, 8, 0) };
-        outputBox = Theme.TextBox();
-        outputPanel.Controls.Add(outputBox);
-        layout.Controls.Add(outputPanel, 1, row);
-        browseOutputButton = Theme.Button("Browse...", glyph: "");
+        browseOutputButton = AddRow("Output (.nup)", new Field(outputBox), "Browse", Theme.GlyphFolder);
         browseOutputButton.Click += (_, _) => BrowseFolder(outputBox);
-        browseOutputButton.Margin = new Padding(4, 0, 0, 0);
-        layout.Controls.Add(browseOutputButton, 2, row);
-        row++;
 
-        // Compression checkbox and Log label on same row
-        compressCheckBox = new CheckBox { Text = "Compress with zstd", AutoSize = true, ForeColor = Theme.Text, BackColor = Theme.Back };
-        layout.Controls.Add(compressCheckBox, 0, row);
-        var logLabel = Theme.Label("Log:", muted: false);
-        layout.Controls.Add(logLabel, 1, row);
-        row++;
+        var card = new Card { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
+        card.Controls.Add(layout);
 
-        // Log area (large, spans remaining rows)
+        compressCheckBox = new CheckBox { Text = "Compress with zstd", AutoSize = true, ForeColor = Theme.Text, BackColor = Theme.Back, Location = new Point(2, 14) };
+        var logLabel = Theme.Label("Log", 10f, muted: true);
+        logLabel.Location = new Point(200, 15);
+        var optionsRow = new Panel { Dock = DockStyle.Top, Height = 44, BackColor = Theme.Back };
+        optionsRow.Controls.Add(compressCheckBox);
+        optionsRow.Controls.Add(logLabel);
+
         logBox = new TextBox
         {
-            Multiline = true,
-            ReadOnly = true,
-            ScrollBars = ScrollBars.Both,
-            WordWrap = false,
-            BackColor = Theme.Card,
-            ForeColor = Theme.Muted,
-            BorderStyle = BorderStyle.FixedSingle,
-            Font = new Font("Cascadia Mono", 8.5f),
+            Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, WordWrap = true,
+            BackColor = Theme.Field, ForeColor = Theme.Muted, BorderStyle = BorderStyle.None, Font = new Font("Cascadia Mono", 8.5f),
         };
-        layout.Controls.Add(logBox, 0, row);
-        layout.SetColumnSpan(logBox, 3);
-        layout.SetRowSpan(logBox, 2);
-        row += 2;
+        var logHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12), BackColor = Theme.Field };
+        logHost.Controls.Add(logBox);
 
-        // Status
         statusLabel = Theme.Label("Ready to pack NUP", 9.5f, muted: true);
-        layout.Controls.Add(statusLabel, 0, row);
-        layout.SetColumnSpan(statusLabel, 3);
-        row++;
+        statusLabel.Location = new Point(2, 22);
+        progressBar = new ProgressBar { Style = ProgressBarStyle.Marquee, Height = 4, Dock = DockStyle.Top, Visible = false };
 
-        // Buttons at bottom
-        var buttonPanel = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Bottom };
+        packButton = Theme.Button("Pack NUP", true, "");
+        packButton.Click += (_, _) => PackNup();
         cancelButton = Theme.Button("Cancel", glyph: "");
         cancelButton.Click += (_, _) => Close();
-        cancelButton.Margin = new Padding(8, 0, 0, 0);
-        packButton = Theme.Button("Pack NUP", true, glyph: "");
-        packButton.Click += (_, _) => PackNup();
-        packButton.Margin = new Padding(0, 0, 0, 0);
-        buttonPanel.Controls.Add(cancelButton);
-        buttonPanel.Controls.Add(packButton);
-        layout.Controls.Add(buttonPanel, 0, row);
-        layout.SetColumnSpan(buttonPanel, 3);
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = Theme.Back };
+        packButton.Margin = new Padding(0, 0, 12, 0);
+        cancelButton.Margin = new Padding(0);
+        buttons.Controls.Add(packButton);
+        buttons.Controls.Add(cancelButton);
+        var bottom = new Panel { Dock = DockStyle.Bottom, Height = 64, BackColor = Theme.Back, Padding = new Padding(0, 12, 0, 0) };
+        bottom.Controls.Add(buttons);
+        bottom.Controls.Add(statusLabel);
 
-        Controls.Add(layout);
+        // Fill first, then the docked edges, so the log takes whatever space is left.
+        Controls.Add(logHost);
+        Controls.Add(progressBar);
+        Controls.Add(bottom);
+        Controls.Add(optionsRow);
+        Controls.Add(card);
+    }
+
+    // One grid row: label, field and button, spaced like the Setup page.
+    private Button AddRow(string label, Control field, string buttonText, string glyph)
+    {
+        int row = layout.RowCount++;
+        var l = Theme.Label(label);
+        l.Margin = new Padding(14, 16, 16, 0);
+        layout.Controls.Add(l, 0, row);
+        layout.Controls.Add(field, 1, row);
+        var b = Theme.Button(buttonText, glyph: glyph);
+        b.Margin = new Padding(0, 4, 14, 4);
+        layout.Controls.Add(b, 2, row);
+        return b;
     }
 
     private void BrowseFile(TextBox textBox, string filter)
