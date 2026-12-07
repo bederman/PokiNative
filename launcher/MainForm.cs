@@ -908,11 +908,7 @@ partial class MainForm : Form
 
     Control ToolsPage()
     {
-        var page = new Panel { BackColor = Theme.Back, Dock = DockStyle.Fill };
-        
-        var header = Header("Tools", "Utilities for managing game files and formats.");
-        header.Dock = DockStyle.Top;
-        page.Controls.Add(header);
+        var page = new Panel { BackColor = Theme.Back };
         
         var grid = new FlowLayoutPanel 
         { 
@@ -939,6 +935,7 @@ partial class MainForm : Form
         grid.Controls.Add(packNupButton);
         grid.Controls.Add(packNupDesc);
         
+        page.Controls.Add(Header("Tools", "Utilities for managing game files and formats."));
         page.Controls.Add(grid);
         return page;
     }
