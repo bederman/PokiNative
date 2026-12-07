@@ -53,32 +53,35 @@ class PackNupDialog : Form
 
         // Base game
         layout.Controls.Add(Theme.Label("Base Game (XCI or NSP):", muted: false), 0, 0);
-        var basePanel = new Panel { Dock = DockStyle.Fill, Height = 24, BackColor = Theme.Field };
+        var basePanel = new Panel { Dock = DockStyle.Fill, Height = 24, BackColor = Theme.Field, Margin = new Padding(0, 0, 8, 0) };
         baseBox = Theme.TextBox();
         basePanel.Controls.Add(baseBox);
         layout.Controls.Add(basePanel, 1, 0);
         browseBaseButton = Theme.Button("Browse...", glyph: "");
         browseBaseButton.Click += (_, _) => BrowseFile(baseBox, "Game files|*.xci;*.nsp");
+        browseBaseButton.Margin = new Padding(4, 0, 0, 0);
         layout.Controls.Add(browseBaseButton, 2, 0);
 
         // Update
         layout.Controls.Add(Theme.Label("Update (NSP):", muted: false), 0, 1);
-        var updatePanel = new Panel { Dock = DockStyle.Fill, Height = 24, BackColor = Theme.Field };
+        var updatePanel = new Panel { Dock = DockStyle.Fill, Height = 24, BackColor = Theme.Field, Margin = new Padding(0, 0, 8, 0) };
         updateBox = Theme.TextBox();
         updatePanel.Controls.Add(updateBox);
         layout.Controls.Add(updatePanel, 1, 1);
         browseUpdateButton = Theme.Button("Browse...", glyph: "");
         browseUpdateButton.Click += (_, _) => BrowseFile(updateBox, "NSP files|*.nsp");
+        browseUpdateButton.Margin = new Padding(4, 0, 0, 0);
         layout.Controls.Add(browseUpdateButton, 2, 1);
 
         // Output path
         layout.Controls.Add(Theme.Label("Output NUP:", muted: false), 0, 2);
-        var outputPanel = new Panel { Dock = DockStyle.Fill, Height = 24, BackColor = Theme.Field };
+        var outputPanel = new Panel { Dock = DockStyle.Fill, Height = 24, BackColor = Theme.Field, Margin = new Padding(0, 0, 8, 0) };
         outputBox = Theme.TextBox();
         outputPanel.Controls.Add(outputBox);
         layout.Controls.Add(outputPanel, 1, 2);
         browseOutputButton = Theme.Button("Browse...", glyph: "");
         browseOutputButton.Click += (_, _) => BrowseFolder(outputBox);
+        browseOutputButton.Margin = new Padding(4, 0, 0, 0);
         layout.Controls.Add(browseOutputButton, 2, 2);
 
         // DLC section
