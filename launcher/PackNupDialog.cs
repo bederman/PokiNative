@@ -99,34 +99,36 @@ class PackNupDialog : Form
         var dlcButtonPanel = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown };
         removeDlcButton = Theme.Button("Remove", glyph: "");
         removeDlcButton.Click += (_, _) => RemoveDlc();
+        removeDlcButton.Margin = new Padding(4, 0, 0, 0);
         dlcButtonPanel.Controls.Add(removeDlcButton);
         layout.Controls.Add(dlcButtonPanel, 2, 4);
 
         // DLC input row
-        layout.Controls.Add(new Label { Text = "Add DLC NSP:", AutoSize = true }, 0, 5);
-        var dlcInputPanel = new TableLayoutPanel { ColumnCount = 2, RowCount = 2, AutoSize = false, Dock = DockStyle.Fill };
-        dlcInputPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.Controls.Add(Theme.Label("Add DLC NSP:", muted: false), 0, 5);
+        var dlcInputPanel = new TableLayoutPanel { ColumnCount = 2, RowCount = 3, AutoSize = false, Dock = DockStyle.Fill };
         dlcInputPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        dlcInputPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
-        dlcInputPanel.Controls.Add(new Label { Text = "File:", AutoSize = true }, 0, 0);
-        var dlcPathPanel = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, AutoSize = false, Dock = DockStyle.Fill };
-        dlcPathPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        dlcPathPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        dlcInputPanel.Controls.Add(Theme.Label("File:", muted: false), 0, 0);
+        var dlcPathPanel = new Panel { Dock = DockStyle.Fill, Height = 24, BackColor = Theme.Field, Margin = new Padding(0, 0, 8, 0) };
         var dlcFileBox = Theme.TextBox();
+        dlcPathPanel.Controls.Add(dlcFileBox);
         var browseDlcButton = Theme.Button("Browse...", glyph: "");
         browseDlcButton.Click += (_, _) => BrowseFile(dlcFileBox, "NSP files|*.nsp");
-        dlcPathPanel.Controls.Add(dlcFileBox, 0, 0);
-        dlcPathPanel.Controls.Add(browseDlcButton, 1, 0);
+        browseDlcButton.Margin = new Padding(4, 0, 0, 0);
         dlcInputPanel.Controls.Add(dlcPathPanel, 1, 0);
+        dlcInputPanel.Controls.Add(browseDlcButton, 2, 0);
 
-        dlcInputPanel.Controls.Add(new Label { Text = "Title ID (hex):", AutoSize = true }, 0, 1);
-        dlcIdBox = new TextBox { Text = "0x01008F6008C5F001", Dock = DockStyle.Fill };
-        dlcInputPanel.Controls.Add(dlcIdBox, 1, 1);
+        dlcInputPanel.Controls.Add(Theme.Label("Title ID (hex):", muted: false), 0, 1);
+        dlcIdBox = new TextBox { Text = "0x01008F6008C5F001", Dock = DockStyle.Fill, BackColor = Theme.Field, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 10f) };
+        var dlcIdPanel = new Panel { Dock = DockStyle.Fill, Height = 24, BackColor = Theme.Field, Margin = new Padding(0, 0, 8, 0) };
+        dlcIdPanel.Controls.Add(dlcIdBox);
+        dlcInputPanel.Controls.Add(dlcIdPanel, 1, 1);
 
         addDlcButton = Theme.Button("Add DLC", glyph: "");
         addDlcButton.Click += (_, _) => AddDlc(dlcFileBox);
-        dlcInputPanel.Controls.Add(addDlcButton, 1, 2);
-        layout.SetColumnSpan(dlcInputPanel, 2);
+        addDlcButton.Margin = new Padding(4, 0, 0, 0);
+        dlcInputPanel.Controls.Add(addDlcButton, 2, 1);
 
         layout.Controls.Add(dlcInputPanel, 1, 5);
         layout.SetColumnSpan(dlcInputPanel, 2);
@@ -165,11 +167,13 @@ class PackNupDialog : Form
         layout.SetColumnSpan(progressBar, 3);
 
         // Buttons
-        var buttonPanel = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Bottom };
+        var buttonPanel = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Bottom, Padding = new Padding(0, 0, 0, 0) };
         cancelButton = Theme.Button("Cancel", glyph: "");
         cancelButton.Click += (_, _) => Close();
+        cancelButton.Margin = new Padding(8, 0, 0, 0);
         packButton = Theme.Button("Pack NUP", true, glyph: "");
         packButton.Click += (_, _) => PackNup();
+        packButton.Margin = new Padding(0, 0, 0, 0);
         buttonPanel.Controls.Add(cancelButton);
         buttonPanel.Controls.Add(packButton);
         layout.Controls.Add(buttonPanel, 0, 11);
