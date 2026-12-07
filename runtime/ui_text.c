@@ -174,6 +174,12 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_PRESET_QUALITY] = "Apply Quality",
     [UI_MENU_PRESET_QUALITY_DESC] = "Uses 3072-pixel shadows, high screen-space lighting, Enhanced Pokémon population, "
                                     "24 town people and longer model detail; may lower frame rate or increase memory use.",
+    [UI_MENU_PRESET_DLSS_QUALITY] = "Apply DLSS Quality (Windows only)",
+    [UI_MENU_PRESET_DLSS_QUALITY_DESC] = "Applies Quality settings with DLSS enabled in Quality mode and DLAA on, "
+                                         "upscaling to 4K (3840×2160). Best for high-end systems seeking maximum visual quality.",
+    [UI_MENU_PRESET_DLSS_BALANCED] = "Apply DLSS Balanced (Windows only)",
+    [UI_MENU_PRESET_DLSS_BALANCED_DESC] = "Applies Balanced settings with DLSS enabled in Balanced mode, upscaling from "
+                                          "game resolution to window resolution. Good balance of quality and performance.",
     [UI_MENU_PRESET_NOTE] = "Changes save automatically. Resolution, scaling, DLSS/DLAA, FPS and frame generation stay "
                             "unchanged; environment-fixed settings are not changed.",
     [UI_MENU_GROUP_AUDIO] = "Audio", [UI_MENU_GROUP_MENU] = "Menu",
@@ -562,6 +568,13 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_PRESET_QUALITY] = "Применить «Качество»",
     [UI_MENU_PRESET_QUALITY_DESC] = "Тени 3072 пикселя, высокие настройки экранного освещения, 80 покемонов, 24 горожанина "
                                     "и большая дальность моделей; может снизить FPS или увеличить расход памяти.",
+    [UI_MENU_PRESET_DLSS_QUALITY] = "Применить DLSS Quality (только Windows)",
+    [UI_MENU_PRESET_DLSS_QUALITY_DESC] = "Применяет настройки «Качество» с включённым DLSS в режиме Quality и DLAA, "
+                                         "масштабирование до 4K (3840×2160). Лучше всего для мощных систем, ищущих максимальное "
+                                         "качество изображения.",
+    [UI_MENU_PRESET_DLSS_BALANCED] = "Применить DLSS Balanced (только Windows)",
+    [UI_MENU_PRESET_DLSS_BALANCED_DESC] = "Применяет настройки «Баланс» с включённым DLSS в режиме Balanced, "
+                                          "масштабирование от разрешения игры к размеру окна. Хороший баланс качества и производительности.",
     [UI_MENU_PRESET_NOTE] = "Изменения сохраняются автоматически. Разрешение, масштабирование, DLSS/DLAA, FPS и генерация "
                             "кадров не меняются; настройки из переменных окружения остаются без изменений.",
     [UI_MENU_GROUP_AUDIO] = "Звук", [UI_MENU_GROUP_MENU] = "Меню",

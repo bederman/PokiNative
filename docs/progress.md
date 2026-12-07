@@ -1,5 +1,21 @@
 # Progress
 
+## Add DLSS presets to Performance Presets on Windows (2026-12-07)
+
+- Added two new Windows-only performance presets integrated into the F1 Gameplay Performance Presets section: **DLSS Quality** (applies Quality settings with DLSS Quality mode and DLAA, upscaling to 4K 3840×2160) and **DLSS Balanced** (applies Balanced settings with DLSS Balanced mode, upscaling to window resolution). Both disable FSR2/FSR3 and frame generation. The five general presets now leave image-pipeline settings unchanged, allowing players to combine them with their preferred upscaling.
+- Changed files: [runtime/ui_text.h](../runtime/ui_text.h), [runtime/ui_text.c](../runtime/ui_text.c), [runtime/ui/menu.cpp](../runtime/ui/menu.cpp), [README.md](../README.md), [C:\Users\Admin\Documents\windows_defaults.html](../../windows_defaults.html), and this progress record.
+- Verification: syntax check can be run with `python tools/check_compile.py`.
+- Remaining limitation: the runtime has not been built or visually tested in-game on Windows to confirm the presets appear and function correctly.
+- Next: build and test on Windows to confirm both DLSS presets appear in F1 Gameplay and correctly apply their settings.
+
+## Steam Deck profile resolution defaults (2026-12-07)
+
+- Changed Steam Deck profile defaults from 1280×800 to 1280×720 for both display resolution (`WINDOW_SIZE`) and render resolution (`OUTPUT_RES`). This matches the Steam Deck's native display resolution.
+- Changed files: [runtime/cfg.c](../runtime/cfg.c), [C:\Users\Admin\Documents\windows_defaults.html](../../windows_defaults.html), [C:\Users\Admin\Documents\linux_defaults.html](../../linux_defaults.html), and this progress record.
+- Verification: `git diff --check` passed; syntax check can be run with `python tools/check_compile.py`.
+- Remaining limitation: change has not been tested on Steam Deck hardware.
+- Next: test on Steam Deck to confirm resolution applies correctly and game runs smoothly at 1280×720.
+
 ## Use mailbox presentation on Steam Deck (2026-12-06)
 
 - Changed the Steam Deck runtime profile's default frame-sync mode from FIFO to mailbox. Explicit environment or `karpur.ini` settings still take precedence.
