@@ -15,6 +15,8 @@ At the start of every session, read:
 1. [docs/roadmap.md](../docs/roadmap.md) — project goals
 2. [docs/progress.md](../docs/progress.md) — current status and next steps
 
+**Skip big reads:** `docs/progress.md` is about 470 KB. Read only the top entries (use `view_range`), never the whole file; use `grep` for older topics.
+
 ### Critical Boundaries
 - **Game content:** Never in this public repo. Keys in `config.local.toml` only. Never print key values or game bytes.
 - **Generated code:** Never edit by hand; change the generator.

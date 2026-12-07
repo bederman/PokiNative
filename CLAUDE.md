@@ -6,6 +6,8 @@ Follow the **unified agent rules** in [.github/AGENT-RULES.md](.github/AGENT-RUL
 1. [docs/roadmap.md](docs/roadmap.md) — project goals and direction
 2. [docs/progress.md](docs/progress.md) — current status, decisions, and next steps
 
+**Skip big reads:** `docs/progress.md` is about 470 KB. Read only the top entries (use `view_range`), never the whole file; use `grep` for older topics.
+
 ---
 
 ## Key Rules Summary

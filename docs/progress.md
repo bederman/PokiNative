@@ -1,5 +1,12 @@
 # Progress
 
+## Add skip-big-reads rule for progress.md (2026-12-07)
+
+- Added a rule that agents must not read all of `docs/progress.md` (about 470 KB); they read only the top entries with `view_range` and use `grep` for older topics. Changed files: [.github/AGENT-RULES.md](../.github/AGENT-RULES.md) (Session Startup and Token Efficiency), [CLAUDE.md](../CLAUDE.md), [.github/copilot-instructions.md](../.github/copilot-instructions.md), and this progress record.
+- Verification: documentation only; no tests apply.
+- Limitation: the size figure will drift as the file grows.
+- Next: consider archiving older entries to a separate file, as was done for the German log.
+
 ## Fix Pack NUP failing to start Python (2026-12-07)
 
 - Pack NUP used `where python` output as the executable path; with several matches (WindowsApps stub plus a real install) the multi-line string was not a valid path, so the process never started. [launcher/PackNupDialog.cs](../launcher/PackNupDialog.cs) now takes the target folder, uses the launcher's own Python (`python\python.exe`, or `.venv\Scripts\python.exe` for a source root) and `tools\pack_nup.py` in that root, and runs it with the root as the working directory. Removed `FindPython()`. [launcher/MainForm.cs](../launcher/MainForm.cs) passes `targetBox.Text` to the dialog.
