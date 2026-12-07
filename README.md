@@ -31,7 +31,7 @@
 > **If the game crashes, try the two independent Compatibility switches in Settings.** The original mode changes GPU submission timing; **Keep hot memory active** sets `hot_cool = 0` and can be turned off again. On supported desktop PCs, enabling Resizable BAR may also improve performance; see the [launcher guide](docs/launcher.md#die-tabs) for the general UEFI/BIOS steps. Results vary by system.
 
 > [!IMPORTANT]
-> **AMD RDNA 2/3 crash fix:** The Vulkan command-recorder thread is disabled by default on AMD GPUs. This was the change in the [pre-0.4.5 test build](https://github.com/privacymatters42069-del/PokiNative/releases/tag/pre0.4.5) that resolved the reported crashes for testers. Set `TOTK_VK_RECORDER=1` to opt back in. This is separate from `TOTK_XFB_SYNC`; leave that setting unchanged for this fix. Further AMD and Vulkan testing is welcome — see [Troubleshooting](#troubleshooting) and the open issues for what still needs investigation.
+> **DO NOT USE FSR3!** It is not fully implemented yet, we are working on it to add framegen for non RTX 40 and 50 series owners (RTX 30 series and before,RDNA 1/2/3/4)
 
 ## What is PokiNative?
 
@@ -60,10 +60,11 @@ The **PokiNative Launcher** does all the building for you.
 | 🟢 | ***Pokémon Scarlet*, base game as `.xci`** | Works according to community reports; not tested by the maintainer |
 | 🟢 | **DLC as `.nsp`** (optional) | Confirmed working, including the story areas |
 | 🟢 | **Firmware 22.5.0** used in testing for `.nsp` | The maintainer cant confirm other versions |
+| 🟢 | **prod.keys** You need **`prod.keys`** from the same console for an `.xci`, an `.nsp`, DLC or firmware. A `.nup` is unencrypted, so a `.nup` alone needs no `prod.keys`. |
 | 🟡 | **Base game as `.nsp`** (an eShop copy, or an `.xci` converted from nsp causes errors) | Merges with the update since launcher. The system fonts come from the cartridge image, so an eShop copy takes them from your console's firmware (the launcher's optional *Firmware folder or .zip*). Without firmware it uses free fonts (Noto Sans CJK, which covers Latin, Japanese, Chinese and Korean) and the controller button icons in text stay blank |
 | 🔴 | Other updates than 4.0.0 | Not supported |
 
-You also need **`prod.keys`** from the same console for an `.xci`, an `.nsp`, DLC or firmware. A `.nup` is unencrypted, so a `.nup` alone needs no `prod.keys`.
+
 
 ### Your PC
 
@@ -96,7 +97,7 @@ You also need **`prod.keys`** from the same console for an `.xci`, an `.nsp`, DL
 | ✅ | M4 | First picture through Vulkan |
 | ✅ | M5 | Playable |
 | ✅ | M6 | Polish : 60 FPS ✅, DLSS / DLAA / Frame Generation ✅ (Frame Generation needs the separate supported Streamline files), FSR 2 ✅, launcher ✅, settings ✅, shader pre-build ✅, DLC ✅, render scale ✅, shadow quality ✅, detail and population controls ✅, Linux Audio Fix ✅|
-| 🔄 | **M7** | PC Extras: , FSR 3/4 🔄,Steam Controller Support 🔄,Cheat Menu or Trainer ❌,Ultrawide resolutions ✅,Photo folder for the in-game camera ✅, Mytery Gift support ❌,Easy Mod Loader❌,Portable Install ✅|
+| 🔄 | **M7** | PC Extras: , FSR 3/4 🔄,Steam Controller Support 🔄,Ultrawide resolutions ✅,Photo folder for the in-game camera ✅, Mytery Gift support 🔄,Easy Mod Loader❌,Portable Install ✅|
 
 Details: [docs/roadmap.md](docs/roadmap.md) · daily log: [docs/progress.md](docs/progress.md)
 
@@ -114,10 +115,10 @@ Details: [docs/roadmap.md](docs/roadmap.md) · daily log: [docs/progress.md](doc
 - **NVIDIA DLSS**: the 3D world is rendered at your window's size, or at 4K and then scaled down.
 - **DLSS Frame Generation**: 2× on RTX 40, up to 4× on RTX 50 cards. It needs Windows' hardware-accelerated GPU scheduling.
 - (NVIDIA's files are not bundled. The launcher can download `nvngx_dlss.dll` from NVIDIA on request, or you can provide your own copy.)
+- **AMD FSR 1** or bilinear scaling, with sharpness, when DLSS is off.
 - **AMD FSR 2**: temporal anti-aliasing or window-sized upscaling on Vulkan, included with PokiNative. Moving characters and effects can leave trails until their own motion is tracked.
 - **Render scale**: internal image sizes from 800×450 to 3840×2160, independent of the window size. Wide, tall and portrait formats are experimental; their UI, visibility and character framing still need work. Fullscreen uses the monitor size.
 - **Ambient occlusion** and **Indirect light**: separate Off/Low/Medium/High settings for contact shading and screen-space colour bounce.
-- **AMD FSR 1** or bilinear scaling, with sharpness, when DLSS is off.
 - **Handheld mode** The console's own (1280×720,a real speed gain) is selectable too, next to the usual Docked (1920×1080) — a genuine performance option for AMD
   and other non-NVIDIA cards, no reverse engineering required.
 - **Graphics card** setting (Settings tab) picks which GPU runs the game when more than one is installed; NVIDIA-only
@@ -171,6 +172,7 @@ Its texts are in English, German and Russian.
 - **Controls**: keyboard, mouse and controller, with swapped sticks and an inverted camera.
 - **Saves**: export your save as a `.zip`, import one, open its folder, or restore one of the last saves.
 - **Mods** (experimental, only a few mods tried so far): add your own mods (a folder or a `.zip`, for example from NexusMods) and switch each on or off. Nothing of your game is replaced: KarPur gives the game a mod's file as it loads the original. The tab follows `mod_files` in the game's settings and offers optional size and BNTX filters for large texture packs. Files a mod adds and a mod's code (`exefs`) are not supported yet.
+- **Tools**: allows you to pack your own NUP (all you need is the switch firmware.zip or folder)
 - **Repair** and **Update**: only what changed is rebuilt. Your saves and settings stay.
 - **Separate launcher copies**: when old shared settings exist, the first launch offers to reuse them or start a fresh profile beside that launcher (or in a per-launcher user-config folder if needed). Choose a separate target folder for a separate game build.
 - **Feedback**: a ready-made report about your system for a GitHub issue.
@@ -252,11 +254,11 @@ You add a few words, and with *Attach log* the end of the game's log. **Open on 
 ## Known limits
 
 - Render scale changes the game's internal output resolution. The character creation preview and ID photo are currently reliable at 1920×1080; switch scales after creating your character. Wide, tall and portrait layouts remain experimental.
-- Online features (Union Circle, trading, Tera Raid matchmaking) are not available. 
+- Online features (Union Circle, trading, Tera Raid matchmaking) are not available. **We are working on implemenation in the future**
 - The evolutions that would need a trade have an offline route instead (**No trade evolutions** in Settings); four of them take a level rather than their own item, because the game cannot name those items in an evolution condition.
 - DLC is confirmed to work, including the story expansions.
 - People and Pokémon detail distance and the number of town people are configurable. Tree and grass visibility still follows the game's own streaming and culling decisions.
-- FSR 2 is available; there is no general AMD frame-generation option yet. 
+- FSR 2 is available; there is no general AMD frame-generation option YET!. 
 
 ## How it works
 
@@ -270,7 +272,7 @@ PokiNative builds on the MIT-licensed [TotK Recomp](https://github.com/valentder
 
 ## Built with AI
 
-This project would not exist without AI. An AI coding agent ([Claude Code](https://claude.com/claude-code) by Anthropic) wrote most of the code and documentation. It also plans the work, explains every step, and analyses the reports and crash logs. The current agent in use is Github Copilot
+This project would not exist without AI. An AI coding agent ([Claude Code](https://claude.com/claude-code) by Anthropic) wrote most of the code and documentation for KarPur. It also plans the work, explains every step, and analyses the reports and crash logs. The current agent in use is Github Copilot
 
 The maintainer owns the game and the console, runs and tests every build on real hardware, and decides what goes in. The rules the agent works under are in [CLAUDE.md](CLAUDE.md).
 
