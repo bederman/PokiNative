@@ -1,5 +1,13 @@
 # Progress
 
+## Set launcher RUN_AHEAD default to 1 (2026-12-07)
+
+- Changed the Windows launcher's RUN_AHEAD fallback from 0 to 1, aligning with the game runtime default. Linux launcher already inherits the runtime default of 1.
+- Changed files: [launcher/MainForm.cs](../launcher/MainForm.cs) and this progress record.
+- Verification: `git diff --check` passed.
+- Remaining limitation: launcher has not been tested to confirm the UI displays RUN_AHEAD as 1 by default.
+- Next: test on Windows launcher to verify RUN_AHEAD=1 is selected by default on first launch.
+
 ## Add DLSS presets to Performance Presets on Windows (2026-12-07)
 
 - Added two new Windows-only performance presets integrated into the F1 Gameplay Performance Presets section: **DLSS Quality** (applies Quality settings with DLSS Quality mode and DLAA, upscaling to 4K 3840×2160) and **DLSS Balanced** (applies Balanced settings with DLSS Balanced mode, upscaling to window resolution). Both disable FSR2/FSR3 and frame generation. The five general presets now leave image-pipeline settings unchanged, allowing players to combine them with their preferred upscaling.

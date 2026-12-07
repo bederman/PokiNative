@@ -868,7 +868,7 @@ partial class MainForm : Form
         SelectProbe(shadowRes, "SHADOW_RES", "0");
         SelectProbe(ao, "AO", "0");
         SelectProbe(indirectLight, "INDIRECT_LIGHT", "0");
-        SelectProbe(runAhead, "RUN_AHEAD", "0");
+        SelectProbe(runAhead, "RUN_AHEAD", "1");
         if (map.TryGetValue("FULLSCREEN", out var fs) && fs.Source is "profile" or "default" && fs.Value != "")
             fullscreen.Checked = fs.Value == "1";
         if (map.TryGetValue("REPLAY_ASYNC", out var ra) && ra.Source is "profile" or "default" && ra.Value != "")
