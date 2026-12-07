@@ -36,6 +36,7 @@ class PackNupDialog : Form
         MaximizeBox = false;
         MinimizeBox = false;
         BackColor = Theme.Back;
+        try { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!); } catch { }
 
         // Main layout
         layout = new TableLayoutPanel
