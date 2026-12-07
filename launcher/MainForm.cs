@@ -920,24 +920,7 @@ partial class MainForm : Form
             Padding = new Padding(28, 20, 28, 20)
         };
         
-        // Pack NUP tool card
-        var packNupCard = new Panel 
-        { 
-            BackColor = Theme.Card, 
-            AutoSize = true,
-            Padding = new Padding(16),
-            Margin = new Padding(0, 0, 0, 12)
-        };
-        
-        var cardGrid = new FlowLayoutPanel 
-        { 
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            BackColor = Theme.Card
-        };
-        
+        // Pack NUP tool
         var packNupButton = Theme.Button("Pack NUP Archive", true, Theme.GlyphSetup);
         packNupButton.Click += (_, _) =>
         {
@@ -950,11 +933,8 @@ partial class MainForm : Form
         packNupDesc.AutoSize = true;
         packNupDesc.MaximumSize = new Size(500, 0);
         
-        cardGrid.Controls.Add(packNupButton);
-        cardGrid.Controls.Add(packNupDesc);
-        packNupCard.Controls.Add(cardGrid);
-        
-        container.Controls.Add(packNupCard);
+        container.Controls.Add(packNupButton);
+        container.Controls.Add(packNupDesc);
         
         page.Controls.Add(Header("Tools", "Utilities for managing game files and formats."));
         page.Controls.Add(container);
