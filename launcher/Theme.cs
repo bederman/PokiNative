@@ -16,15 +16,15 @@ static class Theme
     public record Field_(Color Field, Color Border);
 
     public static readonly Palette VioletPalette = new("violet",
-        Color.FromArgb(15, 13, 28), Color.FromArgb(22, 19, 42), Color.FromArgb(30, 26, 55),
-        new(Color.FromArgb(42, 37, 74), Color.FromArgb(70, 60, 116)), Color.FromArgb(240, 237, 255), Color.FromArgb(160, 152, 196),
-        Color.FromArgb(151, 102, 255), Color.FromArgb(0, 214, 232), Color.FromArgb(12, 10, 40), Color.FromArgb(62, 24, 110),
-        Color.FromArgb(0, 214, 232));
+        Color.FromArgb(16, 14, 25), Color.FromArgb(21, 18, 31), Color.FromArgb(33, 27, 48),
+        new(Color.FromArgb(43, 37, 59), Color.FromArgb(59, 49, 81)), Color.FromArgb(245, 242, 255), Color.FromArgb(167, 160, 183),
+        Color.FromArgb(180, 154, 255), Color.FromArgb(136, 112, 202), Color.FromArgb(16, 14, 25), Color.FromArgb(60, 37, 98),
+        Color.FromArgb(180, 154, 255));
     public static readonly Palette ScarletPalette = new("scarlet",
-        Color.FromArgb(26, 13, 15), Color.FromArgb(38, 19, 22), Color.FromArgb(50, 25, 29),
-        new(Color.FromArgb(68, 36, 40), Color.FromArgb(108, 58, 62)), Color.FromArgb(255, 240, 236), Color.FromArgb(198, 158, 156),
-        Color.FromArgb(238, 72, 72), Color.FromArgb(255, 176, 64), Color.FromArgb(46, 10, 18), Color.FromArgb(170, 52, 34),
-        Color.FromArgb(255, 176, 64));
+        Color.FromArgb(23, 9, 12), Color.FromArgb(29, 11, 16), Color.FromArgb(40, 17, 22),
+        new(Color.FromArgb(53, 23, 29), Color.FromArgb(86, 48, 56)), Color.FromArgb(255, 242, 239), Color.FromArgb(180, 161, 161),
+        Color.FromArgb(255, 128, 111), Color.FromArgb(244, 166, 133), Color.FromArgb(28, 9, 13), Color.FromArgb(105, 30, 38),
+        Color.FromArgb(255, 128, 111));
     public static readonly Palette NeutralPalette = new("neutral",
         Color.FromArgb(19, 19, 25), Color.FromArgb(28, 28, 36), Color.FromArgb(33, 33, 43),
         new(Color.FromArgb(44, 44, 56), Color.FromArgb(62, 62, 78)), Color.FromArgb(236, 236, 244), Color.FromArgb(150, 150, 168),

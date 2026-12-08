@@ -2,6 +2,15 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Apply modern launcher styling to Windows and Linux (2026-12-08)
+
+- Updated the Windows Violet and Scarlet palettes to match the mockup's darker surfaces and softer edition accents. The unbuilt Home prompt and banner crop now keep text opposite the legendary Pokémon's face.
+- Restyled the Linux palette and Home page with an edition-art hero, face-focused crop, Play / Setup actions, game and DLC facts, team area, and compact help links. The Home content is designed to fit the 1280×800 launcher window; the other pages retain their existing scrollable controls and actions.
+- Changed: `launcher/Theme.cs`, `launcher/Home.cs`, `launcher-linux/MainWindow.cs`, and this progress entry. The standalone mockup remains at `launcher/home-screen-mockup.html`.
+- Verification: Windows and Linux Release projects built with 0 warnings and 0 errors; all 52 Linux `--self-check` checks passed; Linux smoke screenshots rendered at 1280×800 in both Violet and Scarlet themes; `git diff --check` passed.
+- Limitation: the Linux smoke screenshots use synthetic state and do not replace testing on a Steam Deck or real Linux desktop. Windows has been build-checked but not visually checked on a Windows display in this session.
+- Next: review both launcher builds on Windows and Steam Deck, especially the Linux Home layout with a real six-member party.
+
 ## Center launcher Quick help text (2026-12-08)
 
 - Centered the Quick help title, body text, and link row in both the Windows and Linux launchers. The existing link wrapping and platform-specific requirements remain unchanged.

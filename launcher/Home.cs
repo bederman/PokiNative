@@ -88,7 +88,7 @@ class Hero : Panel
             float scale = Math.Max(r.Width / banner.Width, r.Height / banner.Height);
             float w = banner.Width * scale, h = banner.Height * scale;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            float y = (r.Height - h) * (p.Name == "violet" ? 0.08f : 0.5f);
+            float y = (r.Height - h) * (p.Name == "violet" ? 0.04f : 0.14f);
             g.DrawImage(banner, (r.Width - w) / 2, y, w, h);
         }
         else
@@ -390,8 +390,7 @@ partial class MainForm
         var page = new Surface { BackColor = Theme.Back };
         heroText.BackColor = Color.Transparent;
         hero.Height = 350;
-        heroText.Location = new Point(30, 194);
-        heroText.MaximumSize = new Size(560, 0);
+        heroText.MaximumSize = new Size(440, 0);
         heroChips.AutoSize = false;
         heroChips.Height = 40;
         heroChips.WrapContents = false;
@@ -408,6 +407,7 @@ partial class MainForm
         void PlaceButtons()
         {
             bool compact = hero.Width < 950;
+            heroText.Location = new Point(Theme.Current.Name == "violet" ? Math.Max(30, hero.Width - 470) : 30, hero.Height - 150);
             heroPlay.Width = compact ? 120 : 164;
             heroFolder.Width = compact ? 164 : 204;
             var buttons = new[] { heroPlay, heroSetup, heroFolder }.Where(b => b.Visible).ToArray();

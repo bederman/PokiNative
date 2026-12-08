@@ -36,6 +36,7 @@ sealed class MainWindow : Window
     readonly List<Control> operations = [];
     readonly List<Control> packFields = [];
     readonly Canvas padLayer = new() { IsHitTestVisible = false };
+    readonly Border sidebarSurface = new();
     // The ring that marks the control the pad (or the keyboard) is on: keyboard focus alone is invisible on the
     // page's custom-styled controls, so pad users could not see which row the stick had reached (the Windows
     // launcher draws a ring on every selectable control). An overlay over the content column, placed from the
@@ -63,20 +64,31 @@ sealed class MainWindow : Window
     string packBase = "", packUpdate = "", packDlc = "", packOutput = "";
     bool packCompress;
 
+    string Accent => Scarlet() ? "#FF806F" : "#B49AFF";
+    string AccentBright => Scarlet() ? "#FFC0B5" : "#D3C4FF";
+    string PageBackground => Scarlet() ? "#17090C" : "#100E19";
+    string SidebarBackground => Scarlet() ? "#1D0B10" : "#15121F";
+    string CardBackground => Scarlet() ? "#281116" : "#211B30";
+    string CardRaised => Scarlet() ? "#33141A" : "#282139";
+    string MutedText => Scarlet() ? "#B4A1A1" : "#A7A0B7";
+
     static TextBlock Text(string text, double size = 15, string color = "#F0ECFF") => new()
     {
         Text = text, FontSize = size, Foreground = Brush.Parse(color), TextWrapping = TextWrapping.Wrap,
     };
-    static StackPanel Stack(params Control[] controls) => new StackPanel { Spacing = 16 }.With(controls);
-    static Border Card(Control child, string background = "#211E32") => new()
+    static StackPanel Stack(params Control[] controls) => new StackPanel { Spacing = 12 }.With(controls);
+    Border Card(Control child, string? background = null) => new()
     {
-        Background = Brush.Parse(background), CornerRadius = new CornerRadius(16), Padding = new Thickness(24), Child = child,
+        Background = Brush.Parse(background ?? CardBackground), BorderBrush = Brush.Parse(Scarlet() ? "#412127" : "#302A40"),
+        BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(18), Child = child,
     };
     static Bitmap Art(string name) => new(AssetLoader.Open(new Uri("avares://KarPur-Launcher-Linux/Assets/" + name)));
     Button Action(string title, Func<Task> action, bool primary = false)
     {
-        var button = new Button { Content = title, Padding = new Thickness(20, 12), CornerRadius = new CornerRadius(9),
-            Background = Brush.Parse(primary ? (Scarlet() ? "#E26077" : "#9C75F4") : "#302A46"), Foreground = Brushes.White,
+        var button = new Button { Content = title, Padding = new Thickness(18, 11), CornerRadius = new CornerRadius(10),
+            Background = Brush.Parse(primary ? Accent : CardRaised), Foreground = Brush.Parse(primary ? "#241922" : "#F5F2FF"),
+            BorderBrush = Brush.Parse(primary ? Accent : (Scarlet() ? "#563038" : "#3A324D")),
+            BorderThickness = new Thickness(1), FontSize = 13, FontWeight = FontWeight.SemiBold,
             HorizontalContentAlignment = HorizontalAlignment.Center };
         operations.Add(button);
         button.IsEnabled = !busy;
@@ -91,7 +103,7 @@ sealed class MainWindow : Window
         Title = "PokiNative Launcher";
         Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://KarPur-Launcher-Linux/Assets/icon-" + (Scarlet() ? "scarlet" : "violet") + ".png")));
         Width = 1280; Height = 800; MinWidth = 780; MinHeight = 650;
-        Background = Brush.Parse("#14121F");
+        Background = Brush.Parse(PageBackground);
         status.MaxHeight = 52;
         FontFamily = new FontFamily("DejaVu Sans, sans-serif");
         var sidebar = new StackPanel { Spacing = 10, Margin = new Thickness(22, 30), Width = 194 };
@@ -99,7 +111,7 @@ sealed class MainWindow : Window
         sidebarLogo.Width = 48; sidebarLogo.Height = 48;
         var brand = new Grid { ColumnDefinitions = new ColumnDefinitions("54,*"), ColumnSpacing = 4 };
         brand.Children.Add(sidebarLogo);
-        brandTitle.Foreground = Brush.Parse(Scarlet() ? "#FFA9B4" : "#C9ADFF");
+        brandTitle.Foreground = Brush.Parse(AccentBright);
         var brandText = Stack(brandTitle,
             Text("Linux Launcher · " + Program.DisplayVersion, 11, "#B1A6C8"));
         brandText.Spacing = 2;
@@ -128,14 +140,17 @@ sealed class MainWindow : Window
         padTimer.Tick += (_, _) => PollGamepad();
         padCursor.BorderBrush = Brush.Parse(Scarlet() ? "#E26077" : "#9C75F4");
         AddHandler(Control.GotFocusEvent, (_, e) => TrackPadCursor(e.Source as Control));
-        var root = new Grid { ColumnDefinitions = new ColumnDefinitions("238,*"), RowDefinitions = new RowDefinitions("*,Auto") };
-        root.Children.Add(new Border { Background = Brush.Parse("#1B1728"), Child = new ScrollViewer
+        var root = new Grid { ColumnDefinitions = new ColumnDefinitions("238,*"), RowDefinitions = new RowDefinitions("*,Auto"),
+            Background = Brush.Parse(PageBackground) };
+        sidebarSurface.Background = Brush.Parse(SidebarBackground);
+        sidebarSurface.Child = new ScrollViewer
         {
             Content = sidebar, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        } });
+        };
+        root.Children.Add(sidebarSurface);
         contentScroll.Content = page;
-        contentScroll.Margin = new Thickness(32, 30, 32, 20);
+        contentScroll.Margin = new Thickness(26, 22, 26, 16);
         contentScroll.HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled;
         Grid.SetColumn(contentScroll, 1); root.Children.Add(contentScroll);
         Grid.SetColumn(padLayer, 1); root.Children.Add(padLayer);   // above the content, not hit-testable
@@ -173,7 +188,7 @@ sealed class MainWindow : Window
             }
             padTimer.Start();
         };
-        navigation[0].Background = Brush.Parse(Scarlet() ? "#4A2635" : "#34284D");
+        navigation[0].Background = Brush.Parse(Scarlet() ? "#402027" : "#2D2540");
         Home();
         if (!smoke) Opened += async (_, _) =>
         {
@@ -224,7 +239,8 @@ sealed class MainWindow : Window
 
     void Page(string eyebrow, string title, params Control[] children)
     {
-        var body = Stack(Text(eyebrow.ToUpperInvariant(), 12, "#B49CE1"), Text(title, 30));
+        var body = Stack(Text(eyebrow.ToUpperInvariant(), 10, AccentBright), Text(title, 30));
+        body.Spacing = 10;
         foreach (Control control in children) body.Children.Add(control);
         padCursorTarget = null;
         padCursor.IsVisible = false;
@@ -234,7 +250,7 @@ sealed class MainWindow : Window
     {
         foreach (var button in navigation) button.Background = Brushes.Transparent;
         if (index >= 0 && index < navigation.Count)
-            navigation[index].Background = Brush.Parse(Scarlet() ? "#4A2635" : "#34284D");
+            navigation[index].Background = Brush.Parse(Scarlet() ? "#402027" : "#2D2540");
     }
 
     void PollGamepad()
@@ -486,12 +502,13 @@ sealed class MainWindow : Window
     void ApplyEdition()
     {
         string name = Scarlet() ? "scarlet" : "violet";
+        Background = Brush.Parse(PageBackground);
+        sidebarSurface.Background = Brush.Parse(SidebarBackground);
         Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://KarPur-Launcher-Linux/Assets/icon-" + name + ".png")));
         sidebarLogo.Source = Art("icon-" + name + ".png");
-        brandTitle.Foreground = Brush.Parse(Scarlet() ? "#FFA9B4" : "#C9ADFF");
-        foreach (var button in navigation)
-            if (button.Background != Brushes.Transparent)
-                button.Background = Brush.Parse(Scarlet() ? "#4A2635" : "#34284D");
+        brandTitle.Foreground = Brush.Parse(AccentBright);
+        padCursor.BorderBrush = Brush.Parse(Accent);
+        SelectNavigation(padIndex);
     }
     void Home()
     {
@@ -499,40 +516,62 @@ sealed class MainWindow : Window
         var play = Action(installed ? "▶  Play" : "Set up now", () =>
         { StartGame(); return Task.CompletedTask; }, true);
         homePlay = play;
-        var heroBody = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
+        var heroBody = new Grid();
         var banner = new Image { Source = Art("banner-" + (Scarlet() ? "scarlet" : "violet") + ".jpg"),
-            Stretch = Stretch.UniformToFill };
-        Grid.SetRowSpan(banner, 2); heroBody.Children.Add(banner);
+            Height = 620, Stretch = Stretch.UniformToFill, VerticalAlignment = VerticalAlignment.Top };
+        heroBody.Children.Add(banner);
         var logo = new Image { Source = Art("logo-" + (Scarlet() ? "scarlet" : "violet") + ".png"),
-            Width = 230, Height = 125, Stretch = Stretch.Uniform,
-            HorizontalAlignment = Scarlet() ? HorizontalAlignment.Left : HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = Scarlet() ? new Thickness(24, 12, 0, 0) : new Thickness(0, 12, 24, 0) };
-        heroBody.Children.Add(logo);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12,
-            HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(18) };
+            Width = 190, Height = 76, Stretch = Stretch.Uniform,
+            HorizontalAlignment = Scarlet() ? HorizontalAlignment.Left : HorizontalAlignment.Right };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         actions.Children.Add(play);
-        actions.Children.Add(Action("Open game folder", () =>
+        if (installed) actions.Children.Add(Action("Open game folder", () =>
         {
             if (!Directory.Exists(state.Target)) throw new IOException("Set up the game first.");
             Install.Open(state.Target); return Task.CompletedTask;
         }));
-        Grid.SetRow(actions, 1); heroBody.Children.Add(actions);
-        if (installed)
+        var heroCopy = Stack(logo,
+            Text(installed ? "Your next adventure starts here." : "Build your PC version and play.", 22),
+            Text(installed ? "Your local game is ready to launch." : "Choose your own game files to get started.", 12, MutedText),
+            actions);
+        heroCopy.Spacing = 8;
+        var heroPanel = new Border
         {
-            string dlc = Directory.Exists(Path.Combine(state.Target, "game", "dlc")) &&
-                Directory.EnumerateDirectories(Path.Combine(state.Target, "game", "dlc")).Any() ? "DLC installed" : "No DLC";
-            var chips = Text("✓  Native Linux game     ·     " + dlc, 13, "#FFFFFF");
-            chips.Background = Brush.Parse("#AA1B1728");
-            chips.Padding = new Thickness(10, 7);
-            chips.HorizontalAlignment = HorizontalAlignment.Left;
-            chips.VerticalAlignment = VerticalAlignment.Bottom;
-            chips.Margin = new Thickness(18);
-            Grid.SetRow(chips, 1); heroBody.Children.Add(chips);
-        }
-        var hero = new Border { Height = 315, CornerRadius = new CornerRadius(16), ClipToBounds = true, Child = heroBody };
+            Width = 430, HorizontalAlignment = Scarlet() ? HorizontalAlignment.Left : HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Stretch, Padding = new Thickness(22, 16),
+            Background = Brush.Parse(Scarlet() ? "#E51D0B10" : "#E5110E19"), Child = heroCopy,
+        };
+        heroBody.Children.Add(heroPanel);
+        var hero = new Border
+        {
+            Height = 320, CornerRadius = new CornerRadius(18), ClipToBounds = true,
+            BorderBrush = Brush.Parse(Scarlet() ? "#573039" : "#3A3150"), BorderThickness = new Thickness(1),
+            Child = heroBody,
+        };
         var content = Stack(hero);
-        content.Children.Add(Text("Controller: use the D-pad or left stick to move, the confirm button to select, and Start to launch.", 12, "#B9AECF"));
+        var hasDlc = installed && Directory.Exists(Path.Combine(state.Target, "game", "dlc")) &&
+            Directory.EnumerateDirectories(Path.Combine(state.Target, "game", "dlc")).Any();
+        var facts = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 10 };
+        Border Fact(string label, string value)
+        {
+            var fact = new Border
+            {
+                Background = Brush.Parse(CardBackground), BorderBrush = Brush.Parse(Scarlet() ? "#412127" : "#302A40"),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(13, 9),
+                Child = Stack(Text(label.ToUpperInvariant(), 9, MutedText), Text(value, 12)),
+            };
+            ((StackPanel)fact.Child).Spacing = 3;
+            return fact;
+        }
+        facts.Children.Add(Fact("Game edition", "Pokémon " + (Scarlet() ? "Scarlet" : "Violet")));
+        var updateFact = Fact("Game update", installed ? "Version 4.0.0" : "Selected during setup");
+        Grid.SetColumn(updateFact, 1); facts.Children.Add(updateFact);
+        var dlcFact = Fact("Additional content", installed ? (hasDlc ? "DLC installed" : "No DLC found") : "Optional");
+        Grid.SetColumn(dlcFact, 2); facts.Children.Add(dlcFact);
+        content.Children.Add(facts);
+        Control? team = TeamCards();
+        content.Children.Add(Card(team ?? Stack(Text("YOUR TEAM", 10, AccentBright),
+            Text("Your current party will appear here after the game saves.", 12, MutedText)), CardRaised));
         var helpLinks = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
         foreach (var (label, url) in new (string Label, string Url)[]
         {
@@ -543,34 +582,21 @@ sealed class MainWindow : Window
         })
         {
             var link = Action(label, () => { Install.Open(url); return Task.CompletedTask; });
-            link.Margin = new Thickness(0, 0, 10, 4);
+            link.Padding = new Thickness(12, 8);
+            link.Margin = new Thickness(0, 0, 8, 0);
             helpLinks.Children.Add(link);
         }
-        var help = new StackPanel { Spacing = 10, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var helpTitle = Text("Quick help", 19);
-        helpTitle.TextAlignment = TextAlignment.Center;
-        help.Children.Add(helpTitle);
-        var helpBody = Text(
-            "Linux is experimental. Build from your own Scarlet or Violet files with update 4.0.0 (prod.keys are " +
-            "needed except for a .nup alone). An x86-64 Linux PC with glibc 2.38+, a current Vulkan 1.3 driver, and " +
-            "about 30 GB free to build are required; 16 GB RAM is recommended.", 14, "#C1B7D1");
-        helpBody.TextAlignment = TextAlignment.Center;
-        help.Children.Add(helpBody);
-        help.Children.Add(helpLinks);
+        var help = Stack(Text("LINUX QUICK HELP", 9, AccentBright),
+            Text("Experimental · x86-64 · glibc 2.38+ · current Vulkan 1.3 · 16 GB RAM recommended · ~30 GB free. " +
+                "prod.keys required except for .nup-only installs.", 11, MutedText),
+            helpLinks);
+        help.Spacing = 6;
         content.Children.Add(new Border
         {
-            Background = Brush.Parse("#211E32"), CornerRadius = new CornerRadius(14), Padding = new Thickness(16),
+            Background = Brush.Parse(CardBackground), BorderBrush = Brush.Parse(Scarlet() ? "#412127" : "#302A40"),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(13), Padding = new Thickness(13, 10),
             Child = help,
         });
-        Control? team = TeamCards();
-        if (team != null) content.Children.Add(team);
-        content.Children.Add(Card(Stack(Text(installed ? "Game ready to play" : "Your next adventure starts here", 20),
-                Text(state.Target, 13, "#B9AECF"),
-                Text(installed ? "Your installed edition is ready in the Linux launcher." :
-                    "Build PokiNative from your own game files in Setup.", 14, "#C1B7D1"))));
-        content.Children.Add(Card(Stack(Text("Your edition. Your PC.", 20),
-                Text("Manage graphics, controller settings and saves from the sidebar.", 14, "#C1B7D1"),
-                Action(installed ? "Repair installation" : "Set up installation", () => { Setup(); return Task.CompletedTask; }))));
         page.Content = content;
     }
     Control? TeamCards()

@@ -1,0 +1,785 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PokiNative Launcher — Home mockup</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #100e19;
+      --sidebar: #15121f;
+      --panel: #1b1728;
+      --panel-raised: #211b30;
+      --border: rgba(224, 214, 255, .09);
+      --text: #f5f2ff;
+      --muted: #a7a0b7;
+      --accent: #b49aff;
+      --accent-bright: #d3c4ff;
+      --accent-rgb: 180, 154, 255;
+      --glow: rgba(128, 75, 196, .14);
+      --nav-glow: rgba(151, 110, 231, .22);
+      --button-bg: #d5c2ff;
+      --button-ink: #251a39;
+      --nav-text: #b8b2c7;
+      --surface-border: rgba(224, 214, 255, .09);
+      --card-top: rgba(34, 29, 48, .92);
+      --card-bottom: rgba(24, 21, 34, .92);
+      --symbol-glow: rgba(196, 169, 255, .28);
+      --symbol-shadow: rgba(101, 74, 148, .12);
+      --button-secondary: rgba(32, 23, 45, .46);
+      --hero-surface: #271d38;
+      --green: #8be0b2;
+      --radius: 18px;
+      font-family: Inter, "Segoe UI", system-ui, sans-serif;
+    }
+
+    body[data-edition="scarlet"] {
+      --bg: #17090c;
+      --sidebar: #1d0b10;
+      --panel: #281116;
+      --panel-raised: #33141a;
+      --border: rgba(255, 184, 171, .1);
+      --muted: #b4a1a1;
+      --accent: #ff806f;
+      --accent-bright: #ffc0b5;
+      --accent-rgb: 255, 128, 111;
+      --glow: rgba(222, 50, 45, .22);
+      --nav-glow: rgba(211, 54, 49, .24);
+      --button-bg: #ffd0c3;
+      --button-ink: #3b1a18;
+      --nav-text: #c2adb0;
+      --surface-border: rgba(255, 184, 171, .1);
+      --card-top: rgba(51, 22, 29, .94);
+      --card-bottom: rgba(31, 13, 17, .96);
+      --symbol-glow: rgba(255, 164, 146, .25);
+      --symbol-shadow: rgba(137, 42, 48, .18);
+      --button-secondary: rgba(49, 17, 23, .62);
+      --hero-surface: #35151a;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-width: 760px;
+      min-height: 100vh;
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse at 74% -20%, var(--glow), transparent 40%),
+        var(--bg);
+    }
+
+    button { font: inherit; }
+
+    .app {
+      display: grid;
+      grid-template-columns: 232px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      position: sticky;
+      top: 0;
+      display: flex;
+      height: 100vh;
+      flex-direction: column;
+      padding: 27px 17px 20px;
+      border-right: 1px solid var(--border);
+      background: var(--sidebar);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 2px 8px 29px;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 40px;
+      height: 40px;
+      place-items: center;
+      overflow: hidden;
+      border: 1px solid rgba(var(--accent-rgb), .35);
+      border-radius: 12px;
+      background: var(--panel-raised);
+    }
+
+    .brand-mark img { width: 100%; height: 100%; object-fit: cover; }
+    .brand-name { font-size: 15px; font-weight: 720; letter-spacing: -.025em; }
+    .brand-caption { margin-top: 3px; color: var(--muted); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+    .nav-label { padding: 0 11px 9px; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .12em; }
+
+    .nav {
+      display: grid;
+      gap: 4px;
+    }
+
+    .nav-item {
+      display: flex;
+      min-height: 43px;
+      align-items: center;
+      gap: 12px;
+      padding: 0 12px;
+      border: 1px solid transparent;
+      border-radius: 11px;
+      background: transparent;
+      color: var(--nav-text);
+      font-size: 13px;
+    }
+
+    .nav-item.active {
+      border-color: rgba(var(--accent-rgb), .15);
+      color: var(--accent-bright);
+      background: linear-gradient(100deg, var(--nav-glow), rgba(var(--accent-rgb), .08));
+      box-shadow: inset 2px 0 var(--accent);
+    }
+
+    .nav-icon {
+      width: 17px;
+      height: 17px;
+      flex: 0 0 17px;
+      color: currentColor;
+      opacity: .9;
+    }
+
+    .sidebar-bottom { margin-top: auto; }
+    .build-card {
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: rgba(255,255,255,.025);
+    }
+
+    .build-label { display: flex; align-items: center; gap: 8px; color: #d8d1e8; font-size: 11px; font-weight: 650; }
+    .build-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 11px rgba(139,224,178,.55); }
+    .build-version { padding: 8px 0 11px 15px; color: var(--muted); font-size: 10px; }
+    .sidebar-link { display: flex; align-items: center; gap: 9px; padding: 14px 9px 0; color: var(--muted); font-size: 11px; }
+
+    main {
+      width: 100%;
+      max-width: 1560px;
+      margin: 0 auto;
+      padding: 0 38px 36px;
+    }
+
+    .topbar {
+      display: flex;
+      min-height: 82px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .crumb { color: #8c859b; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+    .crumb strong { color: #e6e0f2; font-weight: 650; }
+    .top-actions { display: flex; align-items: center; gap: 10px; }
+
+    .edition-switch {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 11px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: #d8d1e8;
+      background: var(--panel);
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .edition-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    .avatar { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid var(--border); border-radius: 11px; color: #ded4f4; background: var(--panel-raised); font-size: 11px; font-weight: 700; }
+
+    .hero {
+      position: relative;
+      min-height: 330px;
+      overflow: hidden;
+      isolation: isolate;
+      border: 1px solid var(--surface-border);
+      border-radius: 22px;
+      background: var(--hero-surface);
+      box-shadow: 0 18px 50px rgba(0,0,0,.24);
+    }
+
+    .hero-art {
+      position: absolute;
+      z-index: -2;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 16%;
+      transform: scale(1.25);
+      transform-origin: 28% 39%;
+    }
+
+    body[data-edition="scarlet"] .hero-art {
+      object-position: center 25%;
+      transform: scale(1.14);
+      transform-origin: 70% 38%;
+    }
+
+    .hero-shade {
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      background:
+        linear-gradient(90deg, rgba(17, 12, 27, .02) 0%, rgba(20, 13, 33, .10) 34%, rgba(21, 14, 34, .82) 62%, rgba(22, 14, 35, .91) 100%),
+        linear-gradient(0deg, rgba(13, 10, 20, .32), transparent 45%);
+    }
+
+    body[data-edition="scarlet"] .hero-shade {
+      background:
+        linear-gradient(90deg, rgba(45, 13, 18, .92) 0%, rgba(54, 17, 22, .82) 38%, rgba(54, 17, 22, .08) 66%, rgba(40, 12, 16, .02) 100%),
+        linear-gradient(0deg, rgba(28, 8, 12, .32), transparent 45%);
+    }
+
+    .hero-content {
+      display: flex;
+      min-height: 330px;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      width: min(48%, 510px);
+      margin-left: auto;
+      padding: 25px 34px 25px 10px;
+    }
+
+    body[data-edition="scarlet"] .hero-content {
+      margin-right: auto;
+      margin-left: 0;
+      padding: 25px 10px 25px 34px;
+    }
+
+    .eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #d7c8f3;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
+
+    .ready-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+    .hero-logo { width: min(220px, 70%); height: 73px; margin: 10px 0 2px; object-fit: contain; object-position: left center; }
+    .hero-title { margin: 0; color: #fff; font-size: clamp(20px, 2vw, 27px); font-weight: 690; letter-spacing: -.04em; line-height: 1.14; }
+    .hero-description { max-width: 390px; margin: 8px 0 15px; color: #d0c7dc; font-size: 12px; line-height: 1.55; }
+    .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+
+    .button {
+      display: inline-flex;
+      min-height: 39px;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 0 15px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .button-primary {
+      color: var(--button-ink);
+      background: var(--button-bg);
+      box-shadow: 0 6px 20px rgba(var(--accent-rgb), .25);
+    }
+
+    .button-secondary { border-color: var(--surface-border); color: #f4edff; background: var(--button-secondary); }
+    .button-icon { width: 15px; height: 15px; }
+
+    .quick-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .quick-card {
+      display: flex;
+      min-height: 73px;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 15px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: linear-gradient(145deg, var(--card-top), var(--card-bottom));
+    }
+
+    .quick-icon {
+      display: grid;
+      width: 34px;
+      height: 34px;
+      flex: 0 0 34px;
+      place-items: center;
+      border: 1px solid rgba(var(--accent-rgb), .14);
+      border-radius: 10px;
+      color: var(--accent-bright);
+      background: rgba(var(--accent-rgb), .09);
+    }
+
+    .quick-icon svg { width: 16px; height: 16px; }
+    .quick-label { color: var(--muted); font-size: 10px; }
+    .quick-value { margin-top: 4px; color: #f0ebf9; font-size: 12px; font-weight: 650; }
+    .quick-sub { margin-top: 3px; color: #8f889d; font-size: 9px; }
+
+    .team-section { margin-top: 27px; }
+    .section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .section-title { margin: 0; font-size: 15px; font-weight: 690; letter-spacing: -.02em; }
+    .section-caption { margin-top: 5px; color: var(--muted); font-size: 10px; }
+    .text-link { padding: 0; border: 0; color: var(--accent-bright); background: transparent; font-size: 10px; font-weight: 650; cursor: pointer; }
+
+    .team-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+    .team-card {
+      position: relative;
+      min-height: 132px;
+      overflow: hidden;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      background: linear-gradient(155deg, var(--card-top), var(--card-bottom));
+    }
+
+    .team-card::after {
+      position: absolute;
+      right: -24px;
+      bottom: -34px;
+      width: 105px;
+      height: 105px;
+      border: 1px solid rgba(var(--accent-rgb), .07);
+      border-radius: 50%;
+      box-shadow: 0 0 0 12px rgba(var(--accent-rgb), .025), 0 0 0 24px rgba(var(--accent-rgb), .018);
+      content: "";
+    }
+
+    .team-top { display: flex; align-items: center; justify-content: space-between; color: #91899f; font-size: 9px; }
+    .team-symbol {
+      display: grid;
+      width: 42px;
+      height: 42px;
+      margin: 10px 0 8px;
+      place-items: center;
+      border: 1px solid rgba(var(--accent-rgb), .22);
+      border-radius: 14px;
+      color: var(--accent-bright);
+      background: radial-gradient(circle at 30% 25%, var(--symbol-glow), var(--symbol-shadow));
+      font-size: 14px;
+      font-weight: 720;
+    }
+
+    .team-name { position: relative; z-index: 1; color: #f0ebf8; font-size: 11px; font-weight: 650; }
+    .team-level { position: relative; z-index: 1; margin-top: 4px; color: #9f97ad; font-size: 9px; }
+    .team-type { position: absolute; top: 11px; right: 11px; width: 6px; height: 6px; border-radius: 50%; background: #ad8bff; box-shadow: 0 0 8px rgba(173,139,255,.4); }
+    .roster-note { margin-top: 9px; color: #777184; font-size: 9px; }
+
+    .footer-note { margin-top: 20px; color: #6f697b; font-size: 9px; text-align: right; }
+
+    .nav-item {
+      width: 100%;
+      text-align: left;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .nav-item:hover { color: var(--text); background: rgba(var(--accent-rgb), .07); }
+    .nav-item:focus-visible, .edition-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .nav-item.active { color: var(--accent-bright); }
+
+    .page-content { padding: 8px 0 34px; }
+    [hidden] { display: none !important; }
+    .page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin: 12px 0 22px; }
+    .page-kicker { color: var(--accent-bright); font-size: 10px; font-weight: 720; letter-spacing: .13em; text-transform: uppercase; }
+    .page-title { margin: 7px 0 0; font-size: clamp(24px, 3vw, 34px); font-weight: 720; letter-spacing: -.045em; }
+    .page-description { max-width: 680px; margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .mock-label { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid var(--surface-border); border-radius: 999px; color: var(--muted); background: rgba(255,255,255,.025); font-size: 9px; }
+    .page-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+    .page-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .ui-card { min-width: 0; padding: 17px; border: 1px solid var(--surface-border); border-radius: 15px; background: linear-gradient(145deg, var(--card-top), var(--card-bottom)); }
+    .ui-card.wide { grid-column: 1 / -1; }
+    .card-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .card-title { margin: 0; font-size: 13px; font-weight: 680; }
+    .card-description { margin: 5px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+    .field-list { display: grid; gap: 9px; }
+    .field { display: flex; min-height: 41px; align-items: center; justify-content: space-between; gap: 14px; padding: 9px 11px; border: 1px solid var(--surface-border); border-radius: 10px; background: rgba(0,0,0,.12); }
+    .field-name { color: #e6dfec; font-size: 10px; font-weight: 580; }
+    .field-value { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 10px; text-align: right; }
+    .select-mock { min-width: 120px; padding: 7px 9px; border: 1px solid var(--surface-border); border-radius: 8px; color: #eee8f5; background: rgba(0,0,0,.18); text-align: left; }
+    .field-toggle { width: 30px; height: 17px; padding: 2px; border-radius: 999px; background: var(--accent); }
+    .field-toggle::after { display: block; width: 13px; height: 13px; margin-left: 13px; border-radius: 50%; background: #fff7f4; content: ""; }
+    .field-toggle.off { background: #48424f; }
+    .field-toggle.off::after { margin-left: 0; }
+    .action-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+    .ui-button { display: inline-flex; min-height: 34px; align-items: center; justify-content: center; padding: 0 12px; border: 1px solid var(--surface-border); border-radius: 9px; color: #eee8f5; background: var(--button-secondary); font-size: 10px; font-weight: 650; }
+    .ui-button.primary { border-color: transparent; color: var(--button-ink); background: var(--button-bg); }
+    .ui-button.subtle { color: var(--accent-bright); background: rgba(var(--accent-rgb), .07); }
+    .notice { display: flex; gap: 10px; padding: 12px; border: 1px solid rgba(var(--accent-rgb), .18); border-radius: 11px; color: #d7cedd; background: rgba(var(--accent-rgb), .06); font-size: 10px; line-height: 1.55; }
+    .notice-mark { color: var(--accent-bright); font-size: 13px; font-weight: 750; }
+    .path-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+    .path-input { overflow: hidden; padding: 10px 11px; border: 1px solid var(--surface-border); border-radius: 9px; color: #d7d0df; background: rgba(0,0,0,.17); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+    .progress-track { height: 7px; overflow: hidden; border-radius: 99px; background: rgba(255,255,255,.08); }
+    .progress-fill { width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-bright)); }
+    .status-line { display: flex; justify-content: space-between; gap: 12px; margin: 10px 0 7px; color: var(--muted); font-size: 9px; }
+    .mapping-list { display: grid; gap: 7px; }
+    .mapping { display: grid; grid-template-columns: minmax(0, 1fr) 100px 100px; gap: 9px; align-items: center; padding: 9px 11px; border: 1px solid var(--surface-border); border-radius: 9px; background: rgba(0,0,0,.1); }
+    .mapping-name { font-size: 10px; font-weight: 600; }
+    .keycap { padding: 6px; border: 1px solid var(--surface-border); border-radius: 7px; color: #d6cfdf; background: rgba(255,255,255,.035); font-size: 9px; text-align: center; }
+    .data-table { width: 100%; border-collapse: collapse; text-align: left; }
+    .data-table th { padding: 9px 8px; border-bottom: 1px solid var(--surface-border); color: var(--muted); font-size: 9px; font-weight: 600; }
+    .data-table td { padding: 11px 8px; border-bottom: 1px solid var(--surface-border); color: #e3dce9; font-size: 10px; }
+    .data-table tr:last-child td { border-bottom: 0; }
+    .pill { display: inline-flex; padding: 5px 7px; border-radius: 999px; color: var(--accent-bright); background: rgba(var(--accent-rgb), .1); font-size: 8px; font-weight: 650; }
+    .pill.good { color: #9de3ba; background: rgba(95, 188, 130, .1); }
+    .mod-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 11px 0; border-top: 1px solid var(--surface-border); }
+    .mod-icon { display: grid; width: 31px; height: 31px; place-items: center; border: 1px solid rgba(var(--accent-rgb), .15); border-radius: 9px; color: var(--accent-bright); background: rgba(var(--accent-rgb), .08); font-size: 12px; }
+    .mod-name { font-size: 10px; font-weight: 650; }
+    .mod-meta { margin-top: 4px; color: var(--muted); font-size: 9px; }
+    .feedback-form { display: grid; gap: 11px; }
+    .form-label { display: grid; gap: 6px; color: #e0d9e8; font-size: 10px; font-weight: 600; }
+    .form-control { width: 100%; min-height: 37px; padding: 9px 10px; border: 1px solid var(--surface-border); border-radius: 9px; color: #ded7e6; background: rgba(0,0,0,.16); font: inherit; font-size: 10px; }
+    textarea.form-control { min-height: 110px; resize: vertical; }
+    .tool-tile { min-height: 126px; }
+    .tool-glyph { display: grid; width: 36px; height: 36px; margin-bottom: 13px; place-items: center; border-radius: 11px; color: var(--accent-bright); background: rgba(var(--accent-rgb), .1); font-size: 16px; }
+    .log-preview { overflow: hidden; max-height: 146px; padding: 12px; border: 1px solid var(--surface-border); border-radius: 10px; color: #b7adbf; background: rgba(0,0,0,.24); font: 9px/1.8 "Cascadia Mono", Consolas, monospace; }
+
+    @media (max-width: 1120px) {
+      .app { grid-template-columns: 204px minmax(0, 1fr); }
+      .sidebar { padding-right: 13px; padding-left: 13px; }
+      main { padding-right: 24px; padding-left: 24px; }
+      .hero-content { width: 54%; }
+      .team-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .page-grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 850px) {
+      .app { grid-template-columns: 72px minmax(0, 1fr); }
+      .sidebar { align-items: center; padding-right: 9px; padding-left: 9px; }
+      .brand { padding: 2px 0 28px; }
+      .brand-copy, .nav-label, .nav-text, .sidebar-bottom { display: none; }
+      .nav { width: 100%; }
+      .nav-item { justify-content: center; padding: 0; }
+      main { padding-right: 18px; padding-left: 18px; }
+      .hero-content { width: 61%; padding-right: 20px; }
+      .quick-row { gap: 8px; }
+      .quick-card { padding: 10px; }
+      .quick-icon { display: none; }
+      .page-grid, .page-grid.three { grid-template-columns: minmax(0, 1fr); }
+      .ui-card.wide { grid-column: auto; }
+      .page-heading { align-items: flex-start; flex-direction: column; }
+      .mapping { grid-template-columns: minmax(0, 1fr) 76px 76px; }
+    }
+  </style>
+</head>
+<body data-edition="violet">
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark"><img id="brandIcon" src="assets/icon-violet.png" alt=""></div>
+        <div class="brand-copy">
+          <div class="brand-name">PokiNative</div>
+          <div class="brand-caption" id="editionBrand">Violet · Windows</div>
+        </div>
+      </div>
+
+      <div class="nav-label">LIBRARY</div>
+      <nav class="nav" aria-label="Launcher pages">
+        <button class="nav-item active" type="button" data-page="Home" aria-label="Home" aria-current="page"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span class="nav-text">Home</span></button>
+        <button class="nav-item" type="button" data-page="Setup" aria-label="Setup"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20V5a2 2 0 0 1 2-2h10l4 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z"/><path d="M14 3v5h5M8 13h8M8 17h8"/></svg><span class="nav-text">Setup</span></button>
+        <button class="nav-item" type="button" data-page="Settings" aria-label="Settings"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4L7.3 15a8 8 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a8 8 0 0 1-.1 2Z"/></svg><span class="nav-text">Settings</span></button>
+        <button class="nav-item" type="button" data-page="Controls" aria-label="Controls"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 8h12l2 9a2 2 0 0 1-3.4 1.7L14 16h-4l-2.6 2.7A2 2 0 0 1 4 17z"/><path d="M8 11v4m-2-2h4m6-1h.01m2 2h.01"/></svg><span class="nav-text">Controls</span></button>
+        <button class="nav-item" type="button" data-page="Saves" aria-label="Saves"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Z"/><path d="M8 3v4m8-4v4M3 10h18m-13 4h3m-3 3h7"/></svg><span class="nav-text">Saves</span></button>
+        <button class="nav-item" type="button" data-page="Mods" aria-label="Mods"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v14H4z"/><path d="M8 9h8m-8 3h5m-5 3h7"/></svg><span class="nav-text">Mods</span></button>
+        <button class="nav-item" type="button" data-page="Tools" aria-label="Tools"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m14 7 3-3 3 3-3 3M5 19l10-10"/><path d="M4 7h6M4 12h4m5 7h7"/></svg><span class="nav-text">Tools</span></button>
+        <button class="nav-item" type="button" data-page="Update" aria-label="Update"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 9a7 7 0 0 1 11.6-2L20 12M4 12l2.3 5a7 7 0 0 0 11.6-2"/></svg><span class="nav-text">Update</span></button>
+        <button class="nav-item" type="button" data-page="Feedback" aria-label="Feedback"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8m-8 3h5"/></svg><span class="nav-text">Feedback</span></button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="build-card">
+          <div class="build-label"><span class="build-dot"></span>Game build ready</div>
+          <div class="build-version">PokiNative · v0.5.0</div>
+          <button class="button button-secondary" style="width:100%; min-height:32px; font-size:10px" type="button" data-page-link="Setup">Manage installation</button>
+        </div>
+        <div class="sidebar-link"><span>ⓘ</span> Help &amp; support</div>
+      </div>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <div class="crumb"><strong>Launcher</strong> &nbsp;/&nbsp; <span id="currentPageName">Home</span></div>
+        <div class="top-actions">
+          <button class="edition-switch" id="editionToggle" type="button" aria-label="Switch game edition">
+            <span class="edition-dot"></span><span id="editionName">Violet edition</span><span aria-hidden="true">⌄</span>
+          </button>
+          <div class="avatar" aria-label="Profile">K</div>
+        </div>
+      </header>
+
+      <div id="homeContent" class="page-content">
+      <section class="hero" aria-label="Game launch">
+        <img class="hero-art" id="heroArt" src="assets/banner-violet.jpg" alt="">
+        <div class="hero-shade"></div>
+        <div class="hero-content">
+          <div class="eyebrow"><span class="ready-dot"></span> Ready to play <span>·</span> Local build</div>
+          <img class="hero-logo" id="heroLogo" src="assets/logo-violet.png" alt="Pokémon Violet">
+          <h1 class="hero-title">Your next adventure<br>starts here.</h1>
+          <p class="hero-description">Your game is built and ready. Jump back in, or manage your installation.</p>
+          <div class="hero-actions">
+            <div class="button button-primary"><svg class="button-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8c0-.8.9-1.3 1.6-.9l11 6.2a1 1 0 0 1 0 1.8l-11 6.2a1 1 0 0 1-1.6-.9z"/></svg>Play game</div>
+            <div class="button button-secondary"><svg class="button-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Open game folder</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="quick-row" aria-label="Game information">
+        <div class="quick-card">
+          <div class="quick-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h14v16H5z"/><path d="M8 8h8m-8 4h8m-8 4h5"/></svg></div>
+          <div><div class="quick-label">Game version</div><div class="quick-value">4.0.0</div><div class="quick-sub">Latest installed build</div></div>
+        </div>
+        <div class="quick-card">
+          <div class="quick-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 14.8 9.2 21 12l-6.2 2.8L12 21l-2.8-6.2L3 12l6.2-2.8z"/></svg></div>
+          <div><div class="quick-label">Additional content</div><div class="quick-value">DLC detected</div><div class="quick-sub">Included in this installation</div></div>
+        </div>
+        <div class="quick-card">
+          <div class="quick-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+          <div><div class="quick-label">Last played</div><div class="quick-value">Today · 5:16 PM</div><div class="quick-sub">Launched from PokiNative</div></div>
+        </div>
+      </section>
+
+      <section class="team-section" aria-label="Current team">
+        <div class="section-heading">
+          <div>
+            <h2 class="section-title">Your current team <span style="color:#858093; font-size:10px; font-weight:500">· Sample preview</span></h2>
+            <div class="section-caption">Party from your latest in-game save</div>
+          </div>
+          <button class="text-link" type="button" data-page-link="Saves">View save data&nbsp; →</button>
+        </div>
+        <div class="team-grid">
+          <article class="team-card"><span class="team-type"></span><div class="team-top"><span>PARTY 01</span><span>✦</span></div><div class="team-symbol">E</div><div class="team-name">Espeon</div><div class="team-level">Level 62</div></article>
+          <article class="team-card"><span class="team-type" style="background:#f0a36b"></span><div class="team-top"><span>PARTY 02</span><span>✦</span></div><div class="team-symbol">L</div><div class="team-name">Lucario</div><div class="team-level">Level 60</div></article>
+          <article class="team-card"><span class="team-type" style="background:#f08bb6"></span><div class="team-top"><span>PARTY 03</span><span>✦</span></div><div class="team-symbol">G</div><div class="team-name">Gardevoir</div><div class="team-level">Level 58</div></article>
+          <article class="team-card"><span class="team-type" style="background:#e5b3e8"></span><div class="team-top"><span>PARTY 04</span><span>✦</span></div><div class="team-symbol">T</div><div class="team-name">Tinkaton</div><div class="team-level">Level 57</div></article>
+          <article class="team-card"><span class="team-type" style="background:#ed8c76"></span><div class="team-top"><span>PARTY 05</span><span>✦</span></div><div class="team-symbol">C</div><div class="team-name">Ceruledge</div><div class="team-level">Level 55</div></article>
+          <article class="team-card"><span class="team-type" style="background:#80b8e4"></span><div class="team-top"><span>PARTY 06</span><span>✦</span></div><div class="team-symbol">D</div><div class="team-name">Dragonite</div><div class="team-level">Level 54</div></article>
+        </div>
+        <div class="roster-note">Team members and levels are illustrative mockup content, not data from a real save.</div>
+      </section>
+
+      <div class="footer-note" id="editionFooter">Home screen concept · Existing PokiNative Violet artwork and logo</div>
+      </div>
+      <div id="otherContent" class="page-content" hidden></div>
+    </main>
+  </div>
+  <script>
+    const editionToggle = document.getElementById("editionToggle");
+    const editionName = document.getElementById("editionName");
+    const editionBrand = document.getElementById("editionBrand");
+    const editionFooter = document.getElementById("editionFooter");
+    const brandIcon = document.getElementById("brandIcon");
+    const heroArt = document.getElementById("heroArt");
+    const heroLogo = document.getElementById("heroLogo");
+    const homeContent = document.getElementById("homeContent");
+    const otherContent = document.getElementById("otherContent");
+    const currentPageName = document.getElementById("currentPageName");
+    const navigationItems = [...document.querySelectorAll(".nav-item[data-page]")];
+
+    const settingsField = (name, value, toggle = false, off = false) => `
+      <div class="field"><span class="field-name">${name}</span><span class="field-value">${toggle
+        ? `<span class="field-toggle${off ? " off" : ""}"></span>${off ? "Off" : "On"}`
+        : `<span class="select-mock">${value} <span style="float:right">⌄</span></span>`}</span></div>`;
+
+    const pageViews = {
+      Setup: `
+        <div class="page-heading"><div><div class="page-kicker">Installation</div><h1 class="page-title">Game setup</h1><p class="page-description">Choose your own game files and where PokiNative should build the PC version. Your original files stay untouched.</p></div><span class="mock-label">● &nbsp; Installation ready</span></div>
+        <div class="page-grid">
+          <section class="ui-card wide"><div class="card-heading"><div><h2 class="card-title">Game files</h2><p class="card-description">Select the base game, update, and optional content from your console dump.</p></div><span class="pill good">Inputs verified</span></div>
+            <div class="field-list">
+              <div class="field"><span class="field-name">Base game</span><span class="field-value">Pokémon Violet · .nsp <span class="ui-button">Browse…</span></span></div>
+              <div class="field"><span class="field-name">Game update</span><span class="field-value">Version 4.0.0 · .nsp <span class="ui-button">Browse…</span></span></div>
+              <div class="field"><span class="field-name">DLC <span style="color:var(--muted);font-weight:400">(optional)</span></span><span class="field-value">Selected · .nsp <span class="ui-button">Browse…</span></span></div>
+              <div class="field"><span class="field-name">prod.keys <span style="color:var(--muted);font-weight:400">(required for encrypted files)</span></span><span class="field-value">Selected <span class="ui-button">Browse…</span></span></div>
+              <div class="field"><span class="field-name">Firmware <span style="color:var(--muted);font-weight:400">(optional; system fonts)</span></span><span class="field-value">Not selected <span class="ui-button">Browse…</span></span></div>
+            </div>
+          </section>
+          <section class="ui-card"><div class="card-heading"><div><h2 class="card-title">Build location</h2><p class="card-description">The completed game and its files will be stored here.</p></div></div>
+            <div class="path-row"><div class="path-input">C:\\Games\\PokiNative</div><span class="ui-button">Choose folder…</span></div>
+            <div class="notice" style="margin-top:13px"><span class="notice-mark">i</span><span>Allow around 30 GB free during the build. After setup, the game occupies about 12.5 GB.</span></div>
+            <div class="action-row"><span class="ui-button primary">Build game</span><span class="ui-button">Repair</span></div>
+          </section>
+          <section class="ui-card"><div class="card-heading"><div><h2 class="card-title">Installation status</h2><p class="card-description">The current build is ready to launch.</p></div><span class="pill good">Ready</span></div>
+            <div class="status-line"><span>All build steps complete</span><span>100%</span></div><div class="progress-track"><div class="progress-fill"></div></div>
+            <div class="action-row"><span class="ui-button">Show build details</span><span class="ui-button">Clean setup files</span></div>
+          </section>
+          <section class="ui-card wide"><div class="notice"><span class="notice-mark">↻</span><span><b>Repair</b> restores project files and rebuilds only steps that are missing or changed. It does not remove saves or settings. Clean setup files removes build-only files and can make the next repair take longer.</span></div></section>
+        </div>`,
+      Settings: `
+        <div class="page-heading"><div><div class="page-kicker">Customize your game</div><h1 class="page-title">Graphics &amp; settings</h1><p class="page-description">Fine-tune visuals and performance. Changes apply when the game next starts.</p></div><span class="mock-label">Local profile · Unsaved changes</span></div>
+        <div class="page-grid">
+          <section class="ui-card"><div class="card-heading"><div><h2 class="card-title">Display</h2><p class="card-description">Choose the output window and rendering mode.</p></div></div><div class="field-list">
+            ${settingsField("Graphics card", "Automatic (best card)")}
+            ${settingsField("Mode", "Docked · 1080p")}
+            ${settingsField("Window size", "1920 × 1080")}
+            ${settingsField("Render scale", "1080p · Original")}
+            ${settingsField("Start in fullscreen", "", true, true)}
+          </div></section>
+          <section class="ui-card"><div class="card-heading"><div><h2 class="card-title">Image quality</h2><p class="card-description">Upscaling, anti-aliasing, and visual effects.</p></div></div><div class="field-list">
+            ${settingsField("Upscaling", "AMD FSR 1")}
+            ${settingsField("Anti-aliasing", "Game's own")}
+            ${settingsField("Sharpness", "80%")}
+            ${settingsField("Ambient occlusion", "Off")}
+            ${settingsField("Indirect light", "Off")}
+            ${settingsField("Sun shadow resolution", "Original")}
+          </div></section>
+          <section class="ui-card"><div class="card-heading"><div><h2 class="card-title">Performance</h2><p class="card-description">Frame pacing and world detail options.</p></div></div><div class="field-list">
+            ${settingsField("FPS limit", "60 · Recommended")}
+            ${settingsField("VSync", "Smooth · Mailbox")}
+            ${settingsField("Wild Pokémon", "Switch · 15")}
+            ${settingsField("Town people", "12 · Game's own")}
+            ${settingsField("People detail", "Game's own · 8 m")}
+            ${settingsField("Pokémon detail", "Game's own · 10 m")}
+          </div></section>
+          <section class="ui-card"><div class="card-heading"><div><h2 class="card-title">Compatibility &amp; extras</h2><p class="card-description">Optional workarounds and edition preference.</p></div></div><div class="field-list">
+            ${settingsField("Compatibility mode", "", true, true)}
+            ${settingsField("Keep hot memory active", "", true, true)}
+            ${settingsField("Launcher colour", "Automatic · Violet")}
+            ${settingsField("Performance overlay", "FPS only")}
+          </div><div class="action-row"><span class="ui-button">Download DLSS from NVIDIA</span><span class="ui-button">NVIDIA Frame Generation files</span></div></section>
+          <section class="ui-card wide"><div class="notice"><span class="notice-mark">!</span><span>For a new game, keep Render scale at 1920 × 1080 through character creation. Some higher and non-standard aspect ratios remain experimental.</span></div><div class="action-row" style="justify-content:flex-end"><span class="ui-button">Reset section</span><span class="ui-button primary">Save settings</span></div></section>
+        </div>`,
+      Controls: `
+        <div class="page-heading"><div><div class="page-kicker">Input</div><h1 class="page-title">Controls</h1><p class="page-description">Customize keyboard and mouse bindings. Select a binding to assign a new key; right-click resets it.</p></div><span class="mock-label">Keyboard · Mouse · Controller</span></div>
+        <div class="page-grid">
+          <section class="ui-card wide"><div class="card-heading"><div><h2 class="card-title">Keyboard &amp; mouse bindings</h2><p class="card-description">Example layout · Bindings can also be edited in-game using F1 or Esc.</p></div><span class="ui-button">Restore defaults</span></div>
+            <div class="mapping-list">
+              <div class="mapping"><span class="mapping-name">Move forward</span><span class="keycap">W</span><span class="keycap">↑</span></div>
+              <div class="mapping"><span class="mapping-name">Move backward</span><span class="keycap">S</span><span class="keycap">↓</span></div>
+              <div class="mapping"><span class="mapping-name">Move left / right</span><span class="keycap">A / D</span><span class="keycap">← / →</span></div>
+              <div class="mapping"><span class="mapping-name">Confirm / interact</span><span class="keycap">F</span><span class="keycap">Mouse 1</span></div>
+              <div class="mapping"><span class="mapping-name">Cancel / back</span><span class="keycap">Esc</span><span class="keycap">Mouse 2</span></div>
+              <div class="mapping"><span class="mapping-name">Open PC menu</span><span class="keycap">M</span><span class="keycap">Unassigned</span></div>
+            </div>
+          </section>
+          <section class="ui-card"><div class="card-heading"><div><h2 class="card-title">Controller</h2><p class="card-description">A connected XInput controller is supported.</p></div><span class="pill good">Ready</span></div>
+            <div class="field-list">${settingsField("Controller", "Xbox Wireless Controller")}${settingsField("Vibration", "", true)}${settingsField("Swap confirm / cancel", "", true, true)}</div>
+            <div class="notice" style="margin-top:12px"><span class="notice-mark">A</span><span>Use the left stick or D-pad to navigate. LB/RB switch pages; Start launches the game.</span></div>
+          </section>
+          <section class="ui-card"><div class="card-heading"><div><h2 class="card-title">In-game quick settings</h2><p class="card-description">Available from the F1 / Esc menu.</p></div></div><div class="field-list">${settingsField("Performance overlay", "FPS only")}${settingsField("Quit game confirmation", "", true)}</div></section>
+        </div>`,
+      Saves: `
+        <div class="page-heading"><div><div class="page-kicker">Your progress</div><h1 class="page-title">Saves &amp; backups</h1><p class="page-description">Export a backup, restore an earlier save, or open the save folder. The game must be closed before importing or restoring.</p></div><span class="mock-label">Save data stays on this PC</span></div>
+        <div class="page-grid">
+          <section class="ui-card wide"><div class="card-heading"><div><h2 class="card-title">Current save</h2><p class="card-description">Most recently updated save in this installation.</p></div><span class="pill good">Available</span></div>
+            <div class="page-grid three">
+              <div class="field"><div><div class="field-name">Last saved</div><div class="card-description">Today · 5:14 PM</div></div></div>
+              <div class="field"><div><div class="field-name">Play time</div><div class="card-description">128 hours · 42 minutes</div></div></div>
+              <div class="field"><div><div class="field-name">Current team</div><div class="card-description">6 Pokémon · Violet</div></div></div>
+            </div>
+            <div class="action-row"><span class="ui-button primary">Export…</span><span class="ui-button">Import…</span><span class="ui-button">Open folder</span></div>
+          </section>
+          <section class="ui-card wide"><div class="card-heading"><div><h2 class="card-title">Recent backups</h2><p class="card-description">The launcher creates a backup before importing or restoring.</p></div><span class="ui-button">Refresh list</span></div>
+            <table class="data-table"><thead><tr><th>BACKUP</th><th>CREATED</th><th>SOURCE</th><th></th></tr></thead><tbody>
+              <tr><td>Save backup 01</td><td>Today · 4:58 PM</td><td>Before import</td><td><span class="ui-button subtle">Restore…</span></td></tr>
+              <tr><td>Save backup 02</td><td>Yesterday · 8:32 PM</td><td>Automatic backup</td><td><span class="ui-button subtle">Restore…</span></td></tr>
+              <tr><td>Save backup 03</td><td>Dec 06 · 6:11 PM</td><td>Before restore</td><td><span class="ui-button subtle">Restore…</span></td></tr>
+            </tbody></table>
+          </section>
+          <section class="ui-card wide"><div class="notice"><span class="notice-mark">!</span><span>Import and restore replace the current save. PokiNative backs up the current save first; make sure the game is closed and wait for any pending in-game save to finish.</span></div></section>
+        </div>`,
+      Mods: `
+        <div class="page-heading"><div><div class="page-kicker">Community add-ons</div><h1 class="page-title">Mods</h1><p class="page-description">Manage file-replacement mods for this installation. Mods are experimental and may cause crashes or unexpected behavior.</p></div><span class="mock-label">Experimental · Per-installation</span></div>
+        <div class="page-grid">
+          <section class="ui-card wide"><div class="card-heading"><div><h2 class="card-title">Installed mods</h2><p class="card-description">Enabled mods are supplied when the game reads the matching original file.</p></div><span class="pill">3 mods</span></div>
+            <div class="action-row" style="margin:0 0 10px"><span class="ui-button primary">Add mod folder…</span><span class="ui-button">Add .zip…</span><span class="ui-button">Open Mods folder</span></div>
+            <div class="mod-row"><span class="mod-icon">✦</span><div><div class="mod-name">Paldea texture refresh</div><div class="mod-meta">Texture replacements · 148 files · 512 MB</div></div><span class="field-toggle"></span></div>
+            <div class="mod-row"><span class="mod-icon">◈</span><div><div class="mod-name">Readable battle UI</div><div class="mod-meta">UI replacement · 12 files · 8 MB</div></div><span class="field-toggle"></span></div>
+            <div class="mod-row"><span class="mod-icon">◇</span><div><div class="mod-name">Classic soundtrack</div><div class="mod-meta">Audio replacement · 34 files · 96 MB</div></div><span class="field-toggle off"></span></div>
+          </section>
+          <section class="ui-card"><div class="card-heading"><div><h2 class="card-title">Large texture pack filter</h2><p class="card-description">Optional filters can limit selected replacement files.</p></div></div><div class="field-list">
+            ${settingsField("Maximum file size", "No limit")}
+            ${settingsField("Only .bntx texture replacements", "", true, true)}
+          </div><div class="action-row"><span class="ui-button">Rebuild mod list</span></div><p class="card-description">Showing all files · 0 skipped by filters</p></section>
+          <section class="ui-card"><div class="card-heading"><div><h2 class="card-title">Before you play</h2></div></div><div class="notice"><span class="notice-mark">!</span><span>Mod-added files and code mods are not supported. Large texture packs can exhaust game memory. If something goes wrong, disable the mod and report which one you used.</span></div></section>
+        </div>`,
+      Tools: `
+        <div class="page-heading"><div><div class="page-kicker">Utilities</div><h1 class="page-title">Tools &amp; diagnostics</h1><p class="page-description">Useful shortcuts for working with your local installation.</p></div><span class="mock-label">Local tools</span></div>
+        <div class="page-grid three">
+          <section class="ui-card tool-tile"><div class="tool-glyph">▤</div><h2 class="card-title">Pack a NUP</h2><p class="card-description">Package your own base game, update, and optional DLC for RecompLauncher.</p><div class="action-row"><span class="ui-button primary">Open packer</span></div></section>
+          <section class="ui-card tool-tile"><div class="tool-glyph">▧</div><h2 class="card-title">Game folder</h2><p class="card-description">Open the installation directory to access local files and configuration.</p><div class="action-row"><span class="ui-button">Open folder</span></div></section>
+          <section class="ui-card tool-tile"><div class="tool-glyph">↻</div><h2 class="card-title">Repair installation</h2><p class="card-description">Check inputs and restore missing or changed build outputs.</p><div class="action-row"><span class="ui-button">Go to Setup</span></div></section>
+          <section class="ui-card wide"><div class="card-heading"><div><h2 class="card-title">Recent launcher activity</h2><p class="card-description">A preview of recent build and launch events.</p></div><span class="ui-button">Open full log</span></div>
+            <div class="log-preview">[17:16:02] Game launch completed<br>[17:15:58] Vulkan device: NVIDIA GeForce RTX<br>[17:15:57] Graphics profile loaded<br>[16:42:11] Setup check completed successfully</div>
+          </section>
+          <section class="ui-card wide"><div class="notice"><span class="notice-mark">i</span><span>Launcher and game logs can help diagnose issues. Review logs before sharing; do not share game dumps, keys, or other private files.</span></div></section>
+        </div>`,
+      Update: `
+        <div class="page-heading"><div><div class="page-kicker">Keep up to date</div><h1 class="page-title">Launcher updates</h1><p class="page-description">Check for a newer PokiNative launcher and install it without changing your save data.</p></div><span class="mock-label">Current · v0.5.0</span></div>
+        <div class="page-grid">
+          <section class="ui-card wide"><div class="card-heading"><div><h2 class="card-title">You’re up to date</h2><p class="card-description">You’re using the latest launcher version available for this preview.</p></div><span class="pill good">Latest version</span></div>
+            <div class="progress-track"><div class="progress-fill"></div></div><div class="status-line"><span>Installed version · 0.5.0</span><span>Checked just now</span></div>
+            <div class="action-row"><span class="ui-button primary">Check for updates</span><span class="ui-button">View release notes</span></div>
+          </section>
+          <section class="ui-card"><div class="card-heading"><div><h2 class="card-title">What an update does</h2></div></div><div class="field-list">
+            <div class="field"><span class="field-name">Launcher files</span><span class="pill good">Updated</span></div>
+            <div class="field"><span class="field-name">Game build</span><span class="field-value">Rebuilds changed steps if needed</span></div>
+            <div class="field"><span class="field-name">Settings &amp; saves</span><span class="pill good">Kept</span></div>
+          </div></section>
+          <section class="ui-card"><div class="card-heading"><div><h2 class="card-title">Release notes</h2><p class="card-description">Launcher v0.5.0 · Sample preview</p></div></div><p class="card-description">Improved setup diagnostics, clearer progress reporting, and refinements to settings and controls.</p></section>
+        </div>`,
+      Feedback: `
+        <div class="page-heading"><div><div class="page-kicker">Help improve PokiNative</div><h1 class="page-title">Send feedback</h1><p class="page-description">Tell us how the game runs on your PC. Review the report before sharing; GitHub issues are public.</p></div><span class="mock-label">Share only what you’re comfortable making public</span></div>
+        <div class="page-grid">
+          <section class="ui-card"><div class="card-heading"><div><h2 class="card-title">Your report</h2><p class="card-description">Hardware and version details are filled in automatically and can be edited.</p></div></div>
+            <div class="feedback-form">
+              <label class="form-label">Title<input class="form-control" value="[Feedback] Describe your issue"></label>
+              <label class="form-label">Game &amp; update<input class="form-control" value="Pokémon Violet · 4.0.0"></label>
+              <label class="form-label">Graphics card &amp; driver<input class="form-control" value="NVIDIA GeForce RTX · Driver version"></label>
+              <label class="form-label">What happened?<textarea class="form-control" placeholder="Describe what you expected and what happened instead…"></textarea></label>
+            </div>
+          </section>
+          <section class="ui-card"><div class="card-heading"><div><h2 class="card-title">Attach diagnostic details</h2><p class="card-description">Logs are optional. User account folder names are removed from attached log text.</p></div></div>
+            <div class="field-list">${settingsField("Attach end of game log", "", true)}<div class="field"><span class="field-name">Report length</span><span class="field-value">0 / 5,000 characters</span></div></div>
+            <div class="notice" style="margin-top:12px"><span class="notice-mark">!</span><span>Reports are public on GitHub. Never attach game dumps, extracted game content, or prod.keys.</span></div>
+            <div class="action-row"><span class="ui-button">Copy report</span><span class="ui-button primary">Open on GitHub</span></div>
+          </section>
+        </div>`
+    };
+
+    function showPage(name) {
+      const isHome = name === "Home";
+      homeContent.hidden = !isHome;
+      otherContent.hidden = isHome;
+      currentPageName.textContent = name;
+      navigationItems.forEach(item => {
+        const selected = item.dataset.page === name;
+        item.classList.toggle("active", selected);
+        if (selected) item.setAttribute("aria-current", "page");
+        else item.removeAttribute("aria-current");
+      });
+      if (!isHome) {
+        otherContent.innerHTML = pageViews[name];
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    navigationItems.forEach(item => item.addEventListener("click", () => showPage(item.dataset.page)));
+    document.querySelectorAll('[data-page-link="Saves"]').forEach(link => link.addEventListener("click", () => showPage("Saves")));
+
+    editionToggle.addEventListener("click", () => {
+      const edition = document.body.dataset.edition === "violet" ? "scarlet" : "violet";
+      const title = edition === "scarlet" ? "Scarlet" : "Violet";
+      document.body.dataset.edition = edition;
+      editionName.textContent = `${title} edition`;
+      editionBrand.textContent = `${title} · Windows`;
+      editionFooter.textContent = `Home screen concept · Existing PokiNative ${title} artwork and logo`;
+      brandIcon.src = `assets/icon-${edition}.png`;
+      heroArt.src = `assets/banner-${edition}.jpg`;
+      heroLogo.src = `assets/logo-${edition}.png`;
+      heroLogo.alt = `Pokémon ${title}`;
+    });
+  </script>
+</body>
+</html>
