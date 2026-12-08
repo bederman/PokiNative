@@ -1,5 +1,14 @@
 # Progress
 
+## Assess build and rebuild speedups (2026-12-08)
+
+- Reviewed the player-PC build path for possible speed improvements; no code or build behavior changed. The current pipeline already has incremental setup planning in `tools/setup_build.py`, Ninja-based incremental compilation in `tools/build_game.py`, memory-aware parallel generation in `recomp/gen.py`, and CPU/memory-bounded native compile jobs. `build_game.py` also supports an `SCCACHE` compiler wrapper.
+- The Windows setup guide estimates 10–40 minutes for lifting and about 5 minutes for the native build; the roadmap notes that shader preparation covers about 36,000 shaders. These are documented estimates, not fresh measurements from this review.
+- Recommendation: first compare a normal Repair/rebuild with a clean build using the launcher’s per-phase `TIMING` entries in `launcher.log` and detailed `build/setup.log`. Then target the slow phase. Likely moderate options are configurable job limits for generated-C compilation and a local-only compiler cache. Deferring shader preparation could shorten setup but may cause shader compilation stutter during play. A persistent lifter analysis/emission cache would be the larger, higher-risk change and needs careful invalidation.
+- Verification: source and documentation review only; no build or gameplay test was run because no implementation was requested.
+- Limitations: no rebuild timings were collected, so the dominant bottleneck and achievable speedup remain unknown. Compiler caches should remain local because generated C is derived from the player's game files.
+- Next: capture per-phase timings from one normal Repair/rebuild and one clean build on the maintainer's PC, then choose an optimization based on the measured bottleneck.
+
 ## Fix Windows Play process launch (2026-12-08)
 
 - Changed the Windows launcher to start `karpur.exe` directly instead of through `ShellExecute` and to pass `--exefs`, `--romfs`, and `--profile` through `ProcessStartInfo.ArgumentList`. Installation paths are now passed as separate arguments, so spaces and shell characters cannot corrupt or reparse the launch command. Startup and exit-code failures are appended to `launcher-start.log`; visible start failures now show the launch exception and point to `build/game/logs/karpur.log`.
