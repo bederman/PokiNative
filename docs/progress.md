@@ -5,8 +5,8 @@ Older entries are preserved in [progress-archive.md](./progress-archive.md). Sea
 ## Default run-ahead to one in launcher presets (2026-12-08)
 
 - Set run-ahead to one submission in the shared Balanced, Performance, and Quality presets, including the in-game F1 presets. Both Windows and Linux launcher fallbacks now select one, and the Windows option marks it as the default. Explicit saved settings and runtime device-profile values remain selectable.
-- Changed: `launcher/PerformancePresets.cs`, `launcher/MainForm.cs`, `launcher-linux/MainWindow.cs`, `runtime/ui/menu.cpp`, `tools/check_launcher.py`, and this progress entry.
-- Verification: `tools/check_launcher.py` passed every check; Windows and Linux x64 launcher builds succeeded with zero warnings or errors; `git diff --check` passed.
+- Changed: `launcher/PerformancePresets.cs`, `launcher/MainForm.cs`, `launcher-linux/MainWindow.cs`, `launcher-linux/SelfCheck.cs`, `runtime/ui/menu.cpp`, `tools/check_launcher.py`, and this progress entry.
+- Verification: `tools/check_launcher.py` passed every check; Windows and Linux x64 launcher builds succeeded with zero warnings or errors; Linux `--self-check` passed all 51 checks; `git diff --check` passed.
 - Limitation: `tools/check_compile.py` could not run because Clang is not installed. No gameplay test was performed.
 - Next: verify the selected default and all three presets in the Windows and Linux launchers, then test run-ahead 1 in gameplay on representative Windows and Linux hardware.
 
