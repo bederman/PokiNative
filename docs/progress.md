@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Show HWiNFO CPU temperatures in the private viewer (2026-12-08)
+
+- Updated the local performance viewer to plot CPU temperature only when a timestamped log identifies an HWiNFO source. AMD readings are labeled `CPU (Tctl/Tdie)` or `CPU Die (average)`; Intel readings are labeled `CPU Package`. Windows ACPI readings are no longer shown or used as CPU temperatures, and the chart labels each log with its selected HWiNFO sensor.
+- Changed: local-only `tools/perf_viewer/PerfLog.cs`, `MainForm.cs`, `MetricChart.cs`, `Program.cs`, and `docs/performance-analysis.md`, plus this progress entry. No runtime changes were needed; the runtime already records the selected HWiNFO sensor and sample value.
+- Verification: `dotnet publish tools\perf_viewer\KarPurPerformanceViewer.csproj -c Release -o build\perf-viewer` succeeded; the published EXE's `--self-check` passed AMD Tctl/Tdie, AMD CPU Die fallback, Intel CPU Package, ACPI-only exclusion, and legacy-log cases; `git diff --check` passed.
+- Limitation: the currently supplied log predates the HWiNFO source marker, so its CPU temperature will correctly appear as unavailable in the updated viewer.
+- Next: create a new Full-overlay log with HWiNFO Shared Memory Support enabled, then confirm the logged sensor name and temperature series in the viewer.
+
 ## Read Windows CPU temperatures from HWiNFO (2026-12-08)
 
 - Replaced the Windows CPU-temperature value sourced from the hottest ACPI zone with HWiNFO shared-memory readings. AMD prefers `CPU (Tctl/Tdie)`, then `CPU Die (average)`; Intel uses `CPU Package`. Fahrenheit readings are converted to Celsius. If HWiNFO Shared Memory Support or a matching sensor is unavailable, CPU Temp is reported as unavailable; ACPI zones remain diagnostic-only.
