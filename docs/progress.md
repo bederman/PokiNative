@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Read Windows CPU temperatures from HWiNFO (2026-12-08)
+
+- Replaced the Windows CPU-temperature value sourced from the hottest ACPI zone with HWiNFO shared-memory readings. AMD prefers `CPU (Tctl/Tdie)`, then `CPU Die (average)`; Intel uses `CPU Package`. Fahrenheit readings are converted to Celsius. If HWiNFO Shared Memory Support or a matching sensor is unavailable, CPU Temp is reported as unavailable; ACPI zones remain diagnostic-only.
+- Changed: `runtime/platform/win32.c`, `docs/setup-windows.en.md`, and this progress entry.
+- Verification: `python tools/check_compile.py` checked 132 runtime files with 0 failures using the Windows MSYS2 Clang toolchain; `git diff --check` passed.
+- Limitation: HWiNFO must be running with Shared Memory Support enabled. Live Windows/AMD/Intel hardware validation has not been performed.
+- Next: enable Shared Memory Support in HWiNFO, run the Full performance overlay on AMD and Intel systems where available, and compare the logged source and CPU temperature with HWiNFO's sensor values.
+
 ## Report Windows ACPI temperature zones (2026-12-08)
 
 - The Windows Full performance overlay now logs each discovered ACPI thermal-zone instance and its Celsius value once per sampling session, including invalid PDH statuses. It still displays the hottest valid zone as before; no sensor-selection behavior changed. If the counter query or instance data is unavailable, the log says so.

@@ -322,7 +322,7 @@ Close the game first: while it runs, `karpur.exe` cannot be overwritten.
   Get-Content build\game\logs\karpur.log -Tail 80
   ```
 
-  With the Full performance overlay enabled, Windows also logs the ACPI thermal-zone names and readings once. Look for lines containing `perfmon: ACPI zone` to compare the values behind CPU Temp.
+  To show CPU temperature on Windows, start HWiNFO and enable **Shared Memory Support** in its settings before starting the game. With the Full performance overlay enabled, PokiNative uses `CPU (Tctl/Tdie)` or `CPU Die (average)` on AMD, and `CPU Package` on Intel. If no matching HWiNFO reading is available, CPU Temp shows as unavailable. Windows ACPI thermal-zone readings are logged separately as diagnostics and are not used as CPU temperatures; look for `perfmon: ACPI zone`.
 
 - **Reporting a problem:** copy the exact error message or these log lines into an [issue on GitHub](https://github.com/Grunttanamo/KarPur/issues). Reports and the log contain names, numbers and addresses, but also paths from your PC, so have a quick look first. Dumps, keys and files from `game\` never belong there.
 
