@@ -1401,162 +1401,6 @@ static BOOL CALLBACK pdh_load(INIT_ONCE *o, void *p, void **c) {
 // One PDH query with its wildcard counters ("\Object(*)\Counter"). A query whose open failed stays NULL.
 typedef struct { PDH_HQUERY q; PDH_HCOUNTER c[2]; } PdhQuery;
 
-#pragma pack(push, 1)
-typedef struct {
-    uint32_t signature, version, revision;
-    int64_t poll_time;
-    uint32_t sensor_offset, sensor_stride, sensor_count;
-    uint32_t reading_offset, reading_stride, reading_count;
-} HwInfoHeader;
-
-typedef struct {
-    uint32_t id, instance;
-    char name_orig[128], name_user[128];
-} HwInfoSensor;
-
-typedef struct {
-    uint32_t type, sensor_index, id;
-    char label_orig[128], label_user[128], unit[16];
-    double value, value_min, value_max, value_avg;
-} HwInfoReading;
-#pragma pack(pop)
-
-_Static_assert(sizeof(HwInfoHeader) == 44, "HWiNFO shared-memory header layout");
-_Static_assert(sizeof(HwInfoSensor) == 264, "HWiNFO shared-memory sensor layout");
-_Static_assert(sizeof(HwInfoReading) == 316, "HWiNFO shared-memory reading layout");
-
-typedef struct {
-    HANDLE mapping, mutex;
-    const uint8_t *view;
-    size_t size;
-} HwInfoTemp;
-
-static void hwinfo_temp_close(HwInfoTemp *h) {
-    if (h->view) UnmapViewOfFile(h->view);
-    if (h->mapping) CloseHandle(h->mapping);
-    if (h->mutex) CloseHandle(h->mutex);
-    h->view = NULL;
-    h->mapping = h->mutex = NULL;
-    h->size = 0;
-}
-
-static void hwinfo_temp_unlock(HwInfoTemp *h) {
-    if (!ReleaseMutex(h->mutex))
-        rt_log("perfmon: cannot release HWiNFO shared-memory mutex (Windows error=%lu)", (unsigned long)GetLastError());
-}
-
-static int hwinfo_temp_open(HwInfoTemp *h) {
-    HANDLE mapping = OpenFileMappingW(FILE_MAP_READ, FALSE, L"Global\\HWiNFO_SENS_SM2");
-    if (!mapping) return 0;
-    HANDLE mutex = OpenMutexW(SYNCHRONIZE, FALSE, L"Global\\HWiNFO_SM2_MUTEX");
-    if (!mutex) {
-        CloseHandle(mapping);
-        return 0;
-    }
-    const uint8_t *view = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0);
-    MEMORY_BASIC_INFORMATION info;
-    if (!view || !VirtualQuery(view, &info, sizeof info) || info.RegionSize < sizeof(HwInfoHeader)) {
-        if (view) UnmapViewOfFile(view);
-        CloseHandle(mapping);
-        CloseHandle(mutex);
-        return 0;
-    }
-    h->mapping = mapping;
-    h->mutex = mutex;
-    h->view = view;
-    h->size = (size_t)info.RegionSize;
-    return 1;
-}
-
-static int hwinfo_region_valid(size_t size, uint32_t offset, uint32_t count, uint32_t stride, size_t minimum) {
-    return stride >= minimum && offset <= size && count <= (size - offset) / stride;
-}
-
-static int hwinfo_ascii_equal(const char *a, const char *b) {
-    for (; *a && *b; a++, b++) {
-        char x = *a, y = *b;
-        if (x >= 'a' && x <= 'z') x -= 'a' - 'A';
-        if (y >= 'a' && y <= 'z') y -= 'a' - 'A';
-        if (x != y) return 0;
-    }
-    return *a == *b;
-}
-
-static int hwinfo_temp_label(const char *label, const char **name) {
-    if (hwinfo_ascii_equal(label, "CPU (Tctl/Tdie)")) {
-        *name = "CPU (Tctl/Tdie)";
-        return 3;
-    }
-    if (hwinfo_ascii_equal(label, "CPU Die (average)")) {
-        *name = "CPU Die (average)";
-        return 2;
-    }
-    if (hwinfo_ascii_equal(label, "CPU Package")) {
-        *name = "CPU Package";
-        return 1;
-    }
-    return 0;
-}
-
-static int hwinfo_temp_read(HwInfoTemp *h, float *temp_c, const char **sensor) {
-    if (!h->view && !hwinfo_temp_open(h)) return 0;
-    DWORD wait = WaitForSingleObject(h->mutex, 100);
-    if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) return 0;
-
-    int found = 0;
-    if (memcmp(h->view, "HWiS", 4) != 0) {
-        hwinfo_temp_unlock(h);
-        hwinfo_temp_close(h);
-        return 0;
-    }
-    HwInfoHeader header;
-    memcpy(&header, h->view, sizeof header);
-    if (header.version < 1 ||
-        !hwinfo_region_valid(h->size, header.sensor_offset, header.sensor_count, header.sensor_stride,
-                             sizeof(HwInfoSensor)) ||
-        !hwinfo_region_valid(h->size, header.reading_offset, header.reading_count, header.reading_stride,
-                             sizeof(HwInfoReading))) {
-        hwinfo_temp_unlock(h);
-        return 0;
-    }
-
-    int best_priority = 0;
-    double best_temp_c = 0;
-    const char *best_sensor = NULL;
-    for (uint32_t i = 0; i < header.reading_count; i++) {
-        HwInfoReading reading;
-        const uint8_t *src = h->view + header.reading_offset + (size_t)i * header.reading_stride;
-        memcpy(&reading, src, sizeof reading);
-        if (reading.type != 1 || reading.sensor_index >= header.sensor_count ||
-            !memchr(reading.label_orig, 0, sizeof reading.label_orig) ||
-            !memchr(reading.unit, 0, sizeof reading.unit))
-            continue;
-
-        const char *label = NULL;
-        int priority = hwinfo_temp_label(reading.label_orig, &label);
-        char unit;
-        size_t unit_len = 0;
-        while (unit_len < sizeof reading.unit && reading.unit[unit_len]) unit_len++;
-        if (!priority || !unit_len) continue;
-        unit = reading.unit[unit_len - 1];
-        if (unit >= 'a' && unit <= 'z') unit -= 'a' - 'A';
-        if (unit != 'C' && unit != 'F') continue;
-
-        double c = unit == 'F' ? (reading.value - 32.0) * (5.0 / 9.0) : reading.value;
-        if (c < -40.0 || c >= 150.0 || priority <= best_priority) continue;
-        best_priority = priority;
-        best_temp_c = c;
-        best_sensor = label;
-    }
-    if (best_sensor) {
-        *temp_c = (float)best_temp_c;
-        *sensor = best_sensor;
-        found = 1;
-    }
-    hwinfo_temp_unlock(h);
-    return found;
-}
-
 static void pdh_query(PdhQuery *pq, const wchar_t *c0, const wchar_t *c1) {
     InitOnceExecuteOnce(&pdh.once, pdh_load, NULL, NULL);
     pq->q = NULL;
@@ -1588,9 +1432,8 @@ static PDH_FMT_COUNTERVALUE_ITEM_W *pdh_items(PDH_HCOUNTER c, DWORD *count) {
 struct PlatLoad {
     uint64_t idle, kernel, user, proc;   // the previous call's times; kernel 0 before the first
     PdhQuery thermal, gpu;               // gpu: engine utilisation, adapter dedicated memory
-    HwInfoTemp hwinfo;
     wchar_t luid[40];                    // "luid_0x<high>_0x<low>" of the adapter, lower case; empty for any
-    int thermal_reported, thermal_empty_reported, hwinfo_unavailable_reported, hwinfo_temp_reported;
+    int thermal_reported, thermal_empty_reported;
 };
 
 PlatLoad *plat_load_open(const uint8_t *gpu_luid, int pci_bus) {
@@ -1613,7 +1456,6 @@ void plat_load_close(PlatLoad *l) {
     if (!l) return;
     if (l->thermal.q) pdh.close(l->thermal.q);
     if (l->gpu.q) pdh.close(l->gpu.q);
-    hwinfo_temp_close(&l->hwinfo);
     free(l);
 }
 
@@ -1630,7 +1472,7 @@ void plat_cpu_load(PlatLoad *l, float *total_pct, float *proc_pct, float *temp_c
         }
         l->idle = i, l->kernel = k, l->user = u, l->proc = p;
     }
-    // Firmware ACPI zones are diagnostic only; they often report motherboard or ambient temperature, not the CPU.
+    // Firmware ACPI zones are near the CPU on most boards, though they may report motherboard or ambient temperature.
     DWORD n;
     PDH_FMT_COUNTERVALUE_ITEM_W *it = NULL;
     if (l->thermal.q && pdh.collect(l->thermal.q) == ERROR_SUCCESS) {
@@ -1654,17 +1496,12 @@ void plat_cpu_load(PlatLoad *l, float *total_pct, float *proc_pct, float *temp_c
             l->thermal_empty_reported = 1;
         }
     }
-    free(it);
-
-    const char *sensor = NULL;
-    if (hwinfo_temp_read(&l->hwinfo, temp_c, &sensor)) {
-        if (!l->hwinfo_temp_reported) {
-            rt_log("perfmon: CPU temperature source=HWiNFO reading=%s value=%.1f C", sensor, *temp_c);
-            l->hwinfo_temp_reported = 1;
+    if (it) {
+        for (DWORD i = 0; i < n; i++) {   // the hottest zone, in kelvin
+            double c = it[i].FmtValue.doubleValue - 273.15;
+            if (it[i].FmtValue.CStatus == PDH_CSTATUS_VALID_DATA && c > *temp_c && c < 150) *temp_c = (float)c;
         }
-    } else if (!l->hwinfo_unavailable_reported) {
-        rt_log("perfmon: HWiNFO shared memory unavailable or no supported CPU temperature sensor; CPU temperature is unavailable");
-        l->hwinfo_unavailable_reported = 1;
+        free(it);
     }
 }
 

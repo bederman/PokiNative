@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Restore Windows ACPI temperature sampling (2026-12-08)
+
+- Reverted the HWiNFO shared-memory reader after the running HWiNFO64 process exposed neither the current nor legacy sensor mapping. Restored the prior behavior: CPU Temp is the hottest valid Windows ACPI zone, and all zone readings remain logged for diagnosis. The local performance viewer now plots sampled values and labels Windows ACPI data as a firmware-zone reading, not a CPU-package temperature.
+- Changed: `runtime/platform/win32.c`, `docs/setup-windows.en.md`, local-only `tools/perf_viewer/PerfLog.cs`, `MainForm.cs`, `Program.cs`, `docs/performance-analysis.md`, and this progress entry.
+- Verification: `python tools/check_compile.py` checked 132 runtime files with 0 failures; the local performance viewer published successfully and its `--self-check` passed HWiNFO, ACPI-zone, and legacy-log cases; `git diff --check` passed.
+- Limitation: ACPI zones may report motherboard or ambient temperature rather than CPU package temperature; this restores the prior behavior but does not guarantee an accurate CPU reading.
+- Next: confirm the Full performance overlay shows the prior ACPI value and the private viewer labels its series as a Windows ACPI firmware zone.
+
 ## Show HWiNFO CPU temperatures in the private viewer (2026-12-08)
 
 - Updated the local performance viewer to plot CPU temperature only when a timestamped log identifies an HWiNFO source. AMD readings are labeled `CPU (Tctl/Tdie)` or `CPU Die (average)`; Intel readings are labeled `CPU Package`. Windows ACPI readings are no longer shown or used as CPU temperatures, and the chart labels each log with its selected HWiNFO sensor.
