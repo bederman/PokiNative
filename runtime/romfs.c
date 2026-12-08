@@ -34,6 +34,11 @@
 #define HASH_CHUNK (8u << 20)
 #define SCRIPT_EDGE 7                // an 8-byte constant can cross either edge of a read
 #define ADDED UINT64_MAX             // an added overlay file's index until overlay_init numbers it
+#define WARM_CHUNK (256u << 10)
+#define WARM_MAX_BYTES (512u << 20)
+#define WARM_MAX_CHUNKS (WARM_MAX_BYTES / WARM_CHUNK)
+#define WARM_HASH_CAP (WARM_MAX_CHUNKS * 2)
+#define WARM_TOMBSTONE UINT64_MAX
 
 typedef struct { uint64_t offset, size; uint32_t name, len; } Entry;
 _Static_assert(sizeof(Entry) == 24, "index entry layout");
@@ -58,6 +63,20 @@ static Overlay *overlays;            // sorted by RomFS index after overlay_init
 static size_t noverlay, overlay_cap;
 static char **added;                 // RomFS paths of the added files, sorted; added[k] is index file_count + k
 static size_t nadded;
+// Store only the image chunks that were read, never their contents; a launch warms these into the OS file cache.
+static PlatMutex warm_lock = PLAT_MUTEX_INIT;
+static uint64_t warm_order[WARM_MAX_CHUNKS];
+static uint64_t warm_hash[WARM_HASH_CAP];
+static uint32_t warm_count, warm_cursor;
+
+typedef struct {
+    char magic[8];
+    uint32_t version, chunk_size;
+    uint64_t image_size;
+    uint32_t count, reserved;
+    char index_sha256[64];
+} WarmHeader;
+_Static_assert(sizeof(WarmHeader) == 96, "RomFS warmup header layout");
 
 static void need(int c, const char *m) {
     if (!c) rt_fatal("RomFS: %s", m);
@@ -71,6 +90,196 @@ static Entry entry(uint64_t i) {
 static const char *entry_name(Entry e) { return (const char *)index_bytes + strings_offset + e.name; }
 
 static double now_s(void) { return (double)plat_now_ns() / 1e9; }
+
+typedef struct {
+    uint32_t count, pad;
+    uint64_t chunks[];
+} WarmJob;
+
+static uint32_t warm_hash_slot(uint64_t id) {
+    id ^= id >> 30;
+    id *= 0xbf58476d1ce4e5b9ull;
+    id ^= id >> 27;
+    id *= 0x94d049bb133111ebull;
+    id ^= id >> 31;
+    return (uint32_t)id & (WARM_HASH_CAP - 1);
+}
+
+static int warm_find(uint64_t id, uint32_t *found, uint32_t *empty) {
+    uint32_t slot = warm_hash_slot(id), tombstone = UINT32_MAX;
+    for (uint32_t i = 0; i < WARM_HASH_CAP; i++, slot = (slot + 1) & (WARM_HASH_CAP - 1)) {
+        uint64_t value = warm_hash[slot];
+        if (value == id) {
+            if (found) *found = slot;
+            return 1;
+        }
+        if (value == WARM_TOMBSTONE && tombstone == UINT32_MAX) tombstone = slot;
+        if (!value) {
+            if (empty) *empty = tombstone == UINT32_MAX ? slot : tombstone;
+            return 0;
+        }
+    }
+    if (empty) *empty = tombstone;
+    return 0;
+}
+
+static void warm_add(uint64_t id) {
+    uint32_t slot;
+    if (warm_find(id, NULL, &slot)) return;
+    if (warm_count == WARM_MAX_CHUNKS) {
+        uint64_t old = warm_order[warm_cursor];
+        uint32_t old_slot;
+        if (warm_find(old, &old_slot, NULL)) warm_hash[old_slot] = WARM_TOMBSTONE;
+        warm_order[warm_cursor] = id;
+        warm_cursor = (warm_cursor + 1) % WARM_MAX_CHUNKS;
+    } else {
+        warm_order[warm_count++] = id;
+        if (warm_count == WARM_MAX_CHUNKS) warm_cursor = 0;
+    }
+    if (slot != UINT32_MAX) warm_hash[slot] = id;
+}
+
+static int warm_chunk_cmp(const void *a, const void *b) {
+    uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return (x > y) - (x < y);
+}
+
+static void warmup_main(void *arg) {
+    WarmJob *job = arg;
+    plat_thread_priority(PLAT_PRIO_IDLE);
+    qsort(job->chunks, job->count, sizeof *job->chunks, warm_chunk_cmp);
+    uint8_t *buf = malloc(WARM_CHUNK);
+    if (!buf) {
+        rt_log("romfs warmup: could not allocate its %u KiB read buffer", WARM_CHUNK >> 10);
+        free(job);
+        return;
+    }
+    uint64_t done = 0;
+    for (uint32_t i = 0; i < job->count; i++) {
+        uint64_t off = job->chunks[i] * (uint64_t)WARM_CHUNK;
+        uint32_t size = ROMFS_IMAGE_SIZE - off < WARM_CHUNK ? (uint32_t)(ROMFS_IMAGE_SIZE - off) : WARM_CHUNK;
+        uint32_t at = 0;
+        while (at < size) {
+            int64_t n = plat_file_pread(image, buf + at, size - at, off + at);
+            if (n <= 0) {
+                rt_log("romfs warmup: read failed at image offset %#llx", (unsigned long long)(off + at));
+                free(buf);
+                free(job);
+                return;
+            }
+            at += (uint32_t)n;
+        }
+        done += size;
+    }
+    rt_log("romfs warmup: read %.1f MiB from %u previously used ranges into the OS file cache",
+           done / 1048576.0, job->count);
+    free(buf);
+    free(job);
+}
+
+static void warmup_begin(void) {
+    char path[PLAT_PATH_MAX * 2];
+    if (snprintf(path, sizeof path, "%s/romfs-warmup.bin", index_dir) >= (int)sizeof path) {
+        rt_log("romfs warmup: cache path is too long");
+        return;
+    }
+    int64_t file_size = plat_file_size(path);
+    uint64_t max_size = sizeof(WarmHeader) + (uint64_t)WARM_MAX_CHUNKS * sizeof(uint64_t);
+    if (file_size < 0 && plat_file_exists(path)) {
+        rt_log("romfs warmup: could not inspect the local range cache");
+        return;
+    }
+    if (file_size > (int64_t)max_size) {
+        rt_log("romfs warmup: ignoring an oversized local cache");
+        return;
+    }
+    uint64_t size = 0;
+    uint8_t *data = plat_file_read(path, &size);
+    if (file_size >= 0 && !data) {
+        rt_log("romfs warmup: could not read the local range cache");
+        return;
+    }
+    if (data) {
+        int valid = size >= sizeof(WarmHeader);
+        WarmHeader h;
+        if (valid) memcpy(&h, data, sizeof h);
+        valid = valid && !memcmp(h.magic, "KPRMWUP1", 8) && h.version == 1 && h.chunk_size == WARM_CHUNK &&
+                h.image_size == ROMFS_IMAGE_SIZE && h.count <= WARM_MAX_CHUNKS &&
+                size == sizeof h + (uint64_t)h.count * sizeof(uint64_t) &&
+                !memcmp(h.index_sha256, ROMFS_INDEX_SHA256, sizeof h.index_sha256);
+        if (valid) {
+            uint64_t limit = (ROMFS_IMAGE_SIZE + WARM_CHUNK - 1) / WARM_CHUNK;
+            for (uint32_t i = 0; i < h.count; i++) {
+                uint64_t chunk;
+                memcpy(&chunk, data + sizeof h + (uint64_t)i * sizeof chunk, sizeof chunk);
+                if (chunk < limit) warm_add(chunk + 1);
+            }
+        } else {
+            rt_log("romfs warmup: ignoring an invalid or mismatched cache");
+        }
+        free(data);
+    }
+    if (!warm_count) {
+        rt_log("romfs warmup: no previous image ranges; recording reads for the next launch");
+        return;
+    }
+    size_t bytes = sizeof(WarmJob) + (size_t)warm_count * sizeof(uint64_t);
+    WarmJob *job = malloc(bytes);
+    if (!job) {
+        rt_log("romfs warmup: could not allocate its range list");
+        return;
+    }
+    job->count = warm_count;
+    for (uint32_t i = 0; i < warm_count; i++)
+        job->chunks[i] = warm_order[(warm_cursor + i) % warm_count] - 1;
+    if (!plat_thread_spawn(warmup_main, job, "romfs warmup", 0)) {
+        free(job);
+        rt_log("romfs warmup: could not start the background reader");
+    }
+}
+
+static void warmup_note(uint64_t offset, uint64_t size) {
+    if (!size) return;
+    uint64_t first = offset / WARM_CHUNK;
+    uint64_t last = (offset + size - 1) / WARM_CHUNK;
+    plat_mutex_lock(&warm_lock);
+    for (uint64_t i = first; i <= last; i++) warm_add(i + 1);
+    plat_mutex_unlock(&warm_lock);
+}
+
+void romfs_warmup_save(void) {
+    plat_mutex_lock(&warm_lock);
+    uint32_t count = warm_count;
+    if (!count) {
+        plat_mutex_unlock(&warm_lock);
+        return;
+    }
+    size_t size = sizeof(WarmHeader) + (size_t)count * sizeof(uint64_t);
+    uint8_t *data = calloc(1, size);
+    if (!data) {
+        plat_mutex_unlock(&warm_lock);
+        rt_log("romfs warmup: could not allocate its cache file");
+        return;
+    }
+    WarmHeader h = {.magic = "KPRMWUP1", .version = 1, .chunk_size = WARM_CHUNK,
+                    .image_size = ROMFS_IMAGE_SIZE, .count = count};
+    memcpy(h.index_sha256, ROMFS_INDEX_SHA256, sizeof h.index_sha256);
+    memcpy(data, &h, sizeof h);
+    uint64_t *ids = (uint64_t *)(data + sizeof h);
+    for (uint32_t i = 0; i < count; i++)
+        ids[i] = warm_order[(warm_cursor + i) % warm_count] - 1;
+    plat_mutex_unlock(&warm_lock);
+
+    char path[PLAT_PATH_MAX * 2];
+    if (snprintf(path, sizeof path, "%s/romfs-warmup.bin", index_dir) >= (int)sizeof path) {
+        rt_log("romfs warmup: cache path is too long; ranges were not saved");
+    } else if (!plat_file_write_atomic(path, data, size)) {
+        rt_log("romfs warmup: could not save the local range cache");
+    } else {
+        rt_log("romfs warmup: saved %u image ranges for the next launch", count);
+    }
+    free(data);
+}
 
 // ---- positional reads
 // Bytes read at off (0 at or past the end of the file), -1 on an I/O error.
@@ -588,6 +797,7 @@ static void init_once(void *param) {
     }
     overlay_init();
     data_patch_init();   // data_patch.c: view/spawn distance fields (TOTK_VIEW_DIST, TOTK_SPAWN_DIST)
+    warmup_begin();
     rt_log("RomFS ready: %llu files, %zu overlays, %zu added, %.2f s", (unsigned long long)file_count, noverlay,
            nadded, now_s() - t0);
 #endif
@@ -747,6 +957,7 @@ uint32_t romfs_read(uint64_t *out, uint64_t h, int64_t offset, void *buffer, uin
         if (r <= 0) rt_fatal("RomFS read failure at %#llx", (unsigned long long)(base + offset + done));
         done += (uint64_t)r;
     }
+    if (f == image) warmup_note(base + (uint64_t)offset, done);
     if (f == image) data_patch_read(base + (uint64_t)offset, buffer, done);
     else if (done && overlay_name && script_path(overlay_name) && data_patch_script_step_enabled()) {
         uint8_t prefix[SCRIPT_EDGE], suffix[SCRIPT_EDGE];

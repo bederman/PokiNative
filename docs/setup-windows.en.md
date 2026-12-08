@@ -218,7 +218,7 @@ Expected output at the end: `selftest: passed (0 failures)`
 
 **Good to know for the first start:**
 - The window opens behind your other windows, and its taskbar icon flashes. Click it.
-- The Vulkan shaders are built bit by bit as you first play, so it can stutter a little at the start.
+- Setup prepares about 36,000 known game shaders for your graphics driver. Later launches also prewarm previously learned Vulkan pipelines and read up to 512 MiB of RomFS ranges used in earlier sessions into the OS file cache, in the background. The first play session and the first visit to a new area can still stutter; Windows may also evict warmed file data when memory is needed elsewhere.
 - **F11** toggles fullscreen, **F10** the performance overlay, and **Esc** releases the mouse. A click in the window captures it again.
 
 Close the game with the **X** on the window.

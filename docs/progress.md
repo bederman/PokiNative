@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Warm previously read RomFS data (2026-12-08)
+
+- Added a next-launch, background warmup for previously read RomFS image chunks. The runtime keeps a FIFO of unique 256 KiB chunk offsets capped at 512 MiB, reads those chunks at idle thread priority into the OS file cache, and saves only offsets plus the image size and index hash beside the local build. No game bytes or file paths are stored. The cache is rejected when its version, image size, or index hash does not match.
+- Changed: `runtime/romfs.c`, `runtime/fs.h`, `runtime/boot.c`, `runtime/svc.c`, `runtime/gfx_present.c`, `docs/setup-windows.en.md`, `docs/launcher-linux.md`, and this progress entry.
+- Verification: `tools/check_compile.py` checked 132 runtime files with 0 failures; a separate Clang syntax check compiled the full `runtime/romfs.c` branch against temporary synthetic config macros; `git diff --check` passed.
+- Limitations: this only helps on later launches and only for areas read in an earlier run that exited through a normal save path. The first visit can still hitch, and the OS may evict warmed pages under memory pressure. No game installation or gameplay run was available to measure the effect.
+- Next: test two normal play sessions on Windows and Linux, compare repeat-area loading and the `romfs warmup` log, then adjust the 512 MiB cap or scheduling only if measurements show a regression.
+
 ## Translate launcher guide to English (2026-12-08)
 
 - Fully translated [docs/launcher.md](./launcher.md) from German to English, preserving the launcher setup, RecompLauncher, controller, DLC, settings, mod, feedback, troubleshooting, developer, and preview sections.
