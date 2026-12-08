@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Center launcher Quick help text (2026-12-08)
+
+- Centered the Quick help title, body text, and link row in both the Windows and Linux launchers. The existing link wrapping and platform-specific requirements remain unchanged.
+- Changed: `launcher/Home.cs`, `launcher-linux/MainWindow.cs`, and this progress entry.
+- Verification: both the Windows and Linux Release launcher projects built with zero warnings and zero errors; all 52 Linux launcher `--self-check` checks passed; `git diff --check` passed. `tools/check_launcher.py` passed all applicable checks but could not pass the tools check because `lz4` and `cryptography` are missing from this environment.
+- Limitation: no Windows or Linux display environment was available for visual confirmation.
+- Next: rebuild both launcher release packages and confirm the centered Quick help layout on Windows and Linux.
+
 ## Restore Windows ACPI temperature sampling (2026-12-08)
 
 - Reverted the HWiNFO shared-memory reader after the running HWiNFO64 process exposed neither the current nor legacy sensor mapping. Restored the prior behavior: CPU Temp is the hottest valid Windows ACPI zone, and all zone readings remain logged for diagnosis. The local performance viewer now plots sampled values and labels Windows ACPI data as a firmware-zone reading, not a CPU-package temperature.

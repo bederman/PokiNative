@@ -346,15 +346,23 @@ partial class MainForm
     Control HelpCard()
     {
         var title = Theme.Label("Quick help", 10.5f, style: FontStyle.Bold);
+        title.TextAlign = ContentAlignment.MiddleCenter;
+        title.AutoSize = false;
+        title.Width = 700;
         var body = Theme.Label(
             "Build from your own Scarlet or Violet files with update 4.0.0 and your console's prod.keys (.nup alone " +
             "does not need keys). You also need Windows 10/11, a Vulkan 1.3 GPU with a current driver, and about 30 GB " +
             "free; 16 GB RAM is recommended.", 9.5f, muted: true);
         body.MaximumSize = new Size(700, 0);
+        body.TextAlign = ContentAlignment.MiddleCenter;
+        body.AutoSize = false;
+        body.Width = 700;
+        body.Height = body.GetPreferredSize(body.MaximumSize).Height;
         body.Margin = new Padding(0, 6, 0, 10);
         LinkLabel MakeLink(string text, string url)
         {
-            var link = new LinkLabel { Text = text, AutoSize = true, LinkColor = Theme.Accent2, BackColor = Color.Transparent };
+            var link = new LinkLabel { Text = text, AutoSize = true, TextAlign = ContentAlignment.MiddleCenter,
+                LinkColor = Theme.Accent2, BackColor = Color.Transparent };
             link.Margin = new Padding(0, 0, 16, 0);
             link.Click += (_, _) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
             return link;
@@ -362,6 +370,7 @@ partial class MainForm
         var links = new FlowLayoutPanel
         {
             AutoSize = true, BackColor = Color.Transparent, WrapContents = true, Margin = Padding.Empty,
+            Dock = DockStyle.Top, Width = 700,
         };
         links.Controls.Add(MakeLink("Requirements", "https://github.com/privacymatters42069-del/PokiNative#requirements"));
         links.Controls.Add(MakeLink("Troubleshooting", "https://github.com/privacymatters42069-del/PokiNative#troubleshooting"));

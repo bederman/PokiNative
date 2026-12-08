@@ -533,7 +533,7 @@ sealed class MainWindow : Window
         var hero = new Border { Height = 315, CornerRadius = new CornerRadius(16), ClipToBounds = true, Child = heroBody };
         var content = Stack(hero);
         content.Children.Add(Text("Controller: use the D-pad or left stick to move, the confirm button to select, and Start to launch.", 12, "#B9AECF"));
-        var helpLinks = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
+        var helpLinks = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
         foreach (var (label, url) in new (string Label, string Url)[]
         {
             ("Requirements", RequirementsUrl),
@@ -546,12 +546,16 @@ sealed class MainWindow : Window
             link.Margin = new Thickness(0, 0, 10, 4);
             helpLinks.Children.Add(link);
         }
-        var help = new StackPanel { Spacing = 10 };
-        help.Children.Add(Text("Quick help", 19));
-        help.Children.Add(Text(
+        var help = new StackPanel { Spacing = 10, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var helpTitle = Text("Quick help", 19);
+        helpTitle.TextAlignment = TextAlignment.Center;
+        help.Children.Add(helpTitle);
+        var helpBody = Text(
             "Linux is experimental. Build from your own Scarlet or Violet files with update 4.0.0 (prod.keys are " +
             "needed except for a .nup alone). An x86-64 Linux PC with glibc 2.38+, a current Vulkan 1.3 driver, and " +
-            "about 30 GB free to build are required; 16 GB RAM is recommended.", 14, "#C1B7D1"));
+            "about 30 GB free to build are required; 16 GB RAM is recommended.", 14, "#C1B7D1");
+        helpBody.TextAlignment = TextAlignment.Center;
+        help.Children.Add(helpBody);
         help.Children.Add(helpLinks);
         content.Children.Add(new Border
         {
