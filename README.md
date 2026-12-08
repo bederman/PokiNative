@@ -5,11 +5,11 @@
 
 **Pokémon Scarlet & Violet, recompiled into a native PC game.**
 
-*Native Windows and experimental Linux x86-64 builds with a Vulkan renderer, built on your own PC from your own copy of the game. Not an emulator.*
+*Native Windows and Linux x86-64 builds with a Vulkan renderer, built on your own PC from your own copy of the game. Not an emulator.*
 
 **Quick start:** Use your own `.XCI`,`.NSP` or `.NUP`, the 4.0.0 update only (no other update works), and `prod.keys`; build with PokiNative's launcher or RecompLauncher.
 
-# Thank you all for over 11,000 downloads on Github!!! Its so exciting and so fulfilling to know we all are enjoying Paldea, hopefully soon we can all enjoy it together! :) 
+# Thank you all for over 12,000 downloads on Github, over 100 player reports on recomplauncher and 2k saves, Its so exciting and so fulfilling to know we all are enjoying Paldea, hopefully soon we can all enjoy it together! :) 
 
 </div>
 
@@ -22,7 +22,7 @@
 
 > [!IMPORTANT]
 > **if you want to use framegen DLSS Frame Generation in PokiNative requires an RTX 40-series or newer GPU. RTX 50-series is required for 3×/4× modes.**
-> Turn on Windows' hardware-accelerated GPU scheduling (Settings > System > Display > Graphics) and restart the PC."
+> A DLSS DLL Download was added to the launcher for convenience,Turn on Windows' hardware-accelerated GPU scheduling (Settings > System > Display > Graphics) and restart the PC."
 
 > [!IMPORTANT]
 > **For a new game, keep Render scale at 1920×1080 until character creation is complete.** The character preview and ID photo can be misplaced or missing at other internal resolutions. After finishing character creation, change Render scale to your preferred size and restart the game. This is a temporary workaround while the capture and layout are fixed.
@@ -41,9 +41,9 @@ PokiNative is a fork of KarPur a fan project. It takes the ARM64 code of *Pokém
 
 In practice that means:
 
-- **60 FPS**
+- **60+ FPS**
 - **DLSS, DLAA and Frame Generation**
-- **FSR 2**, adjustable internal render resolution and screen-space lighting (FSR 3 and framegen are planned)
+- **FSR 1 and 2**, adjustable internal render resolution and screen-space lighting (FSR 3 and framegen are planned)
 - **keyboard,mouse and controller support!**
 - **more wild Pokémon**
 
@@ -55,9 +55,8 @@ The **PokiNative Launcher** does all the building for you.
 
 | | What you need | Status |
 |---|---|---|
-| 🟢 | ***Pokémon Violet*, base game as `.xci`** (a cartridge dump) | Tested by the maintainer |
+| 🟢 | ***Pokémon Violet or Scarlet*, base game as `.xci`,`.nsp` or `.nup`** (a cartridge dump) | Tested by the maintainer |
 | 🟢 | **Update 4.0.0 as `.nsp`** | Tested; the only supported update |
-| 🟢 | ***Pokémon Scarlet*, base game as `.xci`** | Works according to community reports; not tested by the maintainer |
 | 🟢 | **DLC as `.nsp`** (optional) | Confirmed working, including the story areas |
 | 🟢 | **Firmware 22.5.0** used in testing for `.nsp` | The maintainer cant confirm other versions |
 | 🟢 | **prod.keys** You need **`prod.keys`** from the same console for an `.xci`, an `.nsp`, DLC or firmware. A `.nup` is unencrypted, so a `.nup` alone needs no `prod.keys`. |
@@ -84,7 +83,7 @@ The **PokiNative Launcher** does all the building for you.
 
 | | Platform | Status |
 |---|---|---|
-| 🟢 | Windows 10 / 11 | Tested (Ryzen 7 7800X3D, 9070XT,5600X3D, RTX 3080) |
+| 🟢 | Windows 10 / 11 | Tested by maintainer(Ryzen 7 7800X3D, 9070XT,5600X3D, RTX 3080) |
 | 🟢 | Linux, Steam Deck | Linux/Vulkan reports and pull requests are welcome. See [Linux launcher guide](docs/launcher-linux.md) |
 
 ## Status
@@ -153,7 +152,7 @@ in the data your own copy of the game already contains; PokiNative adds none.
 
 ### 🕹️ Controls
 - **Mouse and keyboard or controller**; the mouse turns the camera.
-- **🎮 New F1 Menu!
+- **New F1 Menu**!
 - **Graphics**: display and image settings, DLSS/FSR, and a Windows-only NVIDIA preset for DLSS or DLAA.
 - **Gameplay**: frame-rate, population and detail settings, Balanced/Performance/Quality presets plus two Windows-only DLSS presets (DLSS Quality with 4K upscaling and DLSS Balanced), and a performance overlay that identifies the game build.
 - **Controls** Reconfigure your buttons on the fly
@@ -256,9 +255,8 @@ You add a few words, and with *Attach log* the end of the game's log. **Open on 
 - Render scale changes the game's internal output resolution. The character creation preview and ID photo are currently reliable at 1920×1080; switch scales after creating your character. Wide, tall and portrait layouts remain experimental.
 - Online features (Union Circle, trading, Tera Raid matchmaking) are not available. **We are working on implemenation in the future**
 - The evolutions that would need a trade have an offline route instead (**No trade evolutions** in Settings); four of them take a level rather than their own item, because the game cannot name those items in an evolution condition.
-- DLC is confirmed to work, including the story expansions.
 - People and Pokémon detail distance and the number of town people are configurable. Tree and grass visibility still follows the game's own streaming and culling decisions.
-- FSR 2 is available; there is no general AMD frame-generation option YET!. 
+- FSR 1 and 2 is available; there is no general AMD frame-generation option YET!. 
 
 ## How it works
 
