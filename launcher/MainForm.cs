@@ -181,7 +181,7 @@ partial class MainForm : Form
         { ("off", "Off"), ("standard", "Standard (experimental)"),
           ("aggressive", "Aggressive (default)") };
     static readonly (string, string)[] RunAheads =
-        { ("0", "Off (default)"), ("1", "1 submission in flight"), ("2", "2"), ("3", "3") };
+        { ("0", "Off"), ("1", "1 submission in flight (default)"), ("2", "2"), ("3", "3") };
     static readonly (string, string)[] ShadowReses =
         { ("0", "Original (1024×1024)"), ("2048", "x2 (2048×2048)"), ("3072", "x3 (3072×3072)"), ("4096", "x4 (4096×4096)"),
           ("off", "Disabled (no sun shadows)") };
@@ -689,7 +689,7 @@ partial class MainForm : Form
         Select(peopleDetail, values.PeopleDetail, "1");
         Select(pokemonDetail, values.PokemonDetail, "1");
         Select(stutter, values.StutterReduction, "aggressive");
-        Select(runAhead, values.RunAhead, "0");
+        Select(runAhead, values.RunAhead, "1");
         settingsNote.Text = $"{Value(performancePreset)} preset selected. Click Save settings to apply it.";
     }
 
@@ -1381,7 +1381,7 @@ partial class MainForm : Form
         Select(shadowRes, built ? ini.Get("shadow_res") : null, "0");
         string ahead = (built ? ini.Get("acquire_ahead") : null) ?? "1", lazy = (built ? ini.Get("core_lazy") : null) ?? "1";
         Select(stutter, lazy != "0" ? "aggressive" : ahead != "0" ? "standard" : "off", "aggressive");
-        Select(runAhead, built ? ini.Get("run_ahead") : null, "0");
+        Select(runAhead, built ? ini.Get("run_ahead") : null, "1");
         replayAsync.Checked = ((built ? ini.Get("replay_async") : null) ?? "1") == "1";
         safeSubmit.Checked = (built ? ini.Get("submit_defer") : null) == "0";
         keepHotMemory.Checked = (built ? ini.Get("hot_cool") : null) == "0";

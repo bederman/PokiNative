@@ -293,6 +293,10 @@ def performance_preset_problems():
     for name in ('Balanced', 'Performance', 'Quality'):
         if f'"{name}" =>' not in source:
             problems.append(f'{name} preset is missing')
+            continue
+        match = re.search(rf'"{name}" => new\(([^)]*)\)', source)
+        if match is None or match.group(1).rsplit(',', 1)[-1].strip() != '"1"':
+            problems.append(f'{name} preset does not select one run-ahead submission')
     for platform, text in (('Windows', windows), ('Linux', linux)):
         if 'PerformancePresets.Get(' not in text or 'Click Save settings to apply' not in text:
             problems.append(f'{platform} launcher does not apply presets without saving automatically')
@@ -566,7 +570,8 @@ def main():
     for label, source, expected in (
         ('Windows Stutter reduction', windows,
          'Select(stutter, lazy != "0" ? "aggressive" : ahead != "0" ? "standard" : "off", "aggressive");'),
-        ('Windows Run-ahead', windows, 'Select(runAhead, built ? ini.Get("run_ahead") : null, "0");'),
+        ('Windows Run-ahead preset fallback', windows, 'Select(runAhead, values.RunAhead, "1");'),
+        ('Windows Run-ahead', windows, 'Select(runAhead, built ? ini.Get("run_ahead") : null, "1");'),
         ('Windows missing stutter values', windows,
          'ini.Get("acquire_ahead") : null) ?? "1", lazy = (built ? ini.Get("core_lazy") : null) ?? "1"'),
         ('Windows acquire-ahead persistence', windows,
@@ -574,10 +579,10 @@ def main():
         ('Windows core-lazy persistence', windows,
          'ini.SetDefault("performance", "core_lazy", level == "aggressive" ? "1" : "0", level != "aggressive");'),
         ('Windows Aggressive label', windows, '("aggressive", "Aggressive (default)")'),
-        ('Windows Run-ahead label', windows, '("0", "Off (default)")'),
+        ('Windows Run-ahead label', windows, '("1", "1 submission in flight (default)")'),
         ('Linux Stutter reduction', linux_window,
          'lazy != "0" ? "aggressive" : ahead != "0" ? "standard" : "off"'),
-        ('Linux Run-ahead', linux_window, 'ini.Get("run_ahead") ?? "0"'),
+        ('Linux Run-ahead', linux_window, 'ini.Get("run_ahead") ?? "1"'),
         ('Linux missing stutter values', linux_window,
          'string lazy = ini.Get("core_lazy") ?? "1";\n        string ahead = ini.Get("acquire_ahead") ?? "1";'),
         ('Linux acquire-ahead persistence', linux_services,

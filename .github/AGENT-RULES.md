@@ -207,7 +207,7 @@
 - Use targeted, bounded reads: search files with grep/view tools before full dumps
 - When a tool reports output was saved to a temporary file (too large), inspect with grep/view using narrow ranges
 - Don't dump entire large files; use `view_range` for large files and grep to search them
-- Skip big reads: `docs/progress.md` is about 470 KB; read only the top entries, never the whole file
+- Read only the recent entries in `docs/progress.md`; search `docs/progress-archive.md` for a specific older topic, and never read the archive in full
 
 ### File Operations
 - Use `view`/`edit` for existing files (never `create` — avoid data loss)
@@ -238,9 +238,9 @@
 
 **At the start of every session, read:**
 1. `docs/roadmap.md` — project goals and direction
-2. `docs/progress.md` — current status, decisions, and next steps
+2. The recent entries at the top of `docs/progress.md` — current status, decisions, and next steps
 
-`docs/progress.md` is very large (about 470 KB). **Never read the whole file.** Read only the top entries (newest first) with `view_range`, and use `grep` to find older entries on a specific topic.
+Older entries are in `docs/progress-archive.md`. Search that archive only when a specific historical topic is relevant; **never read the whole archive.**
 
 This ensures you have the most recent context and understand the work in progress.
 

@@ -4,9 +4,9 @@ Follow the **unified agent rules** in [.github/AGENT-RULES.md](.github/AGENT-RUL
 
 **At the start of every session, read:**
 1. [docs/roadmap.md](docs/roadmap.md) — project goals and direction
-2. [docs/progress.md](docs/progress.md) — current status, decisions, and next steps
+2. The recent entries at the top of [docs/progress.md](docs/progress.md) — current status, decisions, and next steps
 
-**Skip big reads:** `docs/progress.md` is about 470 KB. Read only the top entries (use `view_range`), never the whole file; use `grep` for older topics.
+Older entries are in [docs/progress-archive.md](docs/progress-archive.md). Search the archive only when a specific historical topic is relevant; never read it in full.
 
 ---
 

@@ -999,7 +999,7 @@ sealed class MainWindow : Window
         string ahead = ini.Get("acquire_ahead") ?? "1";
         var stutter = Choice(["off", "standard", "aggressive"],
             lazy != "0" ? "aggressive" : ahead != "0" ? "standard" : "off");
-        var runAhead = Choice(["0", "1", "2", "3"], ini.Get("run_ahead") ?? "0");
+        var runAhead = Choice(["0", "1", "2", "3"], ini.Get("run_ahead") ?? "1");
         void ApplyPerformancePreset()
         {
             PerformancePresetSettings values = PerformancePresets.Get((string)performancePreset.SelectedItem!);
