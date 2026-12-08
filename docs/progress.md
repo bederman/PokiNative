@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Translate launcher guide to English (2026-12-08)
+
+- Fully translated [docs/launcher.md](./launcher.md) from German to English, preserving the launcher setup, RecompLauncher, controller, DLC, settings, mod, feedback, troubleshooting, developer, and preview sections.
+- Changed: `docs/launcher.md` and this progress entry.
+- Verification: reviewed the full translated file and searched for remaining German headings and prose. No documentation build or launcher test was required because this is documentation-only.
+- Limitation: gameplay behavior and launcher binaries were not changed or retested.
+- Next: review the English guide for wording or product-name consistency, then include it in the next documentation or launcher release.
+
 ## Default run-ahead to one in launcher presets (2026-12-08)
 
 - Set run-ahead to one submission in the shared Balanced, Performance, and Quality presets, including the in-game F1 presets. Both Windows and Linux launcher fallbacks now select one, and the Windows option marks it as the default. Explicit saved settings and runtime device-profile values remain selectable.
