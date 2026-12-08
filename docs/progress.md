@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Bring the launcher Home screens closer to the mockup (2026-12-08)
+
+- Replaced the Windows Home banner layout with edition-positioned copy and real setup/play actions, and moved game version, DLC and last-played/save information into separate cards. The Windows Quick help block is centered within its card, with its text left-aligned. Linux now centers the hero content and sizes six party cards to the available width.
+- Changed: `launcher/Home.cs`, `launcher/Theme.cs`, `launcher-linux/MainWindow.cs`, `docs/launcher.md`, `docs/launcher-linux.md`, and this entry.
+- Verification: Windows Release built; the Linux Release project and all 52 `--self-check` checks passed before the final Linux hero layout change. Windows screenshots covered unbuilt Scarlet and synthetic built Violet states; Linux Scarlet smoke screenshots were rendered before the final Linux hero change. `tools/check_launcher.py` passed its launcher checks but its tools check failed because `lz4` and `cryptography` are missing.
+- Limitations: other pages and the sidebar are not fully redesigned to match the mockup. The Linux six-member layout and both launchers still need visual testing on the target systems with real save data.
+- Next: review the updated launchers on Windows and Steam Deck and continue the remaining mockup pages and sidebar.
+
 ## Apply modern launcher styling to Windows and Linux (2026-12-08)
 
 - Updated the Windows Violet and Scarlet palettes to match the mockup's darker surfaces and softer edition accents. The unbuilt Home prompt and banner crop now keep text opposite the legendary Pokémon's face.

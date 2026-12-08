@@ -4,7 +4,7 @@ This separate Linux launcher uses Avalonia. The 0.4.6.1 release uses one x86-64 
 
 Future release packages built from this source use the `PokiNative-` filename prefix. Existing `KarPur` executable names and in-install paths stay unchanged for compatibility.
 
-The launcher builds and repairs the native Linux game from your own dumps, starts an existing installation, manages graphics settings and saves, and shows the build log. Home uses the existing edition artwork and logos. The interface includes separate Controls, Update, Saves, and Settings pages.
+The launcher builds and repairs the native Linux game from your own dumps, starts an existing installation, manages graphics settings and saves, and shows the build log. Home uses the existing edition artwork and logos, with responsive party cards and setup or play actions. The interface includes separate Controls, Update, Saves, and Settings pages.
 
 The launcher window opens at 1280×800 to fit the Steam Deck display. This is the size of the launcher itself; it is separate from the game's Window size and Render scale settings.
 

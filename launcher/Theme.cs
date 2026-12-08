@@ -60,6 +60,7 @@ static class Theme
         {
             if (map.TryGetValue(c.BackColor.ToArgb(), out var nb) && c.BackColor.A == 255) c.BackColor = nb;
             if (map.TryGetValue(c.ForeColor.ToArgb(), out var nf)) c.ForeColor = nf;
+            if (c is LinkLabel link && link.LinkColor.ToArgb() == Accent2.ToArgb()) link.LinkColor = p.Accent2;
             foreach (Control k in c.Controls) Walk(k);
         }
         Walk(root);

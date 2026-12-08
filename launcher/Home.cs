@@ -78,7 +78,8 @@ class Hero : Panel
         var p = Theme.Current;
         var r = new RectangleF(0, 0, Width - 1, Height - 1);
         using var clip = new GraphicsPath();
-        clip.AddRectangle(r);
+        using var rounded = Theme.Rounded(r, 18);
+        clip.AddPath(rounded, false);
         g.SetClip(clip, CombineMode.Intersect);
         var banner = p.Name == "neutral" ? null : Banner(p.Name);
         if (banner != null)
@@ -97,11 +98,10 @@ class Hero : Panel
             if (p.Name == "scarlet") PaintScarlet(g, r, p);
             else PaintViolet(g, r, p);
         }
-        // a dark veil on the left, where the text sits
-        using (var veil = new LinearGradientBrush(r, Theme.Alpha(p.Back, 125), Theme.Alpha(p.Back, 0), 0f))
+        bool rightCopy = p.Name == "violet";
+        using (var veil = new LinearGradientBrush(r, Theme.Alpha(p.Back, rightCopy ? 8 : 235),
+                                                   Theme.Alpha(p.Back, rightCopy ? 235 : 8), 0f))
         {
-            var blend = new Blend { Positions = new[] { 0f, 0.45f, 1f }, Factors = new[] { 0f, 0.55f, 1f } };
-            veil.Blend = blend;
             g.FillRectangle(veil, r);
         }
         g.Restore(state);
@@ -112,8 +112,10 @@ class Hero : Panel
             float scale = Math.Min((float)box.Width / image.Width, (float)box.Height / image.Height);
             g.DrawImage(image, box.Left, box.Top, image.Width * scale, image.Height * scale);
         }
-        Logo(p.Name == "neutral" ? "scarlet" : p.Name, new Rectangle(p.Name == "violet" ? Width - 312 : 28, 26, 284, 154));
-        if (p.Name == "neutral") Logo("violet", new Rectangle(332, 26, 284, 154));
+        int copyWidth = Math.Min(430, Width / 2 - 30);
+        int copyX = p.Name == "violet" ? Width - copyWidth - 28 : 28;
+        Logo(p.Name == "neutral" ? "scarlet" : p.Name, new Rectangle(copyX, 36, 200, 74));
+        if (p.Name == "neutral") Logo("violet", new Rectangle(copyX + 205, 36, 150, 74));
     }
 
     void PaintViolet(Graphics g, RectangleF r, Theme.Palette p)
@@ -266,7 +268,41 @@ class Chip : Control
     }
 }
 
-// A card with a glyph, a title, a big value and a note: one fact about the build.
+class HomeFact : Control
+{
+    public string Caption = "", Value = "", Glyph = "";
+
+    public HomeFact()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                 ControlStyles.ResizeRedraw, true);
+        Height = 76;
+        Dock = DockStyle.Fill;
+        Margin = new Padding(0, 0, 10, 0);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(Parent?.BackColor ?? Theme.Back);
+        using var path = Theme.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), 12);
+        using var fill = new SolidBrush(Theme.Card);
+        using var border = new Pen(Theme.Border);
+        g.FillPath(fill, path);
+        g.DrawPath(border, path);
+        using var iconFont = new Font(Theme.IconFont, 13f);
+        using var captionFont = new Font("Segoe UI", 9f);
+        using var valueFont = new Font("Segoe UI Semibold", 10f);
+        TextRenderer.DrawText(g, Glyph, iconFont, new Rectangle(14, 0, 28, Height), Theme.Accent,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, Caption, captionFont, new Rectangle(48, 13, Math.Max(0, Width - 54), 20), Theme.Muted,
+            TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+        TextRenderer.DrawText(g, Value, valueFont, new Rectangle(48, 38, Math.Max(0, Width - 54), 23), Theme.Text,
+            TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+    }
+}
+
 // One party member: a monogram in the edition's gradient (no game art), the name the game shows, the level, a star when
 // shiny.
 class TeamCard : Control
@@ -337,7 +373,11 @@ partial class MainForm
 {
     readonly Hero hero = new() { Dock = DockStyle.Top, Height = 340 };
     readonly Label heroText = Theme.Label("", 10.5f, muted: true);
-    readonly FlowLayoutPanel heroChips = new() { AutoSize = true, BackColor = Color.Transparent, WrapContents = false };
+    readonly Label heroTitle = Theme.Label("", 17f, style: FontStyle.Bold);
+    readonly Label heroStatus = Theme.Label("", 9f, style: FontStyle.Bold);
+    readonly HomeFact versionFact = new() { Caption = "Game version", Glyph = Theme.GlyphCheck };
+    readonly HomeFact dlcFact = new() { Caption = "Additional content", Glyph = Theme.GlyphGame };
+    readonly HomeFact playedFact = new() { Caption = "Last played", Glyph = Theme.GlyphHistory };
     readonly Button heroPlay = Theme.Button("Play", true, Theme.GlyphPlay), heroFolder = Theme.Button("Open game folder", glyph: Theme.GlyphFolder),
                     heroSetup = Theme.Button("Go to Setup", true, Theme.GlyphSetup);
     readonly FlowLayoutPanel teamRow = new() { Dock = DockStyle.Top, AutoSize = true, BackColor = Theme.Back, WrapContents = true };
@@ -346,7 +386,7 @@ partial class MainForm
     Control HelpCard()
     {
         var title = Theme.Label("Quick help", 10.5f, style: FontStyle.Bold);
-        title.TextAlign = ContentAlignment.MiddleCenter;
+        title.TextAlign = ContentAlignment.MiddleLeft;
         title.AutoSize = false;
         title.Width = 700;
         var body = Theme.Label(
@@ -354,14 +394,14 @@ partial class MainForm
             "does not need keys). You also need Windows 10/11, a Vulkan 1.3 GPU with a current driver, and about 30 GB " +
             "free; 16 GB RAM is recommended.", 9.5f, muted: true);
         body.MaximumSize = new Size(700, 0);
-        body.TextAlign = ContentAlignment.MiddleCenter;
+        body.TextAlign = ContentAlignment.MiddleLeft;
         body.AutoSize = false;
         body.Width = 700;
         body.Height = body.GetPreferredSize(body.MaximumSize).Height;
         body.Margin = new Padding(0, 6, 0, 10);
         LinkLabel MakeLink(string text, string url)
         {
-            var link = new LinkLabel { Text = text, AutoSize = true, TextAlign = ContentAlignment.MiddleCenter,
+            var link = new LinkLabel { Text = text, AutoSize = true, TextAlign = ContentAlignment.MiddleLeft,
                 LinkColor = Theme.Accent2, BackColor = Color.Transparent };
             link.Margin = new Padding(0, 0, 16, 0);
             link.Click += (_, _) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
@@ -369,65 +409,71 @@ partial class MainForm
         }
         var links = new FlowLayoutPanel
         {
-            AutoSize = true, BackColor = Color.Transparent, WrapContents = true, Margin = Padding.Empty,
-            Dock = DockStyle.Top, Width = 700,
+            AutoSize = false, BackColor = Color.Transparent, WrapContents = true, Margin = Padding.Empty,
+            Width = 700,
         };
         links.Controls.Add(MakeLink("Requirements", "https://github.com/privacymatters42069-del/PokiNative#requirements"));
         links.Controls.Add(MakeLink("Troubleshooting", "https://github.com/privacymatters42069-del/PokiNative#troubleshooting"));
         links.Controls.Add(MakeLink("Open GitHub issues", "https://github.com/privacymatters42069-del/PokiNative/issues"));
         links.Controls.Add(MakeLink("Contribute on GitHub", "https://github.com/privacymatters42069-del/PokiNative/pulls"));
-        var stack = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, BackColor = Color.Transparent, WrapContents = false };
+        var stack = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Color.Transparent, WrapContents = false };
         stack.Controls.Add(title);
         stack.Controls.Add(body);
         stack.Controls.Add(links);
-        var card = new Card { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(16, 14, 16, 14) };
+        var card = new Card { Dock = DockStyle.Top, Padding = new Padding(16, 14, 16, 14) };
         card.Controls.Add(stack);
+        void PlaceHelp()
+        {
+            int width = Math.Max(1, Math.Min(700, card.ClientSize.Width - card.Padding.Horizontal));
+            title.Width = body.Width = links.Width = width;
+            body.MaximumSize = new Size(width, 0);
+            body.Height = body.GetPreferredSize(new Size(width, 0)).Height;
+            links.Height = links.GetPreferredSize(new Size(width, 0)).Height;
+            stack.PerformLayout();
+            stack.Location = new Point(Math.Max(card.Padding.Left, (card.ClientSize.Width - stack.Width) / 2), card.Padding.Top);
+            card.Height = stack.Height + card.Padding.Vertical;
+        }
+        card.SizeChanged += (_, _) => PlaceHelp();
+        PlaceHelp();
         return card;
     }
 
     Control HomePage()
     {
         var page = new Surface { BackColor = Theme.Back };
-        heroText.BackColor = Color.Transparent;
-        hero.Height = 350;
-        heroText.MaximumSize = new Size(440, 0);
-        heroChips.AutoSize = false;
-        heroChips.Height = 40;
-        heroChips.WrapContents = false;
+        hero.Height = 320;
+        heroText.BackColor = heroTitle.BackColor = heroStatus.BackColor = Color.Transparent;
+        heroText.AutoSize = heroTitle.AutoSize = heroStatus.AutoSize = false;
         heroPlay.Font = new Font("Segoe UI Semibold", 13f);
-        heroPlay.Size = new Size(164, 50);
-        heroSetup.Size = new Size(180, 50);
-        heroFolder.Size = new Size(204, 50);
+        heroPlay.Size = new Size(145, 44);
+        heroSetup.Size = new Size(160, 44);
+        heroFolder.Size = new Size(190, 44);
         foreach (var button in new[] { heroPlay, heroSetup, heroFolder })
         {
             button.BackColor = Color.Transparent;
             ((RoundButton)button).Radius = 12;
         }
-        hero.Controls.AddRange(new Control[] { heroText, heroChips, heroPlay, heroSetup, heroFolder });
-        void PlaceButtons()
-        {
-            bool compact = hero.Width < 950;
-            heroText.Location = new Point(Theme.Current.Name == "violet" ? Math.Max(30, hero.Width - 470) : 30, hero.Height - 150);
-            heroPlay.Width = compact ? 120 : 164;
-            heroFolder.Width = compact ? 164 : 204;
-            var buttons = new[] { heroPlay, heroSetup, heroFolder }.Where(b => b.Visible).ToArray();
-            int width = buttons.Sum(b => b.Width + 12) - 12;
-            int x = Math.Max(28, hero.ClientSize.Width - width - 28);
-            foreach (var button in buttons) { button.Location = new Point(x, hero.Height - 74); x += button.Width + 12; }
-            foreach (var chip in heroChips.Controls.OfType<Chip>()) chip.Fit(compact);
-            // Chips and actions share a bottom edge; compact labels keep that row usable at minimum width.
-            heroChips.SetBounds(24, hero.Height - 56, Math.Max(1, hero.Width - width - 68), 32);
-        }
-        hero.Resize += (_, _) => PlaceButtons();
-        heroChips.ControlAdded += (_, _) => PlaceButtons();
-        foreach (var button in new[] { heroPlay, heroSetup, heroFolder }) button.VisibleChanged += (_, _) => PlaceButtons();
-        var body = new Surface { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(28, 24, 28, 20), BackColor = Theme.Back };
+        hero.Controls.AddRange(new Control[] { heroStatus, heroTitle, heroText, heroPlay, heroSetup, heroFolder });
+        hero.Resize += (_, _) => PlaceHeroControls();
+        foreach (var button in new[] { heroPlay, heroSetup, heroFolder }) button.VisibleChanged += (_, _) => PlaceHeroControls();
+        var body = new Surface { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 16, 0, 20), BackColor = Theme.Back };
+        var facts = new TableLayoutPanel { Dock = DockStyle.Top, Height = 76, ColumnCount = 3, BackColor = Theme.Back };
+        for (int i = 0; i < 3; i++) facts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+        playedFact.Margin = Padding.Empty;
+        facts.Controls.Add(versionFact, 0, 0);
+        facts.Controls.Add(dlcFact, 1, 0);
+        facts.Controls.Add(playedFact, 2, 0);
         teamTitle.Dock = DockStyle.Top;
+        teamTitle.Text = "Your current team";
         teamTitle.Padding = new Padding(2, 0, 0, 12);
+        body.Controls.Add(HelpCard());
+        body.Controls.Add(Spacer(16, Theme.Back));
         body.Controls.Add(teamRow);
         body.Controls.Add(teamTitle);
-        body.Controls.Add(Spacer(16, Theme.Back));
-        body.Controls.Add(HelpCard());
+        body.Controls.Add(Spacer(24, Theme.Back));
+        body.Controls.Add(facts);
+        page.Padding = new Padding(28, 24, 28, 0);
         page.Controls.Add(body);
         page.Controls.Add(hero);
         heroPlay.Click += (_, _) => Play();
@@ -439,6 +485,22 @@ partial class MainForm
         };
         teamRow.SizeChanged += (_, _) => LayoutTeam();
         return page;
+    }
+
+    void PlaceHeroControls()
+    {
+        int copyWidth = Math.Max(1, Math.Min(430, hero.ClientSize.Width / 2 - 30));
+        int x = Theme.Current.Name == "violet" ? hero.ClientSize.Width - copyWidth - 28 : 28;
+        heroStatus.SetBounds(x, 15, copyWidth, 20);
+        heroTitle.SetBounds(x, 118, copyWidth, 66);
+        heroText.SetBounds(x, 192, copyWidth, 44);
+        heroPlay.Width = copyWidth < 350 ? 110 : 145;
+        heroFolder.Width = copyWidth < 350 ? 160 : 190;
+        foreach (var button in new[] { heroPlay, heroSetup, heroFolder }.Where(b => b.Visible))
+        {
+            button.Location = new Point(x, 252);
+            x += button.Width + 10;
+        }
     }
 
     void LayoutTeam()
@@ -460,25 +522,27 @@ partial class MainForm
         bool dlc = built && Builder.HasDlc(targetBox.Text);
         sidebarLogo.Edition = built ? Theme.Current.Name : "neutral";
         sidebarLogo.Invalidate();
-        heroText.Visible = !built;
-        heroText.Text = cancel != null ? "Building your PC version…" : "Choose your game files in Setup to get started.";
+        heroStatus.Text = cancel != null ? "BUILD IN PROGRESS" : built ? "READY TO PLAY  ·  LOCAL BUILD" : "GET STARTED";
+        heroTitle.Text = built ? "Your next adventure\nstarts here." : "Build your PC version\nand play.";
+        heroText.Text = cancel != null ? "Building your PC version…" : built
+            ? "Your local game is ready. Jump back in or open its folder."
+            : "Choose your game files in Setup to get started.";
         heroPlay.Visible = built;
         heroFolder.Visible = built;
         heroSetup.Visible = !built;
         heroPlay.Enabled = built && cancel == null;
 
-        while (heroChips.Controls.Count > 0) heroChips.Controls[0].Dispose();
-        if (built)
-        {
-            heroChips.Controls.Add(new Chip { Glyph = Theme.GlyphCheck, Good = true, CompactText = "v4.0.0", Text = "Game version 4.0.0" });
-            heroChips.Controls.Add(new Chip { Glyph = Theme.GlyphGame, CompactText = dlc ? "DLC installed" : "No DLC", Text = dlc ? "DLC installed" : "DLC not installed" });
-            var played = LastPlayed();
-            var save = NewestSave();
-            if (played != null) heroChips.Controls.Add(new Chip { Glyph = Theme.GlyphPlay, CompactText = $"Played {played.Value:dd MMM, HH:mm}", Text = $"Last played {played.Value:yyyy-MM-dd, HH:mm}" });
-            else if (save != null) heroChips.Controls.Add(new Chip { Glyph = Theme.GlyphSave, CompactText = $"Save {save.Value:dd MMM, HH:mm}", Text = $"Last save {save.Value:yyyy-MM-dd, HH:mm}" });
-        }
+        versionFact.Value = built ? "4.0.0" : "Not installed";
+        dlcFact.Value = built ? (dlc ? "DLC installed" : "DLC not installed") : "Optional";
+        var played = built ? LastPlayed() : null;
+        var save = built && played == null ? NewestSave() : null;
+        playedFact.Caption = save != null ? "Last save" : "Last played";
+        playedFact.Value = played is DateTime p ? p.ToString("yyyy-MM-dd, HH:mm") :
+            save is DateTime s ? s.ToString("yyyy-MM-dd, HH:mm") : "Not recorded";
+        versionFact.Invalidate(); dlcFact.Invalidate(); playedFact.Invalidate();
 
         RefreshTeam(built);
+        PlaceHeroControls();
         hero.Invalidate(true);
     }
 

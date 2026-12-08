@@ -516,14 +516,16 @@ sealed class MainWindow : Window
         var play = Action(installed ? "▶  Play" : "Set up now", () =>
         { StartGame(); return Task.CompletedTask; }, true);
         homePlay = play;
-        var heroBody = new Grid();
+        var heroBody = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*") };
         var banner = new Image { Source = Art("banner-" + (Scarlet() ? "scarlet" : "violet") + ".jpg"),
             Height = 620, Stretch = Stretch.UniformToFill, VerticalAlignment = VerticalAlignment.Top };
+        Grid.SetColumnSpan(banner, 2);
         heroBody.Children.Add(banner);
         var logo = new Image { Source = Art("logo-" + (Scarlet() ? "scarlet" : "violet") + ".png"),
             Width = 190, Height = 76, Stretch = Stretch.Uniform,
-            HorizontalAlignment = Scarlet() ? HorizontalAlignment.Left : HorizontalAlignment.Right };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            HorizontalAlignment = HorizontalAlignment.Left };
+        var actions = new WrapPanel();
+        play.Margin = new Thickness(0, 0, 8, 8);
         actions.Children.Add(play);
         if (installed) actions.Children.Add(Action("Open game folder", () =>
         {
@@ -535,12 +537,13 @@ sealed class MainWindow : Window
             Text(installed ? "Your local game is ready to launch." : "Choose your own game files to get started.", 12, MutedText),
             actions);
         heroCopy.Spacing = 8;
+        heroCopy.VerticalAlignment = VerticalAlignment.Center;
         var heroPanel = new Border
         {
-            Width = 430, HorizontalAlignment = Scarlet() ? HorizontalAlignment.Left : HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Stretch, Padding = new Thickness(22, 16),
             Background = Brush.Parse(Scarlet() ? "#E51D0B10" : "#E5110E19"), Child = heroCopy,
         };
+        Grid.SetColumn(heroPanel, Scarlet() ? 0 : 1);
         heroBody.Children.Add(heroPanel);
         var hero = new Border
         {
@@ -615,7 +618,8 @@ sealed class MainWindow : Window
                     icons.TryAdd((species, form), Path.Combine(directory, parts[2] + ".png"));
             }
             using var json = JsonDocument.Parse(File.ReadAllText(file));
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*,*,*"), ColumnSpacing = 8 };
+            int column = 0;
             foreach (var member in json.RootElement.GetProperty("team").EnumerateArray().Take(6))
             {
                 int species = member.GetProperty("species").GetInt32();
@@ -625,15 +629,21 @@ sealed class MainWindow : Window
                 bool shiny = member.TryGetProperty("shiny", out var shine) && shine.GetBoolean();
                 var box = new StackPanel { Spacing = 5, HorizontalAlignment = HorizontalAlignment.Center };
                 if ((icons.TryGetValue((species, form), out string? path) || icons.TryGetValue((species, 0), out path)) && File.Exists(path))
-                    box.Children.Add(new Image { Source = new Bitmap(path), Width = 92, Height = 92, Stretch = Stretch.Uniform });
+                    box.Children.Add(new Image { Source = new Bitmap(path), Width = 72, Height = 72, Stretch = Stretch.Uniform });
                 else box.Children.Add(Text(nick.Length > 0 ? nick[..1].ToUpperInvariant() : "?", 34,
                     Scarlet() ? "#FFA9B4" : "#C9ADFF"));
-                box.Children.Add(Text((shiny ? "★  " : "") + nick, 13));
-                box.Children.Add(Text("Lv. " + level, 12, "#88D6DF"));
-                row.Children.Add(new Border { Width = 120, MinHeight = 158, Padding = new Thickness(8),
-                    Background = Brush.Parse("#25203C"), CornerRadius = new CornerRadius(12), Child = box });
+                var name = Text((shiny ? "★  " : "") + nick, 13);
+                name.TextWrapping = TextWrapping.NoWrap;
+                name.TextTrimming = TextTrimming.CharacterEllipsis;
+                box.HorizontalAlignment = HorizontalAlignment.Stretch;
+                box.Children.Add(name);
+                box.Children.Add(Text("Lv. " + level, 12, AccentBright));
+                var card = new Border { MinWidth = 0, MinHeight = 145, Padding = new Thickness(8),
+                    Background = Brush.Parse(CardRaised), CornerRadius = new CornerRadius(12), Child = box };
+                Grid.SetColumn(card, column++);
+                row.Children.Add(card);
             }
-            return row.Children.Count == 0 ? null : Stack(Text("YOUR TEAM", 12, "#B49CE1"), row);
+            return row.Children.Count == 0 ? null : Stack(Text("Your current team", 14, AccentBright), row);
         }
         catch { return null; }
     }
