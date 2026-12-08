@@ -14,14 +14,17 @@ jobs:
           python-version: "3.14"
       - name: Refuse game files, keys and generated game code
         run: python tools/check_content.py
+      - name: Lint the workflow files
+        run: |
+          # the download lands in the current directory: do it outside the checkout, or the content
+          # check's scan of every committable file refuses the binary (it did, on the first run)
+          dir=$(mktemp -d)
+          cd "$dir"
+          bash <(curl -sSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          cd "$GITHUB_WORKSPACE"
+          "$dir/actionlint" -color
       - name: Install tool dependencies
         run: python -m pip install -r tools/requirements.txt
-      - name: End-to-end test on a fake game
-        run: python tests/test_extract.py
-      - name: RomFS index test
-        run: python tests/test_romfs.py
-      - name: Phase report test
-        run: python tests/test_phases.py
       - name: Install clang, lld and LLVM tools
         run: |
           sudo apt-get \
@@ -31,6 +34,30 @@ jobs:
           sudo apt-get \
             -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources \
             -o Dir::Etc::sourceparts=- \
-            install -y clang lld llvm ninja-build
+            install -y clang lld llvm ninja-build g++ libvulkan-dev libopus-dev libvpx-dev libzstd-dev
+      - name: End-to-end test on a fake game
+        run: python tests/test_extract.py
+      - name: RomFS index test
+        run: python tests/test_romfs.py
+      - name: Phase report test
+        run: python tests/test_phases.py
+      - name: Launcher version override test
+        run: python tests/test_launcher_version.py
+      - name: NUP package test
+        run: python tests/test_nup.py
+      - name: NSP and NUP setup test
+        run: python tests/test_setup_nup.py
+      - name: Game build metadata test
+        run: python tests/test_build_game_metadata.py
+      - name: Firmware font extraction test
+        run: python tests/test_extract_fonts.py
+      - name: Fallback font test
+        run: python tests/test_font_fallback.py
+      - name: CPU march selection test
+        run: python tests/test_cpu_march.py
+      - name: SIMD rounding test (runs on Apple ARM only)
+        run: python tests/test_simd_arm64.py
       - name: Lifter differential test (AArch64 guest lifted, run on x86-64, compared with native)
         run: python tests/lifter/test_lifter.py
+      - name: Syntax-check the runtime sources (no generated code needed)
+        run: python tools/check_compile.py

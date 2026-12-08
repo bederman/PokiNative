@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace KarPurLauncher;
 
 // The launcher window: a sidebar (name, version, Setup / Settings / Update, Play) and one page at a time. The paths and
-// the colour choice are remembered in %LOCALAPPDATA%\KarPur\launcher.json (paths only, never file contents).
+// the colour choice are remembered in this launcher's profile (paths only, never file contents).
 partial class MainForm : Form
 {
     // Setup
@@ -18,6 +18,7 @@ partial class MainForm : Form
                     playButton = Theme.Button("Play", true, Theme.GlyphPlay);
     readonly Bar progress = new();
     readonly Label status = Theme.Label("Choose your files and a target folder, then press Build.", 9.5f, muted: true);
+    readonly Label elapsedStatus = Theme.Label("", 9.5f, muted: true);
     readonly CheckBox details = new ChoiceBox { Text = "Show details", AutoSize = true, ForeColor = Theme.Muted, BackColor = Theme.Card };
     readonly TextBox log = new()
     {
@@ -28,7 +29,7 @@ partial class MainForm : Form
     // Settings
     readonly CheckBox fullscreen = new ChoiceBox { AutoSize = true, ForeColor = Theme.Text, Text = "Start in fullscreen", BackColor = Theme.Card };
     readonly Label windowSizeNote = Theme.Label(
-        "Window size applies in windowed mode. Fullscreen uses the monitor; Render scale sets the game's image size.",
+        "Window size applies in windowed mode. Choose 800 x 450 or 854 x 480 for a small window while keeping Render scale at 720p or higher; fullscreen uses the monitor.",
         9.5f, muted: true);
     readonly Label renderScaleNote = Theme.Label(
         "New game: keep 1920 x 1080 through character creation, then choose another Render scale and restart. Other sizes can misplace the preview and ID photo.",
@@ -49,16 +50,16 @@ partial class MainForm : Form
                                             Text = "Replay command buffers on a second thread (on by default on Windows)" };
     readonly ComboBox windowSize = Combo(), renderScale = Combo(), fpsLimit = Combo(), present = Combo(), upscaler = Combo(), overlay = Combo(),
                       population = Combo(), peopleShown = Combo(), peopleDetail = Combo(), pokemonDetail = Combo(), ao = Combo(), indirectLight = Combo(), colour = Combo(), antiAliasing = Combo(), dlssModel = Combo(), frameGen = Combo(),
-                      gpu = Combo(), opMode = Combo(), shadowRes = Combo(), stutter = Combo(), runAhead = Combo();
+                      gpu = Combo(), opMode = Combo(), shadowRes = Combo(), stutter = Combo(), runAhead = Combo(),
+                      performancePreset = Combo(), nvidiaPerformancePreset = Combo();
     readonly Label gpuNote = Theme.Label("", 9.5f, muted: true);
     readonly Dictionary<Control, Label> rowLabels = new();
     readonly Button addStreamline = Theme.Button("Download NVIDIA FG files", glyph: Theme.GlyphSetup);
     readonly Label fgNote = Theme.Label("", 9.5f, muted: true);
     readonly Label stutterNote = Theme.Label(
-        "Experimental timing changes that can smooth out the hitches when the game streams in Pokémon and "
-        + "objects. Standard starts the next frame earlier; Aggressive also lets threads share the "
-        + "processor cores more freely, which the console does not do. Leave this off if anything looks "
-        + "wrong.", 9.5f, muted: true);
+        "Timing changes that can smooth out hitches when the game streams in Pokémon and objects. Standard "
+        + "starts the next frame earlier; Aggressive also lets threads share processor cores more freely than "
+        + "the console. Aggressive is the default; switch to Off if anything looks wrong.", 9.5f, muted: true);
     readonly Label modelDetailNote = Theme.Label(
         "Minimum full-detail distance. An active LOD mod may already use a larger distance. This does not change spawning.",
         9.5f, muted: true);
@@ -78,10 +79,13 @@ partial class MainForm : Form
         9.5f, muted: true);
     readonly Button addDlss = Theme.Button("Download DLSS from NVIDIA", glyph: Theme.GlyphSetup);
     readonly Label dlssNote = Theme.Label("", 9.5f, muted: true);
+    readonly Label upscalerNote = Theme.Label("", 9.5f, muted: true);
     readonly TrackBar sharpness = new FocusSlider { Minimum = 0, Maximum = 100, TickFrequency = 10, Width = 280, BackColor = Theme.Card };
     readonly Label sharpnessValue = Theme.Label("80");
     readonly Label settingsNote = Theme.Label("", 9.5f, muted: true);
     readonly Button saveSettings = Theme.Button("Save settings", true, "");
+    readonly Button applyPerformancePreset = Theme.Button("Apply preset");
+    readonly Button applyNvidiaPerformancePreset = Theme.Button("Apply NVIDIA preset");
     // Update
     readonly Label updateStatus = Theme.Label("", 10f);
     readonly Button checkUpdate = Theme.Button("Check for updates", true, Theme.GlyphUpdate),
@@ -101,12 +105,15 @@ partial class MainForm : Form
     readonly bool updated;
     readonly Card cleanupCard = new Card { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
 
-    static readonly string SettingsFile = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KarPur", "launcher.json");
+    string settingsFile = "";
+    bool freshSettingsProfile;
+    static string LegacySettingsDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KarPur");
 
     // Values the game's PC settings use (runtime/cfg.c), with the names shown here.
     static readonly (string Value, string Name)[] Sizes =
-        { ("1280x720", "1280 × 720"), ("1600x900", "1600 × 900"), ("1920x1080", "1920 × 1080"), ("2560x1440", "2560 × 1440"),
+        { ("800x450", "800 × 450"), ("854x480", "854 × 480"),
+          ("1280x720", "1280 × 720"), ("1600x900", "1600 × 900"), ("1920x1080", "1920 × 1080"), ("2560x1440", "2560 × 1440"),
           ("3840x2160", "3840 × 2160"), ("2560x1080", "2560 × 1080 (21:9)"),
           ("3440x1440", "3440 × 1440 (21:9)"), ("5120x1440", "5120 × 1440 (32:9)"),
           ("960x720", "960 × 720 (4:3)"), ("1440x1080", "1440 × 1080 (4:3)"),
@@ -131,13 +138,15 @@ partial class MainForm : Form
           ("120", "120 (experimental)"), ("144", "144 (experimental)"), ("display", "Display refresh rate (experimental)") };
     static readonly (string, string)[] Presents =
         { ("mailbox", "Smooth, no tearing (mailbox)"), ("fifo", "V-Sync (fifo)"), ("immediate", "Off, lowest latency (immediate)") };
-    // The picture's way to the window: FSR 1 or bilinear scaling of the game's 1080p image, or NVIDIA DLSS resolving the
-    // 3D scene at the window's size (or at 4K, scaled down to the window: supersampling). DLSS turns DLAA on with it.
+    // The picture's way to the window: FSR 1 or bilinear scaling of the game's 1080p image, or temporal upscaling to the
+    // window size. DLSS turns DLAA on with it.
     static readonly (string, string)[] Upscalers =
         { ("fsr", "AMD FSR 1"), ("bilinear", "Bilinear"), ("dlss", "NVIDIA DLSS (to the window size)"),
-          ("dlss4k", "NVIDIA DLSS 4K (supersampling)"), ("fsr2", "AMD FSR 2 (to window)") };
+          ("dlss4k", "NVIDIA DLSS 4K (supersampling)"), ("fsr2", "AMD FSR 2 (to window)"),
+          ("fsr3", "AMD FSR 3.1.4 (experimental, to window)") };
     static readonly (string, string)[] AntiAliasings =
-        { ("0", "Game's own"), ("1", "NVIDIA DLAA (RTX)"), ("2", "AMD FSR 2") };
+        { ("0", "Game's own"), ("1", "NVIDIA DLAA (RTX)"), ("2", "AMD FSR 2"),
+          ("3", "AMD FSR 3.1.4 (game resolution, experimental)") };
     static readonly (string, string)[] FrameGens =
         { ("0", "Off"), ("2", "2x (DLSS Frame Generation)"), ("3", "3x (RTX 50)"), ("4", "4x (RTX 50)") };
     static readonly (string, string)[] GpuAuto = { ("", "Automatic (best card)") };
@@ -149,6 +158,8 @@ partial class MainForm : Form
     // the actual output resolution through Violet's patch set.
     static readonly (string, string)[] DlssModels =
         { ("5", "CNN (steady, recommended)"), ("11", "Transformer (sharper, can smear)") };
+    static readonly (string Value, string Name)[] NvidiaPerformancePresets =
+        { ("dlss", "DLSS (upscale to window)"), ("dlaa", "DLAA (game resolution)") };
     static readonly (string, string)[] Overlays = { ("off", "Off"), ("fps", "FPS only"), ("full", "Full") };
     static readonly (string, string)[] Populations =
         { ("switch", "Switch (15, default)"), ("switch2", "Switch 2 (40)"), ("enhanced", "Enhanced (80)"),
@@ -164,13 +175,13 @@ partial class MainForm : Form
     static readonly (string, string)[] LightingLevels =
         { ("0", "Off (default)"), ("1", "Low"), ("2", "Medium"), ("3", "High") };
     static readonly (string, string)[] Colours = { ("auto", "Automatic (from your game)"), ("violet", "Violet"), ("scarlet", "Scarlet") };
-    // Two runtime switches behind one row (contributed in #49 and #53): both are off by default, and the
-    // launcher writes both so a level is unambiguous. Power users can still set either on its own in the ini.
+    // Two runtime switches behind one row (contributed in #49 and #53); aggressive is the default.
+    // The launcher writes both for an explicit non-default choice. Power users can still set either in the ini.
     static readonly (string, string)[] Stutters =
-        { ("off", "Off (default)"), ("standard", "Standard (experimental)"),
-          ("aggressive", "Aggressive (experimental)") };
+        { ("off", "Off"), ("standard", "Standard (experimental)"),
+          ("aggressive", "Aggressive (default)") };
     static readonly (string, string)[] RunAheads =
-        { ("0", "Off (console pacing)"), ("1", "1 submission in flight"), ("2", "2 (default)"), ("3", "3") };
+        { ("0", "Off"), ("1", "1 submission in flight (default)"), ("2", "2"), ("3", "3") };
     static readonly (string, string)[] ShadowReses =
         { ("0", "Original (1024×1024)"), ("2048", "x2 (2048×2048)"), ("3072", "x3 (3072×3072)"), ("4096", "x4 (4096×4096)"),
           ("off", "Disabled (no sun shadows)") };
@@ -199,6 +210,7 @@ partial class MainForm : Form
         AddPage("Controls", ControlsPage());
         AddPage("Saves", SavesPage());
         AddPage("Mods", ModsPage());
+        AddPage("Tools", ToolsPage());
         AddPage("Update", UpdatePage());
         AddPage("Feedback", FeedbackPage());
 
@@ -212,6 +224,8 @@ partial class MainForm : Form
         targetBox.TextChanged += (_, _) => Refresh_();
         sharpness.ValueChanged += (_, _) => sharpnessValue.Text = sharpness.Value.ToString();
         saveSettings.Click += (_, _) => SaveGameSettings();
+        applyPerformancePreset.Click += (_, _) => ApplyPerformancePreset();
+        applyNvidiaPerformancePreset.Click += (_, _) => ApplyNvidiaPerformancePreset();
         addDlss.Click += async (_, _) => await DownloadDlss();
         addStreamline.Click += async (_, _) => await DownloadFrameGeneration();
         frameGen.SelectedIndexChanged += (_, _) =>
@@ -227,6 +241,7 @@ partial class MainForm : Form
                 string aa = Value(antiAliasing);
                 if (aa != "1" && Value(upscaler).StartsWith("dlss")) Select(upscaler, "fsr", "fsr");
                 if (aa != "2" && Value(upscaler) == "fsr2") Select(upscaler, "fsr", "fsr");
+                if (aa != "0" && Value(upscaler) == "fsr3") Select(upscaler, "fsr", "fsr");
                 if (aa != "1") Select(frameGen, "0", "0");
             }
             DlssStatus();
@@ -234,9 +249,12 @@ partial class MainForm : Form
         };
         upscaler.SelectedIndexChanged += (_, _) =>
         {
-            if (!loadingGame && Value(upscaler).StartsWith("dlss")) Select(antiAliasing, "1", "0");
-            if (!loadingGame && Value(upscaler) == "fsr2") Select(antiAliasing, "2", "0");
-            if (!loadingGame && !Value(upscaler).StartsWith("dlss")) Select(frameGen, "0", "0");   // frame generation needs DLSS's window-sized picture
+            string selected = Value(upscaler);
+            if (!loadingGame && selected.StartsWith("dlss")) Select(antiAliasing, "1", "0");
+            if (!loadingGame && selected == "fsr2") Select(antiAliasing, "2", "0");
+            if (!loadingGame && selected == "fsr3") Select(antiAliasing, "0", "0");
+            if (!loadingGame && !selected.StartsWith("dlss")) Select(frameGen, "0", "0");   // frame generation needs DLSS's window-sized picture
+            DlssStatus();
             UpdateRows();
         };
         colour.SelectedIndexChanged += (_, _) => { ApplyColour(); if (!loading) SaveSettings(); };
@@ -292,7 +310,7 @@ partial class MainForm : Form
         int y = 128;
         foreach (var (name, glyph) in new[] { ("Home", Theme.GlyphHome), ("Setup", Theme.GlyphSetup), ("Settings", Theme.GlyphSettings),
                                                ("Controls", Theme.GlyphGame), ("Saves", Theme.GlyphSave),
-                                               ("Mods", ""), ("Update", Theme.GlyphUpdate),
+                                               ("Mods", ""), ("Tools", Theme.GlyphSetup), ("Update", Theme.GlyphUpdate),
                                                ("Feedback", Theme.GlyphFeedback) })
         {
             var b = new NavButton { Text = name, Glyph = glyph, Width = side.Width, Location = new Point(0, y) };
@@ -401,18 +419,29 @@ partial class MainForm : Form
         FileRow(grid, "Base game (.xci, .nsp, or .nup)", baseBox, () => PickFile(baseBox, "Base game (*.xci;*.nsp;*.nup)|*.xci;*.nsp;*.nup|XCI, NSP, or NUP game|*.xci;*.nsp;*.nup"));
         FileRow(grid, "Update (.nsp; required unless using .nup)", updateBox, () => PickFile(updateBox, "Update as NSP|*.nsp"));
         FileRow(grid, "DLC (.nsp, optional)", dlcBox, () => PickFile(dlcBox, "DLC as NSP|*.nsp"));
-        FileRow(grid, "prod.keys", keysBox, () => PickFile(keysBox, "Keys|*.keys|All files|*.*"));
-        // Optional: the console's system NCAs for the shared fonts, when the base game is an NSP or an XCI converted from
-        // one, which lacks them (issue #18).
-        FileRow(grid, "Firmware folder (NSP or converted XCI)", firmwareBox, PickFirmware);
+        FileRow(grid, "prod.keys (not needed for a .nup alone)", keysBox, () => PickFile(keysBox, "Keys|*.keys|All files|*.*"));
+        // Optional: the console's system NCAs (a folder or .zip) for the shared fonts, when the base game is
+        // an NSP or NUP, or an XCI converted from one, which lacks them (issue #18). Without it an NSP or NUP uses the free
+        // fallback fonts.
+        FileRow(grid, "Firmware folder or .zip (optional)", firmwareBox, PickFirmware,
+                () => PickFile(firmwareBox, "Firmware ZIP|*.zip"));
         FileRow(grid, "Target folder", targetBox, PickFolder);
 
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, BackColor = Theme.Card, Margin = new Padding(0) };
         details.Margin = new Padding(6, 10, 0, 0);
         buttons.Controls.AddRange(new Control[] { buildButton, repairButton, cancelButton, details });
         var statusPanel = new Panel { Dock = DockStyle.Top, Height = 30, BackColor = Theme.Card };
+        status.AutoSize = false;
+        status.AutoEllipsis = true;
         status.Location = new Point(0, 8);
+        status.Size = new Size(Math.Max(0, statusPanel.ClientSize.Width - 168), 18);
+        status.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        elapsedStatus.Size = new Size(158, 18);
+        elapsedStatus.Location = new Point(statusPanel.ClientSize.Width - elapsedStatus.Width, 8);
+        elapsedStatus.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        elapsedStatus.TextAlign = ContentAlignment.MiddleRight;
         statusPanel.Controls.Add(status);
+        statusPanel.Controls.Add(elapsedStatus);
         var logPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 4, 0, 0), BackColor = Theme.Back };
         logPanel.Controls.Add(log);
 
@@ -445,17 +474,34 @@ partial class MainForm : Form
         return page;
     }
 
-    static void FileRow(TableLayoutPanel grid, string label, TextBox box, Action browse)
+    static void FileRow(TableLayoutPanel grid, string label, TextBox box, Action browse, Action? browseZip = null)
     {
         int row = grid.RowCount++;
         var l = Theme.Label(label);
         l.Margin = new Padding(0, 13, 16, 0);
         grid.Controls.Add(l, 0, row);
         grid.Controls.Add(new Field(box), 1, row);
-        var b = Theme.Button("Browse", glyph: Theme.GlyphFolder);
-        b.Margin = new Padding(0, 3, 0, 3);
-        b.Click += (_, _) => browse();
-        grid.Controls.Add(b, 2, row);
+        if (browseZip == null)
+        {
+            var b = Theme.Button("Browse", glyph: Theme.GlyphFolder);
+            b.Margin = new Padding(0, 3, 0, 3);
+            b.Click += (_, _) => browse();
+            grid.Controls.Add(b, 2, row);
+            return;
+        }
+
+        var choices = new FlowLayoutPanel
+        {
+            AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = new Padding(0),
+        };
+        var folderButton = Theme.Button("Folder…", glyph: Theme.GlyphFolder);
+        folderButton.Margin = new Padding(0, 3, 6, 3);
+        folderButton.Click += (_, _) => browse();
+        var zipButton = Theme.Button("ZIP…", glyph: Theme.GlyphImport);
+        zipButton.Margin = new Padding(0, 3, 0, 3);
+        zipButton.Click += (_, _) => browseZip();
+        choices.Controls.AddRange(new Control[] { folderButton, zipButton });
+        grid.Controls.Add(choices, 2, row);
     }
 
     Control SettingsPage()
@@ -485,6 +531,36 @@ partial class MainForm : Form
         Fill(shadowRes, ShadowReses);
         Fill(stutter, Stutters);
         Fill(runAhead, RunAheads);
+        Fill(performancePreset, PerformancePresets.Names.Select(name => (name, name)).ToArray());
+        Select(performancePreset, "Balanced", "Balanced");
+        Fill(nvidiaPerformancePreset, NvidiaPerformancePresets);
+        Select(nvidiaPerformancePreset, "dlss", "dlss");
+        var presetRow = new FlowLayoutPanel { AutoSize = true, BackColor = Theme.Card, Margin = new Padding(0), WrapContents = false };
+        performancePreset.Margin = new Padding(0, 3, 10, 0);
+        presetRow.Controls.Add(performancePreset);
+        presetRow.Controls.Add(applyPerformancePreset);
+        SettingRow(grid, "Performance preset", presetRow);
+        var presetNote = Theme.Label(
+            "Presets adjust shadows, lighting, population, model detail, stutter reduction and run-ahead. "
+            + "Resolution, upscaling, FPS and frame generation stay unchanged; click Save settings to apply. "
+            + "Quality may reduce performance or increase memory use.",
+            9.5f, muted: true);
+        presetNote.MaximumSize = new Size(560, 0);
+        presetNote.AutoSize = true;
+        SettingRow(grid, "", presetNote);
+        var nvidiaPresetRow = new FlowLayoutPanel { AutoSize = true, BackColor = Theme.Card, Margin = new Padding(0), WrapContents = false };
+        nvidiaPerformancePreset.Margin = new Padding(0, 3, 10, 0);
+        nvidiaPresetRow.Controls.Add(nvidiaPerformancePreset);
+        nvidiaPresetRow.Controls.Add(applyNvidiaPerformancePreset);
+        SettingRow(grid, "NVIDIA preset", nvidiaPresetRow);
+        var nvidiaPresetNote = Theme.Label(
+            "Windows only. DLSS outputs to window size using your current render scale; it may behave like DLAA when both sizes match. "
+            + "DLAA uses game resolution with bilinear presentation scaling and turns off frame generation. "
+            + "Neither preset changes render or window resolution. NVIDIA RTX and nvngx_dlss.dll are required.",
+            9.5f, muted: true);
+        nvidiaPresetNote.MaximumSize = new Size(560, 0);
+        nvidiaPresetNote.AutoSize = true;
+        SettingRow(grid, "", nvidiaPresetNote);
         var sharp = new FlowLayoutPanel { AutoSize = true, BackColor = Theme.Card, Margin = new Padding(0) };
         sharpnessValue.Margin = new Padding(6, 6, 0, 0);
         sharp.Controls.Add(sharpness);
@@ -514,6 +590,9 @@ partial class MainForm : Form
         dlssNote.AutoSize = true;
         SettingRow(grid, "", dlssNote);
         SettingRow(grid, "Upscaling", upscaler);
+        upscalerNote.MaximumSize = new Size(560, 0);
+        upscalerNote.AutoSize = true;
+        SettingRow(grid, "", upscalerNote);
         rowLabels[sharp] = SettingRow(grid, "Sharpness", sharp);
         rowLabels[dlssModel] = SettingRow(grid, "DLSS model", dlssModel);
         var fg = new FlowLayoutPanel { AutoSize = true, BackColor = Theme.Card, Margin = new Padding(0), WrapContents = false };
@@ -599,12 +678,65 @@ partial class MainForm : Form
         if (rowLabels.TryGetValue(c, out var l)) l.Visible = on;
     }
 
+    void ApplyPerformancePreset()
+    {
+        PerformancePresetSettings values = PerformancePresets.Get(Value(performancePreset));
+        Select(shadowRes, values.ShadowResolution, "0");
+        Select(ao, values.AmbientOcclusion, "0");
+        Select(indirectLight, values.IndirectLight, "0");
+        Select(population, values.Population, "switch");
+        Select(peopleShown, values.PeopleShown, "12");
+        Select(peopleDetail, values.PeopleDetail, "1");
+        Select(pokemonDetail, values.PokemonDetail, "1");
+        Select(stutter, values.StutterReduction, "aggressive");
+        Select(runAhead, values.RunAhead, "1");
+        settingsNote.Text = $"{Value(performancePreset)} preset selected. Click Save settings to apply it.";
+    }
+
+    void ApplyNvidiaPerformancePreset()
+    {
+        string preset = Value(nvidiaPerformancePreset);
+        bool wasLoading = loadingGame;
+        loadingGame = true;
+        try
+        {
+            switch (preset)
+            {
+                case "dlss":
+                    Select(upscaler, "dlss", "fsr");
+                    Select(antiAliasing, "1", "0");
+                    break;
+                case "dlaa":
+                    Select(upscaler, "bilinear", "fsr");
+                    Select(antiAliasing, "1", "0");
+                    Select(frameGen, "0", "0");
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(preset), preset, "Unknown NVIDIA performance preset.");
+            }
+        }
+        finally
+        {
+            loadingGame = wasLoading;
+        }
+        DlssStatus();
+        FgStatus();
+        UpdateRows();
+        settingsNote.Text = $"{NvidiaPerformancePresets.First(option => option.Value == preset).Name} selected. Click Save settings to apply it.";
+    }
+
     // Sharpness belongs to FSR 1's RCAS; the DLSS model to DLAA / DLSS
     void UpdateRows()
     {
         string up = Value(upscaler);
         ShowRow(sharpness.Parent!, up == "fsr");
         ShowRow(dlssModel, Value(antiAliasing) == "1" || up.StartsWith("dlss"));
+        bool fsr3 = Value(antiAliasing) == "3" || up == "fsr3";
+        upscalerNote.Text = fsr3
+            ? "Experimental: FSR 3 has caused a crash in a test report and does not include frame generation. "
+              + "Anti-aliasing outputs at game resolution; Upscaling outputs at window size. To upscale, use a lower render scale. Keep it off for normal play."
+            : "";
+        ShowRow(upscalerNote, fsr3);
     }
 
     // DLAA, DLSS upscaling and DLSS Frame Generation need an NVIDIA RTX card: locked (not just hidden, so it is clear
@@ -625,10 +757,12 @@ partial class MainForm : Form
         if (locked && Value(frameGen) != "0") Select(frameGen, "0", "0");
         bool built = targetBox.Text != "" && File.Exists(Builder.Exe(targetBox.Text));
         antiAliasing.Enabled = built;
+        nvidiaPerformancePreset.Enabled = built && !locked;
+        applyNvidiaPerformancePreset.Enabled = built && !locked;
         dlssModel.Enabled = frameGen.Enabled = built && !locked;
         addStreamline.Enabled = addDlss.Enabled = built && !locked && !dlssDownloading && !frameGenDownloading;
         gpuNote.Text = locked
-            ? $"DLAA, DLSS and Frame Generation need an NVIDIA card: locked while \"{name}\" is selected above. AMD FSR 2 remains available."
+            ? $"DLAA, DLSS and Frame Generation need an NVIDIA card: locked while \"{name}\" is selected above. AMD FSR 2 and experimental FSR 3 remain available."
             : "";
         UpdateRows();
     }
@@ -731,9 +865,15 @@ partial class MainForm : Form
         {
             if (!c.Enabled || !map.TryGetValue(key, out var f) || f.Value == "" || f.Source is not ("profile" or "default")) return;
             var items = ((string Value, string Name)[])c.Tag!;
-            if (Array.FindIndex(items, x => x.Value.Equals(f.Value, StringComparison.OrdinalIgnoreCase)) < 0)
-                Fill(c, items.Append((f.Value, f.Value.Replace("x", " \u00d7 "))).ToArray());
-            Select(c, f.Value, fallback);
+            int index = FindOptionIndex(items, f.Value);
+            if (index < 0)
+            {
+                string value = f.Value.Trim();
+                items = items.Append((value, value.Replace("x", " \u00d7 "))).ToArray();
+                Fill(c, items);
+                index = items.Length - 1;
+            }
+            Select(c, items[index].Value, fallback);
         }
         SelectProbe(fpsLimit, "FPS_LIMIT", "60");
         SelectProbe(windowSize, "WINDOW_SIZE", "1920x1080");
@@ -748,7 +888,7 @@ partial class MainForm : Form
         SelectProbe(shadowRes, "SHADOW_RES", "0");
         SelectProbe(ao, "AO", "0");
         SelectProbe(indirectLight, "INDIRECT_LIGHT", "0");
-        SelectProbe(runAhead, "RUN_AHEAD", "2");
+        SelectProbe(runAhead, "RUN_AHEAD", "1");
         if (map.TryGetValue("FULLSCREEN", out var fs) && fs.Source is "profile" or "default" && fs.Value != "")
             fullscreen.Checked = fs.Value == "1";
         if (map.TryGetValue("REPLAY_ASYNC", out var ra) && ra.Source is "profile" or "default" && ra.Value != "")
@@ -765,15 +905,55 @@ partial class MainForm : Form
     static void Select(ComboBox c, string? value, string fallback)
     {
         var items = ((string Value, string Name)[])c.Tag!;
-        int i = Array.FindIndex(items, x => x.Value.Equals(value ?? fallback, StringComparison.OrdinalIgnoreCase));
-        c.SelectedIndex = i >= 0 ? i : Math.Max(0, Array.FindIndex(items, x => x.Value == fallback));
+        int i = FindOptionIndex(items, value ?? fallback);
+        c.SelectedIndex = i >= 0 ? i : Math.Max(0, FindOptionIndex(items, fallback));
     }
+
+    static int FindOptionIndex((string Value, string Name)[] items, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return -1;
+        string normalized = NormalizeOptionValue(value);
+        return Array.FindIndex(items, x => NormalizeOptionValue(x.Value) == normalized);
+    }
+
+    static string NormalizeOptionValue(string value) =>
+        string.Concat(value.Where(c => !char.IsWhiteSpace(c))).Replace('×', 'x').ToLowerInvariant();
 
     static string? CapDetailSetting(string? value, int maximum) =>
         int.TryParse(value, out int saved) && saved > maximum ? maximum.ToString() : value;
 
     static string Value(ComboBox c) => ((string Value, string Name)[])c.Tag! is var items && c.SelectedIndex >= 0
         ? items[c.SelectedIndex].Value : "";
+
+    Control ToolsPage()
+    {
+        var page = new Surface { BackColor = Theme.Back };
+        
+        var packNupButton = Theme.Button("Pack NUP Archive", true, Theme.GlyphSetup);
+        packNupButton.Click += (_, _) =>
+        {
+            var dialog = new PackNupDialog(targetBox.Text, keysBox.Text);
+            dialog.ShowDialog(this);
+        };
+        packNupButton.Margin = new Padding(6, 0, 0, 0);
+        
+        var toolsRow = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, BackColor = Theme.Card, Margin = new Padding(0), WrapContents = false };
+        toolsRow.Controls.Add(packNupButton);
+        
+        var toolsDesc = Theme.Label("Combine base game, update, and DLC into a single .nup file for easier distribution and installation.", 9.5f, muted: true);
+        toolsDesc.MaximumSize = new Size(500, 0);
+        toolsDesc.AutoSize = true;
+        toolsDesc.Margin = new Padding(0, 0, 0, 0);
+        
+        var descRow = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, BackColor = Theme.Card, Margin = new Padding(0), WrapContents = false, Padding = new Padding(0, 8, 0, 0) };
+        descRow.Controls.Add(toolsDesc);
+        
+        page.Controls.Add(Spacer(14));
+        page.Controls.Add(CardOf(toolsRow, descRow));
+        page.Controls.Add(Header("Tools", "Utilities for managing game files and formats."));
+        
+        return page;
+    }
 
     Control UpdatePage()
     {
@@ -788,6 +968,11 @@ partial class MainForm : Form
         top.Controls.Add(installed);
         top.Controls.Add(row);
         top.Controls.Add(updateStatus);
+        if (Program.FromRecompLauncher)
+        {
+            checkUpdate.Visible = installUpdate.Visible = false;
+            updateStatus.Text = "RecompLauncher keeps PokiNative up to date.";
+        }
         var notesPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 4, 0, 0), BackColor = Theme.Back };
         notesPanel.Controls.Add(notes);
         page.Controls.Add(notesPanel);
@@ -930,7 +1115,8 @@ partial class MainForm : Form
         using var d = new FolderBrowserDialog
         {
             Description = "The folder with your console's system files (.nca), e.g. an emulator's nand\\system\\Contents\\registered. " +
-                          "Required for .nsp or .nup base games; an XCI includes these shared fonts.",
+                          "Optional: without it an .nsp or .nup uses free fonts (no button icons); an XCI includes " +
+                          "the console's fonts.",
             UseDescriptionForTitle = true,
         };
         if (Directory.Exists(firmwareBox.Text)) d.InitialDirectory = firmwareBox.Text;
@@ -953,17 +1139,18 @@ partial class MainForm : Form
         bool xci = baseBox.Text.EndsWith(".xci", StringComparison.OrdinalIgnoreCase);
         if (!nup && !nsp && !xci)
             return "The base game must be an .xci, .nsp, or .nup file.";
-        if (firmwareBox.Text != "" && !Directory.Exists(firmwareBox.Text))
-            return "The firmware folder was not found. Leave it empty for an XCI base game.";
-        if ((nsp || nup) && firmwareBox.Text == "")
-            return "An .nsp or .nup does not include the shared system fonts. Choose the folder with your console's system files (.nca).";
+        if (firmwareBox.Text != "" && !Builder.FirmwareFound(firmwareBox.Text))
+            return "The firmware folder or .zip was not found. Leave it empty to use the free fallback fonts.";
         if (nup && updateBox.Text != "")
             return "The NUP package already supplies the game update. Clear the separate update field.";
         if (!nup && (!File.Exists(updateBox.Text) || !updateBox.Text.EndsWith(".nsp", StringComparison.OrdinalIgnoreCase)))
             return "Please choose the update (.nsp).";
         if (dlcBox.Text != "" && (!File.Exists(dlcBox.Text) || !dlcBox.Text.EndsWith(".nsp", StringComparison.OrdinalIgnoreCase)))
             return "The DLC file was not found or is not an .nsp. Leave the field empty if you have no DLC.";
-        if (!File.Exists(keysBox.Text)) return "Please choose your prod.keys.";
+        // A NUP alone is unencrypted and needs no prod.keys; a typed path must still exist.
+        if ((keysBox.Text != "" || Builder.KeysNeeded(baseBox.Text, dlcBox.Text, firmwareBox.Text)) && !File.Exists(keysBox.Text))
+            return nup && keysBox.Text == "" ? "A .nup with a DLC or a firmware needs your prod.keys: choose them, or clear "
+                                               + "the DLC and firmware fields." : "Please choose your prod.keys.";
         if (targetBox.Text == "") return "Please choose a target folder.";
         return null;
     }
@@ -979,6 +1166,12 @@ partial class MainForm : Form
         }
         SaveSettings();
         var inputs = new Inputs(baseBox.Text, updateBox.Text, dlcBox.Text, keysBox.Text, targetBox.Text, firmwareBox.Text);
+        var elapsedWatch = Stopwatch.StartNew();
+        using var elapsedTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+        void UpdateElapsed() => elapsedStatus.Text = $"Elapsed: {FormatElapsed(elapsedWatch.Elapsed)}";
+        elapsedTimer.Tick += (_, _) => UpdateElapsed();
+        UpdateElapsed();
+        elapsedTimer.Start();
         cancel = new CancellationTokenSource();
         SetBusy(true);
         log.Clear();
@@ -990,9 +1183,15 @@ partial class MainForm : Form
             Log = s => BeginInvoke(() => { if (log.TextLength > 2_000_000) log.Clear(); log.AppendText(s + Environment.NewLine); }),
         };
         string? error;
-        try { error = await b.Run(inputs, repair, cancel.Token); }
+        try { error = await b.Run(inputs, repair, cancel.Token); if (error != null && b.InputProblem != null) error = b.InputProblem; }
         catch (OperationCanceledException) { error = "Stopped. The next Build goes on where it stopped."; }
         catch (Exception e) { error = e.Message; }
+        finally
+        {
+            elapsedTimer.Stop();
+            elapsedWatch.Stop();
+            UpdateElapsed();
+        }
         cancel = null;
         SetBusy(false);
         Refresh_();
@@ -1011,6 +1210,9 @@ partial class MainForm : Form
                             MessageBoxIcon.Error);
         }
     }
+
+    internal static string FormatElapsed(TimeSpan elapsed) =>
+        $"{(long)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
 
     async Task Cleanup()
     {
@@ -1087,15 +1289,33 @@ partial class MainForm : Form
         if (!File.Exists(exe)) return;
         DisableOrphanedModList();
         var start = Builder.GameStartInfo(targetBox.Text);
-        var game = Process.Start(start);
-        if (game != null)
+        try
         {
-            // Record successful starts for Home and distinguish installations in local reports.
+            var game = Process.Start(start);
+            if (game != null)
+            {
+                // Record successful starts for Home and distinguish installations in local reports.
+                try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "launcher-start.log"),
+                    $"{DateTime.Now:O} exe={start.FileName} cwd={start.WorkingDirectory} launched{Environment.NewLine}"); } catch { }
+                // the Home page follows the game: its save and team when it ends (the watcher covers saves while it runs)
+                game.EnableRaisingEvents = true;
+                game.Exited += (_, _) =>
+                {
+                    try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "launcher-start.log"),
+                        $"{DateTime.Now:O} exe={start.FileName} exit={game.ExitCode}{Environment.NewLine}"); } catch { }
+                    BeginInvoke(() => { RefreshHome(); RefreshSaves(); });
+                };
+            }
+        }
+        catch (Exception e)
+        {
             try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "launcher-start.log"),
-                $"{DateTime.Now:O} exe={start.FileName} cwd={start.WorkingDirectory}{Environment.NewLine}"); } catch { }
-            // the Home page follows the game: its save and team when it ends (the watcher covers saves while it runs)
-            game.EnableRaisingEvents = true;
-            game.Exited += (_, _) => BeginInvoke(() => { RefreshHome(); RefreshSaves(); });
+                $"{DateTime.Now:O} exe={start.FileName} failed={e.Message}{Environment.NewLine}"); } catch { }
+            MessageBox.Show(this,
+                $"PokiNative could not start.\n\n{e.Message}\n\nCheck build/game/logs/karpur.log for game-side details.",
+                "Could not start PokiNative",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
         }
         WatchTeam();
     }
@@ -1132,15 +1352,23 @@ partial class MainForm : Form
         Select(fpsLimit, built ? ini.Get("fps_limit") : null, "60");
         Select(present, built ? ini.Get("vk_present") : null, "mailbox");
         loadingGame = true;
-        bool fsr2On = built && ini.Get("fsr2") == "1";
-        Select(antiAliasing, fsr2On ? "2" : built ? ini.Get("dlaa") : null, "0");
+        bool fsr3On = built && ini.Get("fsr3") == "1";
+        bool fsr3ToWindow = fsr3On && ini.Get("fsr3_out") == "window";
+        bool fsr2On = built && !fsr3On && ini.Get("fsr2") == "1";
+        Select(antiAliasing, fsr3On && !fsr3ToWindow ? "3" : fsr2On ? "2" : built ? ini.Get("dlaa") : null, "0");
         string dlssOut = built ? ini.Get("dlss_out") ?? "game" : "game";
-        Select(upscaler, fsr2On && ini.Get("fsr2_out") == "window" ? "fsr2"
-            : !fsr2On && dlssOut == "window" ? "dlss" : !fsr2On && dlssOut == "3840x2160" ? "dlss4k"
-            : built ? ini.Get("upscaler") : null, "fsr");
+        string? savedUpscaler = built ? ini.Get("upscaler") : null;
+        if (fsr3ToWindow) savedUpscaler = "fsr3";
+        else if (!fsr3On)
+        {
+            if (fsr2On && ini.Get("fsr2_out") == "window") savedUpscaler = "fsr2";
+            else if (dlssOut == "window") savedUpscaler = "dlss";
+            else if (dlssOut == "3840x2160") savedUpscaler = "dlss4k";
+        }
+        Select(upscaler, savedUpscaler, "fsr");
         Select(opMode, built ? ini.Get("operation_mode") : null, "docked");
         Select(dlssModel, built ? ini.Get("dlaa_preset") : null, "5");
-        Select(frameGen, built ? ini.Get("framegen") : null, "0");
+        Select(frameGen, built && !fsr3On ? ini.Get("framegen") : null, "0");
         loadingGame = false;
         UpdateRows();
         Select(overlay, built ? ini.Get("perf_overlay") : null, "off");
@@ -1151,16 +1379,16 @@ partial class MainForm : Form
         Select(ao, built ? ini.Get("ao") : null, "0");
         Select(indirectLight, built ? ini.Get("indirect_light") : null, "0");
         Select(shadowRes, built ? ini.Get("shadow_res") : null, "0");
-        string ahead = (built ? ini.Get("acquire_ahead") : null) ?? "0", lazy = (built ? ini.Get("core_lazy") : null) ?? "0";
-        Select(stutter, lazy != "0" ? "aggressive" : ahead != "0" ? "standard" : "off", "off");
-        Select(runAhead, built ? ini.Get("run_ahead") : null, "2");
+        string ahead = (built ? ini.Get("acquire_ahead") : null) ?? "1", lazy = (built ? ini.Get("core_lazy") : null) ?? "1";
+        Select(stutter, lazy != "0" ? "aggressive" : ahead != "0" ? "standard" : "off", "aggressive");
+        Select(runAhead, built ? ini.Get("run_ahead") : null, "1");
         replayAsync.Checked = ((built ? ini.Get("replay_async") : null) ?? "1") == "1";
         safeSubmit.Checked = (built ? ini.Get("submit_defer") : null) == "0";
         keepHotMemory.Checked = (built ? ini.Get("hot_cool") : null) == "0";
         noExclusives.Checked = (built ? ini.Get("no_exclusives") : null) == "1";
         noTradeEvo.Checked = (built ? ini.Get("no_trade_evo") : null) == "1";
         sharpness.Value = int.TryParse(built ? ini.Get("sharpness") : null, out int s) ? Math.Clamp(s, 0, 100) : 80;
-        foreach (Control c in new Control[] { fullscreen, windowSize, fpsLimit, present, opMode, upscaler, antiAliasing, addDlss, dlssModel, frameGen, addStreamline, overlay, population, peopleShown, peopleDetail, pokemonDetail, ao, indirectLight, noExclusives, noTradeEvo, shadowRes, stutter, runAhead, replayAsync, safeSubmit, keepHotMemory, sharpness, saveSettings })
+        foreach (Control c in new Control[] { fullscreen, windowSize, fpsLimit, present, opMode, upscaler, antiAliasing, addDlss, dlssModel, frameGen, addStreamline, overlay, population, peopleShown, peopleDetail, pokemonDetail, ao, indirectLight, noExclusives, noTradeEvo, shadowRes, stutter, runAhead, replayAsync, safeSubmit, keepHotMemory, sharpness, performancePreset, applyPerformancePreset, nvidiaPerformancePreset, applyNvidiaPerformancePreset, saveSettings })
             c.Enabled = built;
         windowSize.Enabled = built && !fullscreen.Checked;
         renderScale.Enabled = built && Builder.HasRenderScale(targetBox.Text);
@@ -1222,6 +1450,7 @@ partial class MainForm : Form
     {
         if (dlssDownloading || frameGenDownloading) return;
         if (targetBox.Text == "" || !File.Exists(Builder.Exe(targetBox.Text))) { dlssNote.Text = ""; return; }
+        if (Value(upscaler) == "fsr3" || Value(antiAliasing) == "3") { dlssNote.Text = ""; return; }
         if (Value(antiAliasing) == "2")
         {
             dlssNote.Text = "AMD FSR 2 is included with PokiNative. Moving Pokémon, foliage and effects may leave trails until their motion is tracked separately.";
@@ -1303,14 +1532,20 @@ partial class MainForm : Form
             ini.SetDefault("display", "gpu_name", Value(gpu), Value(gpu) != "");
             ini.Set("display", "gpu_index", "");   // clears a stale manual TOTK_GPU_INDEX: both set at once can match no device
             string up = Value(upscaler);
-            ini.SetDefault("display", "upscaler", up.StartsWith("dlss") || up == "fsr2" ? "fsr" : up, up != "fsr");   // present scaler when temporal upscaling is off
+            string aa = Value(antiAliasing);
+            bool fsr3 = aa == "3" || up == "fsr3";
+            string presentUpscaler = up.StartsWith("dlss") || up == "fsr2" || fsr3 ? "fsr" : up;
+            ini.SetDefault("display", "upscaler", presentUpscaler, up != "fsr");
             ini.SetDefault("display", "operation_mode", Value(opMode), Value(opMode) != "docked");
-            string dlaa = Value(antiAliasing) == "1" ? "1" : "0";
+            string dlaa = !fsr3 && aa == "1" ? "1" : "0";
             ini.SetDefault("display", "dlaa", dlaa, dlaa != "0");
-            string fsr2 = Value(antiAliasing) == "2" ? "1" : "0";
+            string fsr2 = !fsr3 && aa == "2" ? "1" : "0";
             ini.SetDefault("display", "fsr2", fsr2, fsr2 != "0");
             string fsr2Out = up == "fsr2" ? "window" : "game";
             ini.SetDefault("display", "fsr2_out", fsr2Out, fsr2Out != "game");
+            ini.SetDefault("display", "fsr3", fsr3 ? "1" : "0", fsr3);
+            string fsr3Out = up == "fsr3" ? "window" : "game";
+            ini.SetDefault("display", "fsr3_out", fsr3Out, fsr3Out != "game");
             string dlssOut = up == "dlss" ? "window" : up == "dlss4k" ? "3840x2160" : "game";
             ini.SetDefault("display", "dlss_out", dlssOut, dlssOut != "game");
             ini.SetDefault("display", "dlaa_preset", Value(dlssModel), Value(dlssModel) != "5");
@@ -1327,13 +1562,13 @@ partial class MainForm : Form
             ini.SetDefault("display", "no_exclusives", noExclusives.Checked ? "1" : "0", noExclusives.Checked);
             ini.SetDefault("display", "no_trade_evo", noTradeEvo.Checked ? "1" : "0", noTradeEvo.Checked);
             string level = Value(stutter);
-            ini.SetDefault("performance", "acquire_ahead", level == "off" ? "0" : "1", level != "off");
-            ini.SetDefault("performance", "core_lazy", level == "aggressive" ? "1" : "0", level != "off");
+            ini.SetDefault("performance", "acquire_ahead", level == "off" ? "0" : "1", level != "aggressive");
+            ini.SetDefault("performance", "core_lazy", level == "aggressive" ? "1" : "0", level != "aggressive");
             string guard = ini.Get("readback_guard") == "0" ? "0" : "1";   // 1 is the runtime default: keep an opt-out line, write nothing fresh
             ini.SetDefault("performance", "readback_guard", guard, guard == "0");
             ini.SetDefault("compatibility", "submit_defer", safeSubmit.Checked ? "0" : "1", safeSubmit.Checked);
             ini.SetDefault("compatibility", "hot_cool", keepHotMemory.Checked ? "0" : "300", keepHotMemory.Checked);
-            ini.SetDefault("performance", "run_ahead", Value(runAhead), Value(runAhead) != "2");
+            ini.SetDefault("performance", "run_ahead", Value(runAhead), Value(runAhead) != "0");
             ini.SetDefault("performance", "replay_async", replayAsync.Checked ? "1" : "0", !replayAsync.Checked);
             ini.Save();
             settingsNote.Text = "Saved. They apply the next time the game starts.";
@@ -1345,6 +1580,7 @@ partial class MainForm : Form
 
     async Task CheckUpdate()
     {
+        if (Program.FromRecompLauncher) return;   // RecompLauncher installs the updates
         checkUpdate.Enabled = false;
         updateStatus.Text = "Checking …";
         try
@@ -1366,7 +1602,7 @@ partial class MainForm : Form
 
     async Task InstallUpdate()
     {
-        if (release == null) return;
+        if (release == null || Program.FromRecompLauncher) return;
         installUpdate.Enabled = checkUpdate.Enabled = false;
         updateStatus.Text = "Downloading …";
         try
@@ -1390,11 +1626,29 @@ partial class MainForm : Form
 
     void LoadSettings()
     {
+        string launcherPath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "KarPur-Launcher.exe");
+        var profile = LauncherSettingsProfile.Create(launcherPath, LegacySettingsDirectory);
+        if (profile.NeedsChoice && !Program.DesignCheck)
+        {
+            string message = $"Existing launcher settings were found at:\n{profile.LegacyFile}\n\n" +
+                "Yes: use those shared settings.\n" +
+                $"No: start fresh with per-launcher settings at:\n{profile.LocalSettingsFile}\n\n" +
+                "For a separate game build, choose a separate target folder.";
+            bool useLegacy = MessageBox.Show(this, message, "Use existing launcher settings?",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+            settingsFile = profile.Select(useLegacy);
+        }
+        else
+        {
+            settingsFile = profile.Resolve();
+        }
+        freshSettingsProfile = profile.IsFreshSelected;
+
         loading = true;
         Select(colour, "auto", "auto");
         try
         {
-            var s = JsonSerializer.Deserialize<Saved>(File.ReadAllText(SettingsFile));
+            var s = JsonSerializer.Deserialize<Saved>(File.ReadAllText(settingsFile));
             if (s != null)
             {
                 (baseBox.Text, updateBox.Text, dlcBox.Text, keysBox.Text, targetBox.Text) = (s.Base, s.Update, s.Dlc, s.Keys, s.Target);
@@ -1408,15 +1662,16 @@ partial class MainForm : Form
         string here = Path.GetDirectoryName(Environment.ProcessPath ?? "") ?? "";
         string? repo = Program.FindRepository(AppContext.BaseDirectory);
         if (repo != null) targetBox.Text = repo; // preview2 uses the current repo; changing Target folder still works
-        else if (here != "" && File.Exists(Builder.Exe(here))) targetBox.Text = here;
+        else if (!freshSettingsProfile && here != "" && File.Exists(Builder.Exe(here))) targetBox.Text = here;
     }
 
     void SaveSettings()
     {
+        if (settingsFile == "") return;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile)!);
-            File.WriteAllText(SettingsFile, JsonSerializer.Serialize(new Saved(baseBox.Text, updateBox.Text, dlcBox.Text,
+            Directory.CreateDirectory(Path.GetDirectoryName(settingsFile)!);
+            File.WriteAllText(settingsFile, JsonSerializer.Serialize(new Saved(baseBox.Text, updateBox.Text, dlcBox.Text,
                                                                                  keysBox.Text, targetBox.Text, Value(colour),
                                                                                  firmwareBox.Text)));
         }

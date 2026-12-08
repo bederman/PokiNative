@@ -27,8 +27,9 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     SWKBD("Text entry", "Enter a name", "Horse", "OK", "Cancel", "Controller: A = OK, B = Cancel"),
 
     [UI_MENU_TITLE] = "Settings",
-    [UI_MENU_TAB_SCREEN] = "Graphics", [UI_MENU_TAB_GAME] = "Settings", [UI_MENU_TAB_SOUND] = "Sound",
+    [UI_MENU_TAB_SCREEN] = "Graphics", [UI_MENU_TAB_GAME] = "Gameplay", [UI_MENU_TAB_SOUND] = "Sound",
     [UI_MENU_TAB_CONTROLS] = "Controls", [UI_MENU_TAB_MENU] = "Menu", [UI_MENU_TAB_ADVANCED] = "Advanced",
+    [UI_MENU_TAB_DEVELOPER] = "Developer",
     [UI_MENU_TAB_LOGS] = "Logs", [UI_MENU_TAB_HINT] = "%s  |  Q / E or L1 / R1: switch tabs",
     [UI_MENU_CONTROLS_ONLY] = "Controls only (MENU_LOCK=1)",
     [UI_MENU_CONTINUE] = "Continue", [UI_MENU_QUIT] = "Quit game",
@@ -50,9 +51,21 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_PERF_OVERLAY_DESC] = "Frame rate in the top right corner. Full adds frame times with a graph, CPU, GPU and "
                                   "memory load, temperatures and the render thread's waits. F10 cycles the modes.",
     [UI_MENU_PERF_OFF] = "Off", [UI_MENU_PERF_FPS] = "FPS", [UI_MENU_PERF_FULL] = "Full",
+    [UI_MENU_GROUP_NVIDIA_PRESETS] = "NVIDIA presets",
+    [UI_MENU_PRESET_DLSS] = "Apply DLSS",
+    [UI_MENU_PRESET_DLSS_DESC] = "Enables DLAA, selects DLSS output at window size, uses FSR 1 for final scaling and "
+                                 "turns off FSR 2/3. Keeps both resolutions and frame generation unchanged. Needs "
+                                 "Windows, an RTX GPU and nvngx_dlss.dll; environment overrides remain in effect.",
+    [UI_MENU_PRESET_DLAA] = "Apply DLAA",
+    [UI_MENU_PRESET_DLAA_DESC] = "Enables DLAA at game resolution, selects bilinear scaling and turns off FSR 2/3 and "
+                                 "frame generation. Keeps render and window resolutions unchanged. Needs an RTX GPU "
+                                 "and nvngx_dlss.dll; environment overrides remain in effect.",
     // printf format of the overlay line in FPS mode: the frame rate
     [UI_PERF_LINE_FPS] = "%.0f fps",
-    [UI_MENU_GRAPHICS] = "Picture",
+    [UI_MENU_GRAPHICS] = "Resolution and aspect ratio",
+    [UI_MENU_GROUP_DISPLAY] = "Display and output", [UI_MENU_GROUP_SCALING] = "Image scaling",
+    [UI_MENU_GROUP_TEMPORAL] = "Temporal upscaling", [UI_MENU_GROUP_FRAMEGEN] = "Frame generation",
+    [UI_MENU_GROUP_DETAIL] = "Detail and lighting",
     [UI_MENU_OUTPUT_RES] = "Game resolution",
     [UI_MENU_OUTPUT_RES_DESC] = "The size the game draws its picture and interface in. Above 1920 x 1080 the game needs "
                                 "more video memory and GPU time. A wider size (21:9) widens the camera's view and moves "
@@ -85,11 +98,15 @@ static const char *const text_en[UI_TEXT_COUNT] = {
         "at the selected output size. Needs an RTX GPU and NVIDIA's nvngx_dlss.dll; has no effect if either is missing.",
     [UI_MENU_FSR2] = "AMD FSR 2", [UI_MENU_FSR2_DESC] = "Temporal upscaling for compatible AMD, NVIDIA and Intel GPUs. "
         "Turn this off to use the game's own image reconstruction or DLAA / DLSS.",
+    [UI_MENU_FSR3] = "AMD FSR 3.1.4", [UI_MENU_FSR3_DESC] = "Experimental Vulkan temporal upscaling. This test build "
+        "does not include frame generation yet; moving-object motion vectors are limited.",
     [UI_MENU_DLSS_OUT] = "DLSS output", [UI_MENU_DLSS_OUT_DESC] = "Game resolution uses DLAA; Window size upscales "
         "with DLSS; 4K renders above the window size and costs more GPU time and video memory. Frame generation forces "
         "the window size.",
     [UI_MENU_FSR2_OUT] = "FSR 2 output", [UI_MENU_FSR2_OUT_DESC] = "Choose the game resolution or the window size for "
         "AMD FSR 2.",
+    [UI_MENU_FSR3_OUT] = "FSR 3 output", [UI_MENU_FSR3_OUT_DESC] = "Choose the game resolution or the window size for "
+        "AMD FSR 3.1.4.",
     [UI_MENU_DLAA_PRESET] = "DLSS model", [UI_MENU_DLAA_PRESET_DESC] = "CNN is steadier; Transformer is sharper but "
         "can smear motion. Takes effect after a restart.",
     [UI_MENU_DLSS_CNN] = "CNN (steady)", [UI_MENU_DLSS_TRANSFORMER] = "Transformer (sharper)",
@@ -147,6 +164,24 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_GROUP_GAME] = "Game",
     [UI_MENU_GROUP_POPULATION] = "Population and detail",
     [UI_MENU_GROUP_PERFORMANCE] = "Performance and compatibility",
+    [UI_MENU_GROUP_PERFORMANCE_PRESETS] = "Performance presets",
+    [UI_MENU_PRESET_BALANCED] = "Apply Balanced",
+    [UI_MENU_PRESET_BALANCED_DESC] = "Uses original shadows, low screen-space lighting, the standard Pokémon count, "
+                                     "modestly extended model detail, aggressive stutter reduction and no run-ahead.",
+    [UI_MENU_PRESET_PERFORMANCE] = "Apply Performance",
+    [UI_MENU_PRESET_PERFORMANCE_DESC] = "Disables sun shadows and screen-space lighting, keeps the standard Pokémon "
+                                        "count and minimum model detail, with aggressive stutter reduction and no run-ahead.",
+    [UI_MENU_PRESET_QUALITY] = "Apply Quality",
+    [UI_MENU_PRESET_QUALITY_DESC] = "Uses 3072-pixel shadows, high screen-space lighting, Enhanced Pokémon population, "
+                                    "24 town people and longer model detail; may lower frame rate or increase memory use.",
+    [UI_MENU_PRESET_DLSS_QUALITY] = "Apply DLSS Quality (Windows only)",
+    [UI_MENU_PRESET_DLSS_QUALITY_DESC] = "Applies Quality settings with DLSS enabled in Quality mode and DLAA on, "
+                                         "upscaling to 4K (3840×2160). Best for high-end systems seeking maximum visual quality.",
+    [UI_MENU_PRESET_DLSS_BALANCED] = "Apply DLSS Balanced (Windows only)",
+    [UI_MENU_PRESET_DLSS_BALANCED_DESC] = "Applies Balanced settings with DLSS enabled in Balanced mode, upscaling from "
+                                          "game resolution to window resolution. Good balance of quality and performance.",
+    [UI_MENU_PRESET_NOTE] = "Changes save automatically. Resolution, scaling, DLSS/DLAA, FPS and frame generation stay "
+                            "unchanged; environment-fixed settings are not changed.",
     [UI_MENU_GROUP_AUDIO] = "Audio", [UI_MENU_GROUP_MENU] = "Menu",
     [UI_MENU_POPULATION] = "Wild Pokémon population", [UI_MENU_POPULATION_DESC] = "More wild Pokémon appear at once. "
         "Higher values can lower the frame rate; takes effect after a restart.",
@@ -253,6 +288,9 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_GROUP_SCHED] = "Scheduling", [UI_MENU_GROUP_SHADERS] = "Shaders and pipelines",
     [UI_MENU_GROUP_TEXMEM] = "Textures and memory", [UI_MENU_GROUP_FIXES] = "Render fixes",
     [UI_MENU_GROUP_VULKAN] = "Vulkan", [UI_MENU_GROUP_DIAG] = "Diagnostics", [UI_MENU_GROUP_LOGS] = "Game logs",
+    [UI_MENU_LOGGING] = "Runtime logging",
+    [UI_MENU_LOGGING_DESC] = "Stops routine messages from being written to the log and console. Fatal and crash "
+                             "reports remain available; performance tracing and input recording are separate.",
     [UI_MENU_DYN_DELTA] = "Skip unchanged Vulkan state",
     [UI_MENU_DYN_DELTA_DESC] = "Records only graphics pipeline state that changed since the previous draw. Turn off if a driver renders incorrectly.",
     [UI_MENU_ASYNC_PREEMPT] = "Virtual core preemption",
@@ -262,6 +300,11 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_REPLAY_ASYNC_DESC] = "Prepares frames for the GPU on a separate thread instead of the game thread. Adds up to one frame of latency.",
     [UI_MENU_TIMER_1MS] = "1 ms Windows timer",
     [UI_MENU_TIMER_1MS_DESC] = "Raises the system timer resolution to 1 ms for steadier frame pacing.",
+    [UI_MENU_PROC_PRIO] = "Game process priority",
+    [UI_MENU_PROC_PRIO_DESC] = "Windows only. Above normal lets the game win CPU time from background programs. Normal turns it off.",
+    [UI_MENU_PRIO_ABOVE] = "Above normal", [UI_MENU_PRIO_NORMAL] = "Normal",
+    [UI_MENU_LOCK_SPIN] = "Short wait on busy locks",
+    [UI_MENU_LOCK_SPIN_DESC] = "A thread that finds a lock taken watches it for 20 microseconds before sleeping, which cuts thread switches. Off sleeps at once.",
     [UI_MENU_PIPE_WAIT] = "Waiting draw handling",
     [UI_MENU_PIPE_WAIT_DESC] = "Default keeps the current scheduling with a reserved worker for waiting draws; Old (draw) uses the previous scheduling.",
     [UI_MENU_PIPE_WAIT_DEFAULT] = "Default", [UI_MENU_PIPE_WAIT_DRAW] = "Old (draw)",
@@ -303,7 +346,8 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_PUSH_SKIP] = "Skip repeated push constants",
     [UI_MENU_PUSH_SKIP_DESC] = "Optimisation: skips push constants that did not change.",
     [UI_MENU_SPLIT_DRAWS] = "Early GPU submission",
-    [UI_MENU_SPLIT_DRAWS_DESC] = "Submits GPU work in parts every N draws between passes so the GPU starts earlier; 0 turns it off.",
+    [UI_MENU_SPLIT_DRAWS_DESC] = "Submits GPU work in parts every N draws between passes so the GPU starts earlier; "
+        "0 turns it off. Off by default while run-ahead is on: a part's memory snapshot can race the GPU.",
     [UI_MENU_VK_VALIDATION] = "Validation layer",
     [UI_MENU_VK_VALIDATION_DESC] = "Checks every Vulkan call and slows the game down a lot.",
     [UI_MENU_VK_VALIDATION_MISSING] = "The validation layer is not installed.",
@@ -321,8 +365,8 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_INPUT_RECORD] = "Input recording",
     [UI_MENU_INPUT_RECORD_DESC] = "Writes your inputs to a file for bug reports.",
     [UI_MENU_OPEN_LOG] = "Open log folder", [UI_MENU_OPEN_LOG_DESC] = "Opens the game's log folder outside the game.",
-    [UI_MENU_OPEN_LOG_DONE] = "Opened", [UI_MENU_LOGS_HELP] = "The game writes its log files to this folder. Open it "
-        "to view or copy the logs while the game continues running.",
+    [UI_MENU_OPEN_LOG_DONE] = "Opened", [UI_MENU_LOGS_HELP] = "When runtime logging is on, the game writes its log "
+        "files to this folder. Open it to view or copy the logs while the game continues running.",
     [UI_MENU_LOG_PATH] = "Log folder:", [UI_MENU_LOG_PATH_UNAVAILABLE] = "The log folder location is unavailable.",
     [UI_MENU_COPY_INFO] = "Copy system info",
     [UI_MENU_COPY_INFO_DESC] = "Copies GPU, driver, CPU, RAM and changed settings to the clipboard.",
@@ -343,10 +387,14 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_OV_FMT_MHZ] = "%.0f MHz", [UI_MENU_OV_FMT_GB] = "%.1f GB", [UI_MENU_OV_FMT_GB_OF] = "/ %.1f GB",
     [UI_MENU_OV_GAME_GB] = "game %.1f GB", [UI_MENU_OV_FMT_MS] = "%.2f ms", [UI_MENU_OV_PER_FRAME] = "%.1f per frame",
     [UI_MENU_OV_WINDOW] = "Window", [UI_MENU_OV_OUTPUT] = "Game image",
-    [UI_MENU_OV_SCALING] = "Scaling", [UI_MENU_OV_LIMIT] = "Frame limit", [UI_MENU_OV_PRESENT] = "Presentation",
+    [UI_MENU_OV_SCALING] = "Presentation scaling", [UI_MENU_OV_RECONSTRUCTION] = "Temporal reconstruction",
+    [UI_MENU_OV_LIMIT] = "Frame limit", [UI_MENU_OV_PRESENT] = "Presentation",
+    [UI_MENU_OV_BUILD] = "Game build %s",
     [UI_MENU_OV_FMT_SIZE] = "%ux%u",
-    [UI_MENU_OV_FMT_FSR] = "AMD FSR 1, sharpness %d%%", [UI_MENU_OV_SCALE_NONE] = "none (1:1)",
+    [UI_MENU_OV_FMT_FSR] = "AMD FSR 1 shader v%s, sharpness %d%%", [UI_MENU_OV_SCALE_NONE] = "none (1:1)",
     [UI_MENU_OV_SCALE_BILINEAR] = "bilinear",
+    [UI_MENU_OV_RECONSTRUCTION_NONE] = "not active",
+    [UI_MENU_OV_FMT_NOT_RESOLVED] = "%s selected; no successful resolve last frame",
     [UI_SAVES_TITLE] = "SAVES",
     [UI_SAVES_SLOT] = "Save %d",
     [UI_SAVES_EMPTY] = "Empty",
@@ -373,8 +421,9 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     SWKBD("Ввод текста", "Введите имя", "Лошадь", "ОК", "Отмена", "Контроллер: A — ОК, B — отмена"),
 
     [UI_MENU_TITLE] = "Настройки",
-    [UI_MENU_TAB_SCREEN] = "Графика", [UI_MENU_TAB_GAME] = "Настройки", [UI_MENU_TAB_SOUND] = "Звук",
+    [UI_MENU_TAB_SCREEN] = "Графика", [UI_MENU_TAB_GAME] = "Игра", [UI_MENU_TAB_SOUND] = "Звук",
     [UI_MENU_TAB_CONTROLS] = "Управление", [UI_MENU_TAB_MENU] = "Меню", [UI_MENU_TAB_ADVANCED] = "Дополнительно",
+    [UI_MENU_TAB_DEVELOPER] = "Разработчик",
     [UI_MENU_TAB_LOGS] = "Журналы", [UI_MENU_TAB_HINT] = "%s  |  Q / E или L1 / R1: сменить вкладку",
     [UI_MENU_CONTROLS_ONLY] = "Только управление (MENU_LOCK=1)",
     [UI_MENU_CONTINUE] = "Продолжить", [UI_MENU_QUIT] = "Выйти из игры",
@@ -399,8 +448,20 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
                                   "загрузку ЦП, GPU и памяти, температуры и ожидания потока отрисовки. F10 переключает "
                                   "режимы.",
     [UI_MENU_PERF_OFF] = "Выкл.", [UI_MENU_PERF_FPS] = "FPS", [UI_MENU_PERF_FULL] = "Полный",
+    [UI_MENU_GROUP_NVIDIA_PRESETS] = "Профили NVIDIA",
+    [UI_MENU_PRESET_DLSS] = "Применить DLSS",
+    [UI_MENU_PRESET_DLSS_DESC] = "Включает DLAA, вывод DLSS в размере окна, FSR 1 для финального масштабирования и "
+                                 "выключает FSR 2/3. Не меняет разрешения игры и окна и генерацию кадров. Нужны Windows, "
+                                 "видеокарта RTX и nvngx_dlss.dll; настройки из переменных окружения сохраняются.",
+    [UI_MENU_PRESET_DLAA] = "Применить DLAA",
+    [UI_MENU_PRESET_DLAA_DESC] = "Включает DLAA в разрешении игры, билинейное масштабирование и выключает FSR 2/3 и "
+                                 "генерацию кадров. Не меняет разрешения игры и окна. Нужны видеокарта RTX и "
+                                 "nvngx_dlss.dll; настройки из переменных окружения сохраняются.",
     [UI_PERF_LINE_FPS] = "%.0f к/с",
-    [UI_MENU_GRAPHICS] = "Изображение",
+    [UI_MENU_GRAPHICS] = "Разрешение и пропорции",
+    [UI_MENU_GROUP_DISPLAY] = "Экран и вывод", [UI_MENU_GROUP_SCALING] = "Масштабирование картинки",
+    [UI_MENU_GROUP_TEMPORAL] = "Временное масштабирование", [UI_MENU_GROUP_FRAMEGEN] = "Генерация кадров",
+    [UI_MENU_GROUP_DETAIL] = "Детализация и освещение",
     [UI_MENU_OUTPUT_RES] = "Разрешение игры",
     [UI_MENU_OUTPUT_RES_DESC] = "Размер, в котором игра рисует картинку и интерфейс. Выше 1920 × 1080 игре нужно больше "
                                 "видеопамяти и времени GPU. Более широкий размер (21:9) расширяет обзор камеры и "
@@ -433,10 +494,13 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
         "в выбранном разрешении вывода. Нужны видеокарта RTX и nvngx_dlss.dll от NVIDIA; без них функция не работает.",
     [UI_MENU_FSR2] = "AMD FSR 2", [UI_MENU_FSR2_DESC] = "Временное масштабирование для совместимых видеокарт AMD, "
         "NVIDIA и Intel. Выключите, чтобы использовать обработку изображения игры или DLAA / DLSS.",
+    [UI_MENU_FSR3] = "AMD FSR 3.1.4", [UI_MENU_FSR3_DESC] = "Экспериментальное временное масштабирование Vulkan. "
+        "В этой тестовой сборке генерации кадров пока нет; векторы движения объектов ограничены.",
     [UI_MENU_DLSS_OUT] = "Вывод DLSS", [UI_MENU_DLSS_OUT_DESC] = "Разрешение игры использует DLAA; размер окна — "
         "DLSS; 4K рисует изображение выше размера окна и требует больше времени GPU и видеопамяти. Генерация кадров "
         "всегда использует размер окна.",
     [UI_MENU_FSR2_OUT] = "Вывод FSR 2", [UI_MENU_FSR2_OUT_DESC] = "Разрешение игры или размер окна для AMD FSR 2.",
+    [UI_MENU_FSR3_OUT] = "Вывод FSR 3", [UI_MENU_FSR3_OUT_DESC] = "Разрешение игры или размер окна для AMD FSR 3.1.4.",
     [UI_MENU_DLAA_PRESET] = "Модель DLSS", [UI_MENU_DLAA_PRESET_DESC] = "CNN стабильнее; Transformer резче, но может "
         "размазывать движение. Действует после перезапуска.",
     [UI_MENU_DLSS_CNN] = "CNN (стабильная)", [UI_MENU_DLSS_TRANSFORMER] = "Transformer (резче)",
@@ -493,6 +557,26 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_GROUP_GAME] = "Игра",
     [UI_MENU_GROUP_POPULATION] = "Количество и детализация",
     [UI_MENU_GROUP_PERFORMANCE] = "Производительность и совместимость",
+    [UI_MENU_GROUP_PERFORMANCE_PRESETS] = "Профили производительности",
+    [UI_MENU_PRESET_BALANCED] = "Применить «Баланс»",
+    [UI_MENU_PRESET_BALANCED_DESC] = "Исходные тени, низкие настройки экранного освещения, стандартное число покемонов, "
+                                     "немного увеличенная дальность моделей, агрессивное снижение подёргиваний, без опережения.",
+    [UI_MENU_PRESET_PERFORMANCE] = "Применить «Производительность»",
+    [UI_MENU_PRESET_PERFORMANCE_DESC] = "Выключает солнечные тени и экранное освещение, оставляет стандартное число "
+                                        "покемонов и минимальную дальность моделей; включает агрессивное снижение "
+                                        "подёргиваний и выключает опережение.",
+    [UI_MENU_PRESET_QUALITY] = "Применить «Качество»",
+    [UI_MENU_PRESET_QUALITY_DESC] = "Тени 3072 пикселя, высокие настройки экранного освещения, 80 покемонов, 24 горожанина "
+                                    "и большая дальность моделей; может снизить FPS или увеличить расход памяти.",
+    [UI_MENU_PRESET_DLSS_QUALITY] = "Применить DLSS Quality (только Windows)",
+    [UI_MENU_PRESET_DLSS_QUALITY_DESC] = "Применяет настройки «Качество» с включённым DLSS в режиме Quality и DLAA, "
+                                         "масштабирование до 4K (3840×2160). Лучше всего для мощных систем, ищущих максимальное "
+                                         "качество изображения.",
+    [UI_MENU_PRESET_DLSS_BALANCED] = "Применить DLSS Balanced (только Windows)",
+    [UI_MENU_PRESET_DLSS_BALANCED_DESC] = "Применяет настройки «Баланс» с включённым DLSS в режиме Balanced, "
+                                          "масштабирование от разрешения игры к размеру окна. Хороший баланс качества и производительности.",
+    [UI_MENU_PRESET_NOTE] = "Изменения сохраняются автоматически. Разрешение, масштабирование, DLSS/DLAA, FPS и генерация "
+                            "кадров не меняются; настройки из переменных окружения остаются без изменений.",
     [UI_MENU_GROUP_AUDIO] = "Звук", [UI_MENU_GROUP_MENU] = "Меню",
     [UI_MENU_POPULATION] = "Количество диких покемонов", [UI_MENU_POPULATION_DESC] = "Одновременно появляется больше "
         "диких покемонов. Высокие значения могут снизить частоту кадров; действует после перезапуска.",
@@ -604,6 +688,9 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_GROUP_SCHED] = "Планирование", [UI_MENU_GROUP_SHADERS] = "Шейдеры и конвейеры",
     [UI_MENU_GROUP_TEXMEM] = "Текстуры и память", [UI_MENU_GROUP_FIXES] = "Исправления графики",
     [UI_MENU_GROUP_VULKAN] = "Vulkan", [UI_MENU_GROUP_DIAG] = "Диагностика", [UI_MENU_GROUP_LOGS] = "Журналы игры",
+    [UI_MENU_LOGGING] = "Журналирование игры",
+    [UI_MENU_LOGGING_DESC] = "Отключает запись обычных сообщений в журнал и консоль. Сообщения о критических "
+                             "ошибках и сбоях остаются; запись производительности и ввода настраивается отдельно.",
     [UI_MENU_DYN_DELTA] = "Пропуск неизменённых состояний Vulkan",
     [UI_MENU_DYN_DELTA_DESC] = "Записывает только состояние графического конвейера, изменившееся с прошлого вызова. Выключите, если драйвер неверно отображает графику.",
     [UI_MENU_ASYNC_PREEMPT] = "Вытеснение на виртуальных ядрах",
@@ -613,6 +700,11 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_REPLAY_ASYNC_DESC] = "Кадр для GPU готовится в отдельном потоке, а не в потоке игры. Добавляет до одного кадра задержки.",
     [UI_MENU_TIMER_1MS] = "Таймер Windows 1 мс",
     [UI_MENU_TIMER_1MS_DESC] = "Повышает точность системного таймера до 1 мс для ровного темпа кадров.",
+    [UI_MENU_PROC_PRIO] = "Приоритет процесса игры",
+    [UI_MENU_PROC_PRIO_DESC] = "Только Windows. Выше обычного: игра получает процессорное время раньше фоновых программ. Обычный отключает это.",
+    [UI_MENU_PRIO_ABOVE] = "Выше обычного", [UI_MENU_PRIO_NORMAL] = "Обычный",
+    [UI_MENU_LOCK_SPIN] = "Короткое ожидание занятых блокировок",
+    [UI_MENU_LOCK_SPIN_DESC] = "Поток, нашедший блокировку занятой, следит за ней 20 мкс, прежде чем уснуть, что сокращает переключения потоков. Выкл. усыпляет сразу.",
     [UI_MENU_PIPE_WAIT] = "Обработка ожидающих отрисовок",
     [UI_MENU_PIPE_WAIT_DESC] = "«По умолчанию» — текущее планирование с отдельным потоком для ожидающих отрисовок; «Старый способ» — прежнее планирование.",
     [UI_MENU_PIPE_WAIT_DEFAULT] = "По умолчанию", [UI_MENU_PIPE_WAIT_DRAW] = "Старый способ",
@@ -654,7 +746,7 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_PUSH_SKIP] = "Пропуск повторных push-констант",
     [UI_MENU_PUSH_SKIP_DESC] = "Оптимизация: пропускает неизменившиеся push-константы.",
     [UI_MENU_SPLIT_DRAWS] = "Ранняя отправка работы GPU",
-    [UI_MENU_SPLIT_DRAWS_DESC] = "Отправляет работу GPU частями через каждые N отрисовок между проходами, чтобы GPU начинал раньше; 0 — выключено.",
+    [UI_MENU_SPLIT_DRAWS_DESC] = "Отправляет работу GPU частями через каждые N отрисовок между проходами, чтобы GPU начинал раньше; 0 — выключено. При включённом опережении по умолчанию выключено: снимок памяти части может состязаться с GPU.",
     [UI_MENU_VK_VALIDATION] = "Слой проверки",
     [UI_MENU_VK_VALIDATION_DESC] = "Проверяет каждый вызов Vulkan и сильно замедляет игру.",
     [UI_MENU_VK_VALIDATION_MISSING] = "Слой проверки не установлен.",
@@ -674,8 +766,8 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_INPUT_RECORD] = "Запись ввода",
     [UI_MENU_INPUT_RECORD_DESC] = "Пишет ваш ввод в файл для отчёта об ошибке.",
     [UI_MENU_OPEN_LOG] = "Открыть папку журналов", [UI_MENU_OPEN_LOG_DESC] = "Открывает папку журналов игры вне игры.",
-    [UI_MENU_OPEN_LOG_DONE] = "Открыта", [UI_MENU_LOGS_HELP] = "Игра записывает журналы в эту папку. Откройте её, "
-        "чтобы просмотреть или скопировать журналы, пока игра продолжает работать.",
+    [UI_MENU_OPEN_LOG_DONE] = "Открыта", [UI_MENU_LOGS_HELP] = "Когда журналирование включено, игра записывает "
+        "журналы в эту папку. Откройте её, чтобы просмотреть или скопировать их, пока игра работает.",
     [UI_MENU_LOG_PATH] = "Папка журналов:", [UI_MENU_LOG_PATH_UNAVAILABLE] = "Расположение папки журналов недоступно.",
     [UI_MENU_COPY_INFO] = "Копировать сведения о системе",
     [UI_MENU_COPY_INFO_DESC] = "Копирует в буфер обмена видеокарту, драйвер, процессор, память и изменённые настройки.",
@@ -696,10 +788,14 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_OV_FMT_MHZ] = "%.0f МГц", [UI_MENU_OV_FMT_GB] = "%.1f ГБ", [UI_MENU_OV_FMT_GB_OF] = "/ %.1f ГБ",
     [UI_MENU_OV_GAME_GB] = "игра %.1f ГБ", [UI_MENU_OV_FMT_MS] = "%.2f мс", [UI_MENU_OV_PER_FRAME] = "%.1f за кадр",
     [UI_MENU_OV_WINDOW] = "Окно", [UI_MENU_OV_OUTPUT] = "Изображение игры",
-    [UI_MENU_OV_SCALING] = "Масштабирование", [UI_MENU_OV_LIMIT] = "Лимит кадров", [UI_MENU_OV_PRESENT] = "Вывод кадров",
+    [UI_MENU_OV_SCALING] = "Масштабирование вывода", [UI_MENU_OV_RECONSTRUCTION] = "Временная реконструкция",
+    [UI_MENU_OV_LIMIT] = "Лимит кадров", [UI_MENU_OV_PRESENT] = "Вывод кадров",
+    [UI_MENU_OV_BUILD] = "Сборка игры %s",
     [UI_MENU_OV_FMT_SIZE] = "%ux%u",
-    [UI_MENU_OV_FMT_FSR] = "AMD FSR 1, резкость %d%%", [UI_MENU_OV_SCALE_NONE] = "нет (1:1)",
+    [UI_MENU_OV_FMT_FSR] = "Шейдер AMD FSR 1 v%s, резкость %d%%", [UI_MENU_OV_SCALE_NONE] = "нет (1:1)",
     [UI_MENU_OV_SCALE_BILINEAR] = "билинейное",
+    [UI_MENU_OV_RECONSTRUCTION_NONE] = "не активна",
+    [UI_MENU_OV_FMT_NOT_RESOLVED] = "%s выбрано; реконструкции не было в последнем кадре",
 };
 
 #define SWKBD_ONLY(name, ...) static const char *const name[UI_TEXT_COUNT] = {SWKBD(__VA_ARGS__)}

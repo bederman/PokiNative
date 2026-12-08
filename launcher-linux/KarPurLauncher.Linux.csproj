@@ -8,7 +8,7 @@
     <AssemblyTitle>PokiNative Launcher</AssemblyTitle>
     <Product>PokiNative Launcher</Product>
     <RootNamespace>KarPurLinux</RootNamespace>
-    <Version>0.4.6.9</Version>
+    <Version>0.5.0</Version>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>false</PublishSingleFile>
     <InvariantGlobalization>false</InvariantGlobalization>
@@ -22,5 +22,7 @@
     <AvaloniaResource Include="../launcher/assets/icon-*.png" Link="Assets/%(Filename)%(Extension)" />
     <AvaloniaResource Include="../launcher/assets/logo-*.png" Link="Assets/%(Filename)%(Extension)" />
     <Compile Include="../launcher/Ini.cs" Link="Ini.cs" />
+    <Compile Include="../launcher/LauncherSettingsProfile.cs" Link="LauncherSettingsProfile.cs" />
+    <Compile Include="../launcher/PerformancePresets.cs" Link="PerformancePresets.cs" />
   </ItemGroup>
 </Project>

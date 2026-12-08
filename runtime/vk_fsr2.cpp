@@ -31,6 +31,11 @@ static void *scratch;
 static uint32_t cur_w, cur_h, cur_ow, cur_oh;
 static bool failed;  // (the context couldn't be made: not tried again until the sizes change)
 
+void vk_fsr2_version(char *buf, size_t cap) {
+    if (buf && cap) snprintf(buf, cap, "%d.%d.%d",
+                             FFX_FSR2_VERSION_MAJOR, FFX_FSR2_VERSION_MINOR, FFX_FSR2_VERSION_PATCH);
+}
+
 static void message(FfxFsr2MsgType type, const wchar_t *m) {
     char b[512];
     size_t i = 0;
@@ -75,15 +80,16 @@ bool vk_fsr2_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd, co
         d.flags = (f->depth_inv ? FFX_FSR2_ENABLE_DEPTH_INVERTED : 0) | FFX_FSR2_ENABLE_DEPTH_INFINITE;
         d.maxRenderSize = {f->w, f->h};
         d.displaySize = {f->ow, f->oh};
-        d.device = ffxGetDeviceVK(dev);
+        d.device = ffxFsr2GetDeviceVK(dev);
         d.fpMessage = message;
         FfxErrorCode e = ffxFsr2ContextCreate(&ctx, &d);
         if (e != FFX_OK) { LOG("[fsr2] context failed: %d\n", (int)e); return false; }
         have = true, failed = false;
-        LOG("[fsr2] context %ux%u -> %ux%u\n", f->w, f->h, f->ow, f->oh);
+        LOG("[fsr2] context %ux%u -> %ux%u (FSR %d.%d.%d)\n", f->w, f->h, f->ow, f->oh,
+            FFX_FSR2_VERSION_MAJOR, FFX_FSR2_VERSION_MINOR, FFX_FSR2_VERSION_PATCH);
     }
     FfxFsr2DispatchDescription d = {};
-    d.commandList = ffxGetCommandListVK(cmd);
+    d.commandList = ffxFsr2GetCommandListVK(cmd);
     d.color = ffxGetTextureResourceVK(&ctx, f->color, f->color_view, f->w, f->h, f->color_format, L"FSR2_InputColor");
     d.depth = ffxGetTextureResourceVK(&ctx, f->depth, f->depth_view, f->w, f->h, f->depth_format, L"FSR2_InputDepth");
     d.motionVectors = ffxGetTextureResourceVK(&ctx, f->mv, f->mv_view, f->w, f->h, VK_FORMAT_R16G16_SFLOAT, L"FSR2_InputMotionVectors");

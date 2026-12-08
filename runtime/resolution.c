@@ -160,8 +160,11 @@ static void sv_host_decide(void) {
           (w == 3440 && h == 1440) || (w == 5120 && h == 1440) ||
           (w == 1440 && h == 1080) || (w == 1620 && h == 1080) ||
           (w == 1920 && h == 1200) || (w == 1080 && h == 1920))) {
-        rt_log("resolution host: unsupported output %s; choose a Render scale in the launcher", size);
-        return;
+        // The in-game menu and the device profile can name a size this build cannot render (the Deck's 1280x800
+        // reached karpur.ini through both). Declining left the game at its vanilla sizes with no patch sets, which
+        // black-screens; the game's own 1920x1080 through svhost is the known-good state until a size is chosen.
+        rt_log("resolution host: unsupported output %s; rendering 1920x1080 until a Render scale is chosen", size);
+        w = BASE_W, h = BASE_H;
     }
     SVHost.w = w, SVHost.h = h;
     SVHost.requested = 1;

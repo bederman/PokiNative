@@ -66,7 +66,7 @@ extern "C" {
     /// An abstract FidelityFX device.
     /// 
     /// @ingroup FSR2 VK
-    FFX_API FfxDevice ffxGetDeviceVK(VkDevice device);
+    FFX_API FfxDevice ffxFsr2GetDeviceVK(VkDevice device);
 
     /// Create a <c><i>FfxCommandList</i></c> from a <c><i>VkCommandBuffer</i></c>.
     ///
@@ -76,7 +76,7 @@ extern "C" {
     /// An abstract FidelityFX command list.
     /// 
     /// @ingroup FSR2 VK
-    FFX_API FfxCommandList ffxGetCommandListVK(VkCommandBuffer cmdBuf);
+    FFX_API FfxCommandList ffxFsr2GetCommandListVK(VkCommandBuffer cmdBuf);
 
     /// Create a <c><i>FfxResource</i></c> from a <c><i>VkImage</i></c>.
     ///

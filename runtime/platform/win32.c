@@ -230,6 +230,9 @@ uint32_t plat_cpu_usable(void) {
 void plat_thread_priority(int prio) { SetThreadPriority(GetCurrentThread(), prio); }
 void plat_thread_set_priority(PlatThread *t, int prio) { SetThreadPriority(t->h, prio); }
 int plat_thread_priority_get(void) { return GetThreadPriority(GetCurrentThread()); }
+int plat_process_priority(int level) {
+    return SetPriorityClass(GetCurrentProcess(), level ? ABOVE_NORMAL_PRIORITY_CLASS : NORMAL_PRIORITY_CLASS) ? 0 : -1;
+}
 
 void plat_yield(void) { SwitchToThread(); }
 
@@ -1188,6 +1191,20 @@ int plat_temp_dir(char *out, size_t cap) {
     if (!n || n > MAX_PATH) return 0;
     while (n && (w[n - 1] == L'\\' || w[n - 1] == L'/')) w[--n] = 0;
     return WideCharToMultiByte(CP_UTF8, 0, w, -1, out, (int)cap, NULL, NULL) != 0;
+}
+
+// The user's picture folder via SHGetFolderPathW(CSIDL_MYPICTURES), which resolves the real, localized one; 0 when
+// Shell32 or the folder is missing, so the caller falls back. Loaded dynamically: the link line stays free of shell32.
+int plat_pictures_dir(char *out, size_t cap) {
+    typedef HRESULT(WINAPI * ShGetFolderPathW)(HWND, int, HANDLE, DWORD, wchar_t *);
+    HMODULE shell = LoadLibraryW(L"Shell32.dll");
+    if (!shell) return 0;
+    ShGetFolderPathW get = (ShGetFolderPathW)(void *)GetProcAddress(shell, "SHGetFolderPathW");
+    wchar_t w[MAX_PATH + 1];
+    int ok = get && SUCCEEDED(get(NULL, 0x27 /* CSIDL_MYPICTURES */, NULL, 0 /* SHGFP_TYPE_CURRENT */, w)) &&
+             WideCharToMultiByte(CP_UTF8, 0, w, -1, out, (int)cap, NULL, NULL) != 0;
+    FreeLibrary(shell);
+    return ok;
 }
 
 uintptr_t plat_exe_base(void) { return (uintptr_t)GetModuleHandleW(NULL); }

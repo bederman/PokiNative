@@ -80,7 +80,54 @@ static struct {
     NgxParam *params;
     NgxHandle *feat;
     uint32_t fw, fh, fow, foh;
+    char dlss_version[40];
 } N;
+
+typedef DWORD (WINAPI *FileVersionSizeW)(LPCWSTR, LPDWORD);
+typedef BOOL (WINAPI *FileVersionInfoW)(LPCWSTR, DWORD, DWORD, LPVOID);
+typedef BOOL (WINAPI *VersionQueryValueW)(LPCVOID, LPCWSTR, LPVOID *, PUINT);
+typedef struct {
+    DWORD signature, struct_version, file_version_ms, file_version_ls;
+    DWORD product_version_ms, product_version_ls, flags_mask, flags, os, type, subtype, date_ms, date_ls;
+} NgxFileVersionInfo;
+
+static void file_version(const wchar_t *path, char *out, size_t cap) {
+    if (!out || !cap) return;
+    snprintf(out, cap, "unknown");
+    if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) {
+        snprintf(out, cap, "not found");
+        return;
+    }
+
+    wchar_t system_path[MAX_PATH];
+    UINT system_len = GetSystemDirectoryW(system_path, MAX_PATH);
+    static const wchar_t suffix[] = L"\\version.dll";
+    if (!system_len || system_len >= MAX_PATH) return;
+    size_t dir_len = wcslen(system_path), suffix_len = sizeof suffix / sizeof *suffix - 1;
+    if (dir_len + suffix_len >= MAX_PATH) return;
+    memcpy(system_path + dir_len, suffix, (suffix_len + 1) * sizeof *system_path);
+    // Load the system copy by absolute path so this optional query adds no link-time dependency.
+    HMODULE version = LoadLibraryW(system_path);
+    if (!version) return;
+    FileVersionSizeW size_fn = (FileVersionSizeW)GetProcAddress(version, "GetFileVersionInfoSizeW");
+    FileVersionInfoW info_fn = (FileVersionInfoW)GetProcAddress(version, "GetFileVersionInfoW");
+    VersionQueryValueW query_fn = (VersionQueryValueW)GetProcAddress(version, "VerQueryValueW");
+    DWORD ignored = 0, bytes = size_fn ? size_fn(path, &ignored) : 0;
+    void *block = bytes && bytes <= 16u * 1024u * 1024u ? malloc(bytes) : NULL;
+    if (block && info_fn && query_fn && info_fn(path, 0, bytes, block)) {
+        void *raw = NULL;
+        UINT len = 0;
+        if (query_fn(block, L"\\", &raw, &len) && len >= sizeof(NgxFileVersionInfo)) {
+            const NgxFileVersionInfo *v = (const NgxFileVersionInfo *)raw;
+            if (v->signature == 0xFEEF04BDu)
+                snprintf(out, cap, "%u.%u.%u.%u", (unsigned)HIWORD(v->file_version_ms),
+                         (unsigned)LOWORD(v->file_version_ms), (unsigned)HIWORD(v->file_version_ls),
+                         (unsigned)LOWORD(v->file_version_ls));
+        }
+    }
+    free(block);
+    FreeLibrary(version);
+}
 
 typedef void (*SetI)(NgxParam *, const char *, int);
 typedef void (*SetU)(NgxParam *, const char *, unsigned);
@@ -195,10 +242,28 @@ static int vtable_ok(void) {
 void vk_dlaa_init(VkInstance inst, VkPhysicalDevice phys, VkDevice dev) {
     if (!vk_dlaa_wanted()) return;
     if (!core_load()) return;
+    snprintf(N.dlss_version, sizeof N.dlss_version, "unknown");
     wchar_t wdir[MAX_PATH];
     DWORD len = GetModuleFileNameW(NULL, wdir, MAX_PATH);
+    if (!len || len >= MAX_PATH) {
+        rt_log("dlaa: cannot determine the executable folder for DLSS");
+        return;
+    }
     while (len && wdir[len - 1] != L'\\') len--;
+    if (!len) {
+        rt_log("dlaa: executable path has no folder for DLSS");
+        return;
+    }
     wdir[len] = 0;
+    static const wchar_t dll_name[] = L"nvngx_dlss.dll";
+    size_t dir_len = wcslen(wdir), dll_len = sizeof dll_name / sizeof *dll_name - 1;
+    if (dir_len + dll_len < MAX_PATH) {
+        wchar_t dll_path[MAX_PATH];
+        memcpy(dll_path, wdir, dir_len * sizeof *dll_path);
+        memcpy(dll_path + dir_len, dll_name, (dll_len + 1) * sizeof *dll_path);
+        file_version(dll_path, N.dlss_version, sizeof N.dlss_version);
+    }
+    rt_log("dlaa: NGX API 0x%02x; nvngx_dlss.dll file version %s", NGX_VERSION_API, N.dlss_version);
     // 231313132: the application id NVIDIA's DLSS samples use for builds without an NVIDIA-issued id
     NgxResult r = N.init(231313132ull, wdir, inst, phys, dev, vkGetInstanceProcAddr, vkGetDeviceProcAddr, NGX_VERSION_API, NULL);
     if (!NGX_OK(r)) {
@@ -219,6 +284,7 @@ void vk_dlaa_init(VkInstance inst, VkPhysicalDevice phys, VkDevice dev) {
 }
 
 int vk_dlaa_available(void) { return vk_dlaa_wanted() && N.available && !N.failed; }
+const char *vk_dlaa_version(void) { return N.dlss_version[0] ? N.dlss_version : "unknown"; }
 
 static NgxResourceVK res_image(VkImageView v, VkImage img, VkFormat f, uint32_t w, uint32_t h, VkImageAspectFlags a, int rw) {
     NgxResourceVK r;
@@ -326,6 +392,7 @@ void vk_dlaa_device_exts(const VkExtensionProperties *have, uint32_t nhave, cons
 }
 void vk_dlaa_init(VkInstance inst, VkPhysicalDevice phys, VkDevice dev) { (void)inst, (void)phys, (void)dev; }
 int vk_dlaa_available(void) { return 0; }
+const char *vk_dlaa_version(void) { return "unavailable"; }
 int vk_dlaa_record(VkDevice dev, VkCommandBuffer cmd, const VkTaaFrame *f) { (void)dev, (void)cmd, (void)f; return 0; }
 void vk_dlaa_shutdown(VkDevice dev) { (void)dev; }
 #endif

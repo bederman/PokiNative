@@ -1,8 +1,11 @@
 {
   "version": 2,
-  "dgSpecHash": "/lBPoa5xuQs=",
+  "dgSpecHash": "81Gd+CmgH58=",
   "success": true,
-  "projectFilePath": "C:\\Users\\Admin\\Documents\\GitHub\\PokiNative-git\\tools\\vendor\\ryujinx\\src\\Spv.Generator\\Spv.Generator.csproj",
-  "expectedPackageFiles": [],
+  "projectFilePath": "/Users/harley/Downloads/PokiNative/tools/vendor/ryujinx/src/Spv.Generator/Spv.Generator.csproj",
+  "expectedPackageFiles": [
+    "/Users/harley/.nuget/packages/microsoft.netcore.app.ref/10.0.15/microsoft.netcore.app.ref.10.0.15.nupkg.sha512",
+    "/Users/harley/.nuget/packages/microsoft.aspnetcore.app.ref/10.0.15/microsoft.aspnetcore.app.ref.10.0.15.nupkg.sha512"
+  ],
   "logs": []
 }

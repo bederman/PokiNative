@@ -4,13 +4,13 @@ using System.Text.Json;
 
 namespace KarPurLauncher;
 
-// Updates from the GitHub releases page: a release tagged vX.Y.Z with a KarPur-Launcher.exe asset. The new launcher
-// replaces the running one (renamed to .old, deleted at the next start) and is started with --updated, which rebuilds
-// what the release changed.
+// Updates from the GitHub releases page: a release tagged vX.Y.Z with the published Windows launcher asset. The new
+// launcher replaces the running one (renamed to .old, deleted at the next start) and is started with --updated, which
+// rebuilds what the release changed.
 static class Updater
 {
     const string Api = "https://api.github.com/repos/privacymatters42069-del/PokiNative/releases/latest";
-    const string Asset = "KarPur-Launcher.exe";
+    const string Asset = "KarPur-Launcher-Windows-x86_x64.exe";
 
     public record Release(Version Version, string Tag, string Url, string Notes);
 

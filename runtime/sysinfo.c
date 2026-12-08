@@ -68,7 +68,25 @@ static void put(Out *o, const char *fmt, ...) {
 }
 
 static void put_setting(const char *key, const char *value, int from_env, void *ctx) {
-    put(ctx, from_env ? "  TOTK_%s=%s (environment)\n" : "  %s = %s\n", key, value);
+    Out *o = ctx;
+    const CfgMeta *meta = cfg_meta(key);
+    if (!meta) {
+        put(o, from_env ? "  TOTK_%s=%s (environment; built-in default not recorded)\n"
+                        : "  %s = %s (built-in default not recorded)\n",
+            key, value);
+    } else if (!meta->def || !*meta->def) {
+        put(o, from_env ? "  TOTK_%s=%s (environment; no fixed built-in default)\n"
+                        : "  %s = %s (no fixed built-in default)\n",
+            key, value);
+    } else if (!strcmp(value, meta->def)) {
+        put(o, from_env ? "  TOTK_%s=%s (environment; matches built-in default)\n"
+                        : "  %s = %s (matches built-in default)\n",
+            key, value);
+    } else {
+        put(o, from_env ? "  TOTK_%s=%s (environment; changed from built-in default %s)\n"
+                        : "  %s = %s (config/menu; changed from built-in default %s)\n",
+            key, value, meta->def);
+    }
 }
 
 int sysinfo_text(char *buf, size_t n) {
@@ -100,7 +118,7 @@ int sysinfo_text(char *buf, size_t n) {
     } else {
         put(&o, "GPU: no Vulkan device yet\n");
     }
-    put(&o, "Settings with a value:\n");
+    put(&o, "Settings with a value (compared with built-in defaults):\n");
     size_t before = o.at;
     cfg_each_active(put_setting, &o);
     if (o.at == before) put(&o, "  none\n");

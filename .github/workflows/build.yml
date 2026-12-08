@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "New numeric version, for example 0.4.6.3"
+        description: "New three-part numeric version, for example 0.4.7"
         required: true
         type: string
 
@@ -33,8 +33,8 @@ jobs:
             exit 1
           fi
 
-          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
-            echo "::error::Version must be numeric, such as 0.4.6.3."
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version must have three numeric parts, such as 0.4.7."
             exit 1
           fi
 
@@ -141,11 +141,25 @@ jobs:
           previous_tag = os.environ["PREVIOUS_TAG"]
           readme = Path("README.md")
           text = readme.read_text(encoding="utf-8")
+          old_notes = f"[{previous_tag} release notes](docs/releases/{previous_tag}.md)"
+          new_notes = f"[{version} release notes](docs/releases/{version}.md)"
+          notes_count = text.count(old_notes)
+          if notes_count > 1:
+              raise SystemExit(
+                  f"Expected at most one README reference to {old_notes!r}, found {notes_count}"
+              )
+          if notes_count == 1:
+              text = text.replace(old_notes, new_notes, 1)
+          else:
+              releases_link = "[releases page](https://github.com/privacymatters42069-del/PokiNative/releases)"
+              releases_count = text.count(releases_link)
+              if releases_count != 1:
+                  raise SystemExit(
+                      f"Expected one README releases-page link to add {new_notes!r}, found {releases_count}"
+                  )
+              text = text.replace(releases_link, f"{new_notes} · {releases_link}", 1)
+
           replacements = (
-              (
-                  f"[{previous_tag} release notes](docs/releases/{previous_tag}.md)",
-                  f"[{version} release notes](docs/releases/{version}.md)",
-              ),
               (
                   f"PokiNative-{previous_tag}-linux-x86_64.AppImage",
                   f"PokiNative-{version}-linux-x86_64.AppImage",

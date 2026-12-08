@@ -18,6 +18,7 @@
 #include <string.h>
 
 extern "C" int vk_taa_describe(char *buf, size_t cap);   // vk_taa.c: the overlay's words for DLAA / DLSS
+extern "C" void vk_fsr_version(char *buf, size_t cap);   // vk_fsr.c: FSR 1 shader source version
 #include "../vk_slfg.h"
 #include "imgui.h"
 #include "imgui_internal.h"   // SetFocusID, NavCursorVisible
@@ -519,7 +520,7 @@ extern "C" void menu_vk_release(void) {
 // TOTK_MENU_TEST_SET=<frame>:<key>=<value>[,<key>=<value>...][;<frame>:...]: cfg_set of each key (TOTK_ prefix
 // optional) at that presented frame; changes live settings with no input, menu open or not. totk.ini is written only by
 // the pseudo-key SAVE=1 (cfg_save, as a row change does; a failed write shows the menu's save note).
-enum { TAB_GRAPHICS, TAB_SETTINGS, TAB_CONTROLS, TAB_ADVANCED, TAB_LOGS, TAB_COUNT };
+enum { TAB_GRAPHICS, TAB_SETTINGS, TAB_CONTROLS, TAB_ADVANCED, TAB_DEVELOPER, TAB_LOGS, TAB_COUNT };
 enum { TEST_PAGE_FRAMES = 30, TEST_SETS = 16 };
 struct TestSet { uint64_t frame; char key[64], value[64]; };
 static struct {
@@ -596,7 +597,8 @@ static void list_gpus(VkInstance inst) {
 }
 
 // Launcher window sizes plus the existing common 16:9 sizes.
-static const int kSizes[][2] = {{960, 720},  {1200, 800}, {1280, 720}, {1280, 800}, {1366, 768}, {1440, 1080},
+static const int kSizes[][2] = {{800, 450},  {854, 480},  {960, 720},  {1200, 800}, {1280, 720}, {1280, 800},
+                                {1366, 768}, {1440, 1080},
                                 {1600, 900}, {1620, 1080}, {1920, 1080}, {1920, 1200}, {2560, 1080}, {2560, 1440},
                                 {3200, 1800}, {3440, 1440}, {3840, 2160}, {5120, 1440}, {720, 1280}, {1080, 1920}};
 enum { MAX_SIZES = sizeof kSizes / sizeof *kSizes + 1 };
@@ -786,39 +788,125 @@ static void rows_color(void) {
     }
 }
 
+struct MenuPresetSetting {
+    const char *key;
+    const char *values[3];
+};
+
+static const MenuPresetSetting kPerformancePresetSettings[] = {
+    {"TOTK_SHADOW_RES", {"0", "off", "3072"}},
+    {"TOTK_AO", {"1", "0", "3"}},
+    {"TOTK_INDIRECT_LIGHT", {"1", "0", "3"}},
+    {"TOTK_POPULATION", {"switch", "switch", "enhanced"}},
+    {"TOTK_PEOPLE_SHOWN", {"12", "12", "24"}},
+    {"TOTK_PEOPLE_DETAIL", {"2", "1", "8"}},
+    {"TOTK_POKEMON_DETAIL", {"2", "1", "6"}},
+    {"TOTK_CORE_LAZY", {"1", "1", "1"}},
+    {"TOTK_ACQUIRE_AHEAD", {"1", "1", "1"}},
+    {"TOTK_RUN_AHEAD", {"1", "1", "1"}},
+};
+
+static bool preset_set_value(const char *key, const char *value) {
+    if (cfg_from_env(key) || !strcmp(cfg_value(key), value)) return false;
+    cfg_set(key, value);
+    return true;
+}
+
+static void apply_performance_preset(int preset) {
+    bool changed = false;
+    for (const MenuPresetSetting &setting : kPerformancePresetSettings)
+        changed |= preset_set_value(setting.key, setting.values[preset]);
+    if (changed) opt_save_soon();
+}
+
+#ifdef _WIN32
+static void apply_dlss_quality_preset(void) {
+    bool changed = false;
+    // Apply Quality preset base settings
+    for (const MenuPresetSetting &setting : kPerformancePresetSettings)
+        changed |= preset_set_value(setting.key, setting.values[2]);  // Quality = index 2
+    // DLSS Quality specific settings: 4K output with DLAA disabled
+    changed |= preset_set_value("TOTK_DLAA", "0");
+    changed |= preset_set_value("TOTK_FSR2", "0");
+    changed |= preset_set_value("TOTK_FSR3", "0");
+    changed |= preset_set_value("TOTK_DLSS_OUT", "3840x2160");
+    changed |= preset_set_value("TOTK_UPSCALER", "fsr");
+    changed |= preset_set_value("TOTK_FRAMEGEN", "0");
+    if (changed) opt_save_soon();
+}
+
+static void apply_dlss_balanced_preset(void) {
+    bool changed = false;
+    // Apply Balanced preset base settings
+    for (const MenuPresetSetting &setting : kPerformancePresetSettings)
+        changed |= preset_set_value(setting.key, setting.values[0]);  // Balanced = index 0
+    // DLSS Balanced specific settings: windowed output with DLSS upscaling
+    changed |= preset_set_value("TOTK_DLAA", "0");
+    changed |= preset_set_value("TOTK_FSR2", "0");
+    changed |= preset_set_value("TOTK_FSR3", "0");
+    changed |= preset_set_value("TOTK_DLSS_OUT", "window");
+    changed |= preset_set_value("TOTK_UPSCALER", "fsr");
+    changed |= preset_set_value("TOTK_FRAMEGEN", "0");
+    if (changed) opt_save_soon();
+}
+#endif
+
+#ifdef _WIN32
+static void apply_nvidia_preset(bool dlaa) {
+    bool changed = false;
+    changed |= preset_set_value("TOTK_DLAA", "1");
+    changed |= preset_set_value("TOTK_FSR2", "0");
+    changed |= preset_set_value("TOTK_FSR3", "0");
+    changed |= preset_set_value("TOTK_DLSS_OUT", dlaa ? "game" : "window");
+    changed |= preset_set_value("TOTK_UPSCALER", dlaa ? "bilinear" : "fsr");
+    if (dlaa) changed |= preset_set_value("TOTK_FRAMEGEN", "0");
+    if (changed) opt_save_soon();
+}
+#endif
+
 static void tab_graphics(float scale) {
     opt_begin("##graphics", scale);
+    opt_group(UI_MENU_GROUP_DISPLAY);
     opt_toggle("TOTK_FULLSCREEN", UI_MENU_FULLSCREEN, UI_MENU_FULLSCREEN_DESC);
     row_window_size();
+    static const UiTextId present[] = {UI_MENU_PRESENT_MAILBOX, UI_MENU_PRESENT_VSYNC, UI_MENU_PRESENT_IMMEDIATE};
+    opt_choice("TOTK_VK_PRESENT", UI_MENU_PRESENT, present, 3, UI_MENU_PRESENT_DESC, present_note());
+    row_gpu();
+
+    opt_group(UI_MENU_GRAPHICS);
     if (row_output_res()) {
         if (!cfg_from_env("TOTK_SVHOST_TEST")) cfg_set("TOTK_SVHOST_TEST", "1");
         opt_save_soon();
     }
-    static const UiTextId present[] = {UI_MENU_PRESENT_MAILBOX, UI_MENU_PRESENT_VSYNC, UI_MENU_PRESENT_IMMEDIATE};
-    opt_choice("TOTK_VK_PRESENT", UI_MENU_PRESENT, present, 3, UI_MENU_PRESENT_DESC, present_note());
-    row_gpu();
-    static const UiTextId perf[] = {UI_MENU_PERF_OFF, UI_MENU_PERF_FPS, UI_MENU_PERF_FULL};
-    opt_choice("TOTK_PERF_OVERLAY", UI_MENU_PERF_OVERLAY, perf, 3, UI_MENU_PERF_OVERLAY_DESC);
-    opt_group(UI_MENU_GRAPHICS);
-    // Violet: the game renders its scene at the output's size (no resolution or field-of-view patch sets for it,
-    // docs/progress.md 2026-11-02). The LOD bias (TOTK_LOD) stays out of the menu: trees flicker more and more with it.
-    {
-        static const char *const vals[] = {"0", "2", "4", "8", "16"};
-        const char *names[] = {menu_text(UI_MENU_OFF), "2x", "4x", "8x", "16x"};
-        opt_choice_list("TOTK_ANISO", UI_MENU_ANISO, vals, names, 5, UI_MENU_ANISO_DESC);
-    }
+    static const UiTextId aspect[] = {UI_MENU_ASPECT_FIT, UI_MENU_ASPECT_STRETCH};
+    opt_choice("TOTK_ASPECT", UI_MENU_ASPECT, aspect, 2, UI_MENU_ASPECT_DESC);
+
+    opt_group(UI_MENU_GROUP_SCALING);
     static const UiTextId up[] = {UI_MENU_UPSCALER_FSR, UI_MENU_UPSCALER_BILINEAR};
     opt_choice("TOTK_UPSCALER", UI_MENU_UPSCALER, up, 2, UI_MENU_UPSCALER_DESC);
     opt_slider("TOTK_SHARPNESS", UI_MENU_SHARPNESS, 0, 100, UI_MENU_SHARPNESS_DESC, 5, "%.0f %%");
-    static const UiTextId aspect[] = {UI_MENU_ASPECT_FIT, UI_MENU_ASPECT_STRETCH};
-    opt_choice("TOTK_ASPECT", UI_MENU_ASPECT, aspect, 2, UI_MENU_ASPECT_DESC);
+
+    opt_group(UI_MENU_GROUP_TEMPORAL);
     static const UiTextId on_off[] = {UI_MENU_OFF, UI_MENU_ON};
     if (opt_choice("TOTK_DLAA", UI_MENU_DLAA, on_off, 2, UI_MENU_DLAA_DESC)) {
-        if (cfg_bool("TOTK_DLAA") && !cfg_from_env("TOTK_FSR2")) cfg_set("TOTK_FSR2", "0");
+        if (cfg_bool("TOTK_DLAA")) {
+            if (!cfg_from_env("TOTK_FSR2")) cfg_set("TOTK_FSR2", "0");
+            if (!cfg_from_env("TOTK_FSR3")) cfg_set("TOTK_FSR3", "0");
+        }
         opt_save_soon();
     }
     if (opt_choice("TOTK_FSR2", UI_MENU_FSR2, on_off, 2, UI_MENU_FSR2_DESC)) {
-        if (cfg_bool("TOTK_FSR2") && !cfg_from_env("TOTK_DLAA")) cfg_set("TOTK_DLAA", "0");
+        if (cfg_bool("TOTK_FSR2")) {
+            if (!cfg_from_env("TOTK_DLAA")) cfg_set("TOTK_DLAA", "0");
+            if (!cfg_from_env("TOTK_FSR3")) cfg_set("TOTK_FSR3", "0");
+        }
+        opt_save_soon();
+    }
+    if (opt_choice("TOTK_FSR3", UI_MENU_FSR3, on_off, 2, UI_MENU_FSR3_DESC)) {
+        if (cfg_bool("TOTK_FSR3")) {
+            if (!cfg_from_env("TOTK_DLAA")) cfg_set("TOTK_DLAA", "0");
+            if (!cfg_from_env("TOTK_FSR2")) cfg_set("TOTK_FSR2", "0");
+        }
         opt_save_soon();
     }
     static const char *const dlss_values[] = {"game", "window", "3840x2160"};
@@ -827,14 +915,25 @@ static void tab_graphics(float scale) {
     static const char *const fsr2_values[] = {"game", "window"};
     const char *fsr2_names[] = {menu_text(UI_MENU_OUTPUT_RES), menu_text(UI_MENU_WINDOW_SIZE)};
     opt_choice_list("TOTK_FSR2_OUT", UI_MENU_FSR2_OUT, fsr2_values, fsr2_names, 2, UI_MENU_FSR2_OUT_DESC);
+    opt_choice_list("TOTK_FSR3_OUT", UI_MENU_FSR3_OUT, fsr2_values, fsr2_names, 2, UI_MENU_FSR3_OUT_DESC);
     static const char *const preset_values[] = {"5", "11"};
     const char *preset_names[] = {menu_text(UI_MENU_DLSS_CNN), menu_text(UI_MENU_DLSS_TRANSFORMER)};
     opt_choice_list("TOTK_DLAA_PRESET", UI_MENU_DLAA_PRESET, preset_values, preset_names, 2,
                     UI_MENU_DLAA_PRESET_DESC);
+
+#ifdef _WIN32
+    opt_group(UI_MENU_GROUP_NVIDIA_PRESETS);
+    if (opt_button("##preset_dlss", UI_MENU_PRESET_DLSS, UI_MENU_PRESET_DLSS_DESC)) apply_nvidia_preset(false);
+    if (opt_button("##preset_dlaa", UI_MENU_PRESET_DLAA, UI_MENU_PRESET_DLAA_DESC)) apply_nvidia_preset(true);
+#endif
+
+    opt_group(UI_MENU_GROUP_FRAMEGEN);
     static const char *const framegen_values[] = {"0", "2", "3", "4"};
     const char *framegen_names[] = {menu_text(UI_MENU_OFF), menu_text(UI_MENU_FRAMEGEN_2X),
                                     menu_text(UI_MENU_FRAMEGEN_3X), menu_text(UI_MENU_FRAMEGEN_4X)};
     opt_choice_list("TOTK_FRAMEGEN", UI_MENU_FRAMEGEN, framegen_values, framegen_names, 4, UI_MENU_FRAMEGEN_DESC);
+
+    opt_group(UI_MENU_GROUP_DETAIL);
     static const UiTextId levels[] = {UI_MENU_OFF, UI_MENU_QUALITY_LOW, UI_MENU_QUALITY_MEDIUM, UI_MENU_QUALITY_HIGH};
     opt_choice("TOTK_AO", UI_MENU_AO, levels, 4, UI_MENU_AO_DESC);
     opt_choice("TOTK_INDIRECT_LIGHT", UI_MENU_INDIRECT_LIGHT, levels, 4, UI_MENU_INDIRECT_LIGHT_DESC);
@@ -843,6 +942,12 @@ static void tab_graphics(float scale) {
                                   menu_text(UI_MENU_SHADOW_3X), menu_text(UI_MENU_SHADOW_4X),
                                   menu_text(UI_MENU_OFF)};
     opt_choice_list("TOTK_SHADOW_RES", UI_MENU_SHADOW_RES, shadow_values, shadow_names, 5, UI_MENU_SHADOW_RES_DESC);
+    // Violet has no resolution or field-of-view patch sets. LOD bias stays hidden because it makes trees flicker.
+    {
+        static const char *const vals[] = {"0", "2", "4", "8", "16"};
+        const char *names[] = {menu_text(UI_MENU_OFF), "2x", "4x", "8x", "16x"};
+        opt_choice_list("TOTK_ANISO", UI_MENU_ANISO, vals, names, 5, UI_MENU_ANISO_DESC);
+    }
     rows_color();
     opt_end();
 }
@@ -883,6 +988,23 @@ static void tab_settings(float scale) {
     static const char *const hot_values[] = {"300", "0"};
     const char *hot_names[] = {menu_text(UI_MENU_HOT_MEMORY_COOL), menu_text(UI_MENU_HOT_MEMORY_KEEP)};
     opt_choice_list("TOTK_HOT_COOL", UI_MENU_HOT_MEMORY, hot_values, hot_names, 2, UI_MENU_HOT_MEMORY_DESC);
+    static const UiTextId perf[] = {UI_MENU_PERF_OFF, UI_MENU_PERF_FPS, UI_MENU_PERF_FULL};
+    opt_choice("TOTK_PERF_OVERLAY", UI_MENU_PERF_OVERLAY, perf, 3, UI_MENU_PERF_OVERLAY_DESC);
+
+    opt_group(UI_MENU_GROUP_PERFORMANCE_PRESETS);
+    if (opt_button("##preset_balanced", UI_MENU_PRESET_BALANCED, UI_MENU_PRESET_BALANCED_DESC))
+        apply_performance_preset(0);
+    if (opt_button("##preset_performance", UI_MENU_PRESET_PERFORMANCE, UI_MENU_PRESET_PERFORMANCE_DESC))
+        apply_performance_preset(1);
+    if (opt_button("##preset_quality", UI_MENU_PRESET_QUALITY, UI_MENU_PRESET_QUALITY_DESC))
+        apply_performance_preset(2);
+#ifdef _WIN32
+    if (opt_button("##preset_dlss_quality", UI_MENU_PRESET_DLSS_QUALITY, UI_MENU_PRESET_DLSS_QUALITY_DESC))
+        apply_dlss_quality_preset();
+    if (opt_button("##preset_dlss_balanced", UI_MENU_PRESET_DLSS_BALANCED, UI_MENU_PRESET_DLSS_BALANCED_DESC))
+        apply_dlss_balanced_preset();
+#endif
+    opt_text(UI_MENU_PRESET_NOTE);
 
     opt_group(UI_MENU_GROUP_AUDIO);
     opt_slider("TOTK_VOLUME", UI_MENU_VOLUME, 0, 100, UI_MENU_VOLUME_DESC, 5, "%.0f %%");
@@ -911,9 +1033,6 @@ static const char *pad_layout_note(void) {
 
 static void tab_controls(float scale) {
     opt_begin("##controls", scale);
-    // The Controls-only compatibility page has its own performance-overlay row.
-    static const UiTextId perf[] = {UI_MENU_PERF_OFF, UI_MENU_PERF_FPS, UI_MENU_PERF_FULL};
-    opt_choice("TOTK_PERF_OVERLAY", UI_MENU_PERF_OVERLAY, perf, 3, UI_MENU_PERF_OVERLAY_DESC);
     static const UiTextId layout[] = {UI_MENU_PAD_LAYOUT_AUTO, UI_MENU_PAD_LAYOUT_NINTENDO, UI_MENU_PAD_LAYOUT_XBOX,
                                       UI_MENU_PAD_LAYOUT_XBOX_PROMPTS};
     opt_choice("TOTK_PAD_LAYOUT", UI_MENU_PAD_LAYOUT, layout, 4, UI_MENU_PAD_LAYOUT_DESC, pad_layout_note());
@@ -983,7 +1102,6 @@ static const char *action_value(const ActionNote &a, UiTextId done_text) {
 static void action_done(ActionNote &a, bool ok) { a = {plat_now_ns() + 3000000000ull, ok ? 1 : -1}; }
 
 static void tab_advanced(float scale) {
-    static ActionNote copy_note;
     opt_begin("##advanced", scale);
     opt_text(UI_MENU_ADV_WARNING, true);
 
@@ -992,6 +1110,11 @@ static void tab_advanced(float scale) {
     opt_choice("TOTK_ASYNC_PREEMPT", UI_MENU_ASYNC_PREEMPT, preempt, 3, UI_MENU_ASYNC_PREEMPT_DESC);
     opt_toggle("TOTK_REPLAY_ASYNC", UI_MENU_REPLAY_ASYNC, UI_MENU_REPLAY_ASYNC_DESC);
     opt_toggle("TOTK_TIMER_1MS", UI_MENU_TIMER_1MS, UI_MENU_TIMER_1MS_DESC);
+    static const UiTextId prio[] = {UI_MENU_PRIO_ABOVE, UI_MENU_PRIO_NORMAL};   // above|normal
+    opt_choice("TOTK_PROCESS_PRIORITY", UI_MENU_PROC_PRIO, prio, 2, UI_MENU_PROC_PRIO_DESC);
+    static const char *const spin_vals[] = {"20", "0"};
+    const char *spin_names[] = {menu_text(UI_MENU_ON), menu_text(UI_MENU_OFF)};
+    opt_choice_list("TOTK_LOCK_SPIN_US", UI_MENU_LOCK_SPIN, spin_vals, spin_names, 2, UI_MENU_LOCK_SPIN_DESC);
 
     opt_group(UI_MENU_GROUP_SHADERS);
     static const UiTextId wait[] = {UI_MENU_PIPE_WAIT_DEFAULT, UI_MENU_PIPE_WAIT_DRAW};
@@ -1035,21 +1158,6 @@ static void tab_advanced(float scale) {
     opt_choice("TOTK_VK_DYN_A2C", UI_MENU_VK_DYN_A2C, dyn, 3, UI_MENU_VK_DYN_A2C_DESC);
     opt_toggle("TOTK_VK_SUBGROUP_PIN", UI_MENU_VK_SUBGROUP_PIN, UI_MENU_VK_SUBGROUP_PIN_DESC);
 
-    opt_group(UI_MENU_GROUP_DIAG);
-    row_set_or_not("TOTK_TRACE", UI_MENU_TRACE, UI_MENU_TRACE_DESC, "perf");
-    opt_toggle("TOTK_FLIGHT", UI_MENU_FLIGHT, UI_MENU_FLIGHT_DESC);
-    opt_slider("TOTK_FLIGHT_SPIKE_MS", UI_MENU_FLIGHT_SPIKE_MS, 20, 1000, UI_MENU_FLIGHT_SPIKE_MS_DESC, 10, "%.0f");
-    static char rec_path[600];   // the recording goes beside the log
-    if (!rec_path[0]) {
-        char dir[512];
-        snprintf(rec_path, sizeof rec_path, "%s/input-record.txt", sysinfo_log_folder(dir, sizeof dir) ? dir : ".");
-    }
-    row_set_or_not("TOTK_INPUT_RECORD", UI_MENU_INPUT_RECORD, UI_MENU_INPUT_RECORD_DESC, rec_path);
-    if (opt_button("##copy_info", UI_MENU_COPY_INFO, UI_MENU_COPY_INFO_DESC,
-                   action_value(copy_note, UI_MENU_COPY_INFO_DONE))) {
-        static char text[16384];
-        action_done(copy_note, sysinfo_text(text, sizeof text) > 0 && plat_clipboard_set(text));
-    }
     bool ask = opt_button("##reset", UI_MENU_RESET, UI_MENU_RESET_DESC);
     opt_end();
     if (ask) ImGui::OpenPopup("##reset_confirm");   // at the level BeginPopupModal looks it up
@@ -1083,6 +1191,29 @@ static void tab_advanced(float scale) {
     }
 }
 
+static void tab_developer(float scale) {
+    static ActionNote copy_note;
+    opt_begin("##developer", scale);
+    opt_text(UI_MENU_ADV_WARNING, true);
+    opt_group(UI_MENU_GROUP_DIAG);
+    opt_toggle("TOTK_LOGGING", UI_MENU_LOGGING, UI_MENU_LOGGING_DESC);
+    row_set_or_not("TOTK_TRACE", UI_MENU_TRACE, UI_MENU_TRACE_DESC, "perf");
+    opt_toggle("TOTK_FLIGHT", UI_MENU_FLIGHT, UI_MENU_FLIGHT_DESC);
+    opt_slider("TOTK_FLIGHT_SPIKE_MS", UI_MENU_FLIGHT_SPIKE_MS, 20, 1000, UI_MENU_FLIGHT_SPIKE_MS_DESC, 10, "%.0f");
+    static char rec_path[600];   // the recording goes beside the log
+    if (!rec_path[0]) {
+        char dir[512];
+        snprintf(rec_path, sizeof rec_path, "%s/input-record.txt", sysinfo_log_folder(dir, sizeof dir) ? dir : ".");
+    }
+    row_set_or_not("TOTK_INPUT_RECORD", UI_MENU_INPUT_RECORD, UI_MENU_INPUT_RECORD_DESC, rec_path);
+    if (opt_button("##copy_info", UI_MENU_COPY_INFO, UI_MENU_COPY_INFO_DESC,
+                   action_value(copy_note, UI_MENU_COPY_INFO_DONE))) {
+        static char text[16384];
+        action_done(copy_note, sysinfo_text(text, sizeof text) > 0 && plat_clipboard_set(text));
+    }
+    opt_end();
+}
+
 static void tab_logs(float scale) {
     static ActionNote log_note;
     opt_begin("##logs", scale);
@@ -1104,7 +1235,7 @@ static void tab_logs(float scale) {
 }
 
 static const UiTextId kTabNames[TAB_COUNT] = {UI_MENU_TAB_SCREEN, UI_MENU_TAB_GAME, UI_MENU_TAB_CONTROLS,
-                                              UI_MENU_TAB_ADVANCED, UI_MENU_TAB_LOGS};
+                                              UI_MENU_TAB_ADVANCED, UI_MENU_TAB_DEVELOPER, UI_MENU_TAB_LOGS};
 static int g_tab;               // the tab shown
 static int g_tab_request = -1;  // select this tab at the next layout; -1 none
 static std::atomic<int> g_tab_wanted{-1};   // menu_open_controls, from another thread
@@ -1496,6 +1627,7 @@ static void layout_menu(uint32_t w, uint32_t h, float scale) {
             case TAB_SETTINGS: tab_settings(scale); break;
             case TAB_CONTROLS: tab_controls(scale); break;
             case TAB_ADVANCED: tab_advanced(scale); break;
+            case TAB_DEVELOPER: tab_developer(scale); break;
             case TAB_LOGS: tab_logs(scale); break;
             }
             ImGui::EndTabItem();
@@ -1642,27 +1774,29 @@ static void perf_label(UiTextId label, const ImVec4 &c) {
 
 static float perf_gb(float mb) { return mb < 0 ? -1 : mb / 1024; }
 
-// The picture lines: the window, the game image the present shows, how the present scales it to the window
-// (gfx_present.c, the last present), the frame limit and the presentation mode in use. The 3D scene's own size
-// (resolution.c) is left out: Violet/Scarlet has no patch set yet to make it differ from the game image, so the row
-// only ever repeated "100%".
+// The picture lines report the final presentation scaling separately from temporal reconstruction, plus the frame
+// limit and presentation mode. The 3D scene's own size (resolution.c) is left out: Violet/Scarlet has no patch set yet
+// to make it differ from the game image, so the row only ever repeated "100%".
 static void perf_picture(const MenuTarget *t, const ImVec4 &c) {
-    char v[5][64];
+    char v[6][128];
     snprintf(v[0], sizeof v[0], menu_text(UI_MENU_OV_FMT_SIZE), t->width, t->height);
     snprintf(v[1], sizeof v[1], menu_text(UI_MENU_OV_FMT_SIZE), (unsigned)t->image_w, (unsigned)t->image_h);
-    char taa[64];
-    int taa_kind = vk_taa_describe(taa, sizeof taa);   // KarPur: DLAA / DLSS (vk_taa.c)
-    if (taa_kind == 2) {   // DLSS made the picture at the window's size: the present shows it 1:1
-        snprintf(v[2], sizeof v[2], "%s", taa);
-    } else if (t->scaler == 2) {
+    char taa[128];
+    int taa_kind = vk_taa_describe(taa, sizeof taa);
+    if (t->scaler == 2) {
         int s = cfg_int("TOTK_SHARPNESS");
-        snprintf(v[2], sizeof v[2], menu_text(UI_MENU_OV_FMT_FSR), s < 0 ? 0 : s > 100 ? 100 : s);
+        char version[24];
+        vk_fsr_version(version, sizeof version);
+        snprintf(v[2], sizeof v[2], menu_text(UI_MENU_OV_FMT_FSR), version, s < 0 ? 0 : s > 100 ? 100 : s);
     } else {
         snprintf(v[2], sizeof v[2], "%s", menu_text(t->scaler ? UI_MENU_OV_SCALE_BILINEAR : UI_MENU_OV_SCALE_NONE));
     }
-    if (taa_kind == 1) {   // DLAA at the game's size; the present's own scaling as before
-        size_t n = strlen(v[2]);
-        snprintf(v[2] + n, sizeof v[2] - n, ", %s", taa);
+    if (taa_kind > 0) {
+        snprintf(v[5], sizeof v[5], "%s", taa);
+    } else if (taa_kind < 0) {
+        snprintf(v[5], sizeof v[5], menu_text(UI_MENU_OV_FMT_NOT_RESOLVED), taa);
+    } else {
+        snprintf(v[5], sizeof v[5], "%s", menu_text(UI_MENU_OV_RECONSTRUCTION_NONE));
     }
     double hz = frame_step_limit_hz();
     snprintf(v[3], sizeof v[3], "%s", menu_text(UI_MENU_OV_NONE));
@@ -1671,14 +1805,14 @@ static void perf_picture(const MenuTarget *t, const ImVec4 &c) {
     snprintf(v[4], sizeof v[4], "%s", pm ? pm : menu_text(UI_MENU_OV_NONE));
     float fg = slfg_shown_fps();   // KarPur TOTK_FRAMEGEN: what DLSS Frame Generation shows (vk_slfg.cpp)
     if (fg > 0) snprintf(v[4], sizeof v[4], "%s, FG %.0f FPS", pm ? pm : menu_text(UI_MENU_OV_NONE), fg);
-    static const UiTextId labels[5] = {UI_MENU_OV_WINDOW, UI_MENU_OV_OUTPUT, UI_MENU_OV_SCALING, UI_MENU_OV_LIMIT,
-                                       UI_MENU_OV_PRESENT};
+    static const UiTextId labels[6] = {UI_MENU_OV_WINDOW, UI_MENU_OV_OUTPUT, UI_MENU_OV_SCALING,
+                                       UI_MENU_OV_RECONSTRUCTION, UI_MENU_OV_LIMIT, UI_MENU_OV_PRESENT};
     if (!ImGui::BeginTable("##perfp", 2, ImGuiTableFlags_SizingFixedFit)) return;
     float vw = 0;
     for (auto &s : v) vw = fmaxf(vw, ImGui::CalcTextSize(s).x);
     ImGui::TableSetupColumn("##p0", ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableSetupColumn("##p1", ImGuiTableColumnFlags_WidthFixed, vw);
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 6; i++) {
         perf_label(labels[i], c);
         ImGui::TableNextColumn();
         perf_right(v[i], false);
@@ -1763,6 +1897,9 @@ static void perf_full_draw(const MenuTarget *t, float scale) {
     perf_picture(t, pic_c);
     if (s.gpu_name[0]) ImGui::TextDisabled("%s", s.gpu_name);
     if (s.cpu_name[0]) ImGui::TextDisabled("%s", s.cpu_name);
+    char build[128];
+    snprintf(build, sizeof build, menu_text(UI_MENU_OV_BUILD), rt_port_version);
+    ImGui::TextDisabled("%s", build);
     ImGui::End();
 }
 
@@ -1772,11 +1909,18 @@ static void perf_draw(const MenuTarget *t, float scale) {
     if (!g_perf_mode || !g_perf_text[0]) return;
     // with the menu open: under its window, over the dimming layout_menu drew before
     ImDrawList *dl = g_open.load(std::memory_order_relaxed) ? ImGui::GetBackgroundDrawList() : ImGui::GetForegroundDrawList();
-    ImVec2 sz = ImGui::CalcTextSize(g_perf_text);
+    char build[128];
+    snprintf(build, sizeof build, menu_text(UI_MENU_OV_BUILD), rt_port_version);
+    ImVec2 fps_sz = ImGui::CalcTextSize(g_perf_text);
+    ImVec2 build_sz = ImGui::CalcTextSize(build);
     float pad = 6 * scale;
-    ImVec2 p(w - 12 * scale - sz.x - pad * 2, 12 * scale);   // the top right corner: the game's HUD leaves it empty
-    dl->AddRectFilled(p, ImVec2(p.x + sz.x + pad * 2, p.y + sz.y + pad * 2), IM_COL32(0, 0, 0, 150), 4 * scale);
+    float width = fmaxf(fps_sz.x, build_sz.x);
+    float gap = 2 * scale;
+    float height = fps_sz.y + gap + build_sz.y;
+    ImVec2 p(w - 12 * scale - width - pad * 2, 12 * scale);   // the top right corner: the game's HUD leaves it empty
+    dl->AddRectFilled(p, ImVec2(p.x + width + pad * 2, p.y + height + pad * 2), IM_COL32(0, 0, 0, 150), 4 * scale);
     dl->AddText(ImVec2(p.x + pad, p.y + pad), IM_COL32(255, 255, 255, 235), g_perf_text);
+    dl->AddText(ImVec2(p.x + pad, p.y + pad + fps_sz.y + gap), IM_COL32(190, 190, 190, 235), build);
 }
 
 extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const char **shot) {

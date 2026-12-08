@@ -63,8 +63,11 @@ void gfx_window_focus_changed(int in) {
 void gfx_window_closed(void) {
     rt_log("gfx: window closed; exiting");
     fs_save_flush();
+    romfs_warmup_save();
     vk_pipeline_save();
     prof_write();   // plat_exit runs no atexit handlers
+    if (rt_trace & RT_TRACE_HOSTCALL) hostfn_report();   // the boot event's report only fires for probe runs
+    if (rt_trace & RT_TRACE_SCHED) kern_pc_report();   // where the presenting thread's lifted code ran
     int slot = fs_slot_relaunch_pending();
     if (slot > 0) {   // the Saves page: the next process loads that slot
         char v[8];

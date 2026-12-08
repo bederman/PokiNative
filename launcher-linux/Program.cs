@@ -21,6 +21,9 @@ static class Program
     public static string GameBuildRevision =>
         string.IsNullOrWhiteSpace(SourceRevision) ? Version : $"{Version}+{SourceRevision}";
     public static string BuildRevision => Version;
+    // RecompLauncher sets RECOMPLAUNCHER=1 for every program it starts. It installs and updates PokiNative itself, so
+    // the launcher's own update check and download stay off then: a downloaded AppImage would break its version tracking.
+    public static bool FromRecompLauncher => Environment.GetEnvironmentVariable("RECOMPLAUNCHER") == "1";
     [STAThread]
     public static int Main(string[] args)
     {
@@ -53,6 +56,11 @@ static class Program
         return 1;
     }
 
+    // An input the player chose is wrong: RecompLauncher's "wrong-input <id> <reason>" line, with the id of the input in
+    // recomplauncher.json (update, firmware), as the last line before the exit code 1. Easy Setup then marks that input
+    // wrong with the reason and asks for it again; run by hand, the line still says what to fix.
+    static int WrongInput(string input, string reason) => Fail($"wrong-input {input} {reason}");
+
     static int Prepare(string[] args)
     {
         var state = new UserState
@@ -71,14 +79,24 @@ static class Program
         bool nsp = extension.Equals(".nsp", StringComparison.OrdinalIgnoreCase);
         bool xci = extension.Equals(".xci", StringComparison.OrdinalIgnoreCase);
         if (!nup && !nsp && !xci) return Fail("The base game must be an .xci, .nsp, or .nup file.");
-        if (nup && state.Update != "") return Fail("The NUP package already supplies the game update; do not select a separate update.");
-        if (!nup && !File.Exists(state.Update)) return Fail("The update given with --update was not found.");
-        if (!File.Exists(state.Keys)) return Fail("The prod.keys file given with --keys was not found.");
+        // The update is optional in recomplauncher.json, since a NUP brings its own: these name it as the wrong input.
+        if (nup && state.Update != "") return WrongInput("update", "The NUP package already supplies the game update; do not select a separate update.");
+        if (!nup && !File.Exists(state.Update))
+            return WrongInput("update", state.Update == "" ? "An .xci or .nsp base game needs its 4.0.0 update (.nsp)."
+                                                           : "The update given with --update was not found.");
+        // A NUP is unencrypted: a NUP alone needs no prod.keys (recomplauncher.json asks for them only for an .xci, an
+        // .nsp or a DLC). A firmware with a NUP does need them; that names the firmware, the input the player can change.
+        if (state.Keys.Length == 0 && nup && state.Dlc.Length == 0 && state.Firmware.Length > 0)
+            return WrongInput("firmware", Install.FirmwareNeedsKeys);
+        if ((state.Keys.Length > 0 || Install.KeysNeeded(state.Base, state.Dlc, state.Firmware)) && !File.Exists(state.Keys))
+            return Fail(state.Keys.Length == 0 ? "prod.keys (--keys) are needed for an .xci or .nsp base game and for a DLC."
+                                               : "The prod.keys file given with --keys was not found.");
         if (state.Dlc.Length > 0 && !File.Exists(state.Dlc)) return Fail("The DLC file was not found.");
-        if (state.Firmware.Length > 0 && !Directory.Exists(state.Firmware))
-            return Fail("The firmware folder was not found.");
-        if ((nsp || nup) && state.Firmware.Length == 0)
-            return Fail("An NSP or NUP base game needs --firmware <folder> with your console's system NCA files.");
+        // --firmware is optional: without it an NSP or NUP base game uses the free fallback fonts.
+        if (state.Firmware.Length > 0 && !Install.FirmwareFound(state.Firmware))
+            return WrongInput("firmware", File.Exists(state.Firmware)
+                ? "That file is not a .zip: choose a folder of your console's system NCA files or a .zip of one."
+                : "The firmware given with --firmware was not found: choose a folder of your console's system NCA files or a .zip of one.");
 
         void Report(double fraction, string text) =>
             Console.WriteLine($"progress {Math.Clamp(fraction, 0, 1).ToString("0.00", CultureInfo.InvariantCulture)} {text}");
@@ -87,6 +105,7 @@ static class Program
             Install.Build(state, _ => { }, CancellationToken.None, Report).GetAwaiter().GetResult();
             return 0;
         }
+        catch (InputProblemException e) { return WrongInput(e.Input, e.Message); }
         catch (Exception e) { return Fail(e.Message); }
     }
 
@@ -119,7 +138,30 @@ sealed class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new MainWindow(desktop.Args?.Contains("--smoke-test") == true);
+        {
+            bool smoke = desktop.Args?.Contains("--smoke-test") == true;
+            if (!smoke && UserState.NeedsSettingsChoice)
+            {
+                var choice = new SettingsChoiceWindow(UserState.LegacySettingsFile, UserState.LocalSettingsFile);
+                choice.ChoiceMade += useLegacy =>
+                {
+                    try
+                    {
+                        UserState.SelectSettings(useLegacy);
+                        var main = new MainWindow(false);
+                        desktop.MainWindow = main;
+                        main.Show();
+                        choice.Close();
+                    }
+                    catch (Exception e) { choice.ShowError(e.Message); }
+                };
+                desktop.MainWindow = choice;
+            }
+            else
+            {
+                desktop.MainWindow = new MainWindow(smoke);
+            }
+        }
         base.OnFrameworkInitializationCompleted();
     }
 }

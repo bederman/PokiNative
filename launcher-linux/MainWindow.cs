@@ -8,6 +8,7 @@ using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Text.Json;
 using KarPurLauncher;
@@ -16,19 +17,24 @@ namespace KarPurLinux;
 
 sealed class MainWindow : Window
 {
-    internal const string IssuesUrl = "https://github.com/privacymatters42069-del/PokiNative/issues/new";
+    internal const string RequirementsUrl = "https://github.com/privacymatters42069-del/PokiNative#requirements";
+    internal const string TroubleshootingUrl = "https://github.com/privacymatters42069-del/PokiNative#troubleshooting";
+    internal const string IssuesListUrl = "https://github.com/privacymatters42069-del/PokiNative/issues";
     internal const string PullRequestsUrl = "https://github.com/privacymatters42069-del/PokiNative/pulls";
 
     readonly UserState state;
     readonly ContentControl page = new();
     readonly ScrollViewer contentScroll = new();
     readonly TextBlock status = Text("Ready", 13, "#AFA9C9");
+    readonly TextBlock elapsedStatus = Text("", 13, "#AFA9C9");
     readonly TextBox details = new() { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 280 };
+    readonly TextBox packLog = new() { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 200 };
     readonly ProgressBar progress = new() { Height = 4, Minimum = 0, Maximum = 100 };
     readonly List<Button> navigation = [];
     readonly List<Action> navigationPages = [];
     readonly List<string> log = [];
     readonly List<Control> operations = [];
+    readonly List<Control> packFields = [];
     readonly Canvas padLayer = new() { IsHitTestVisible = false };
     // The ring that marks the control the pad (or the keyboard) is on: keyboard focus alone is invisible on the
     // page's custom-styled controls, so pad users could not see which row the stick had reached (the Windows
@@ -52,6 +58,10 @@ sealed class MainWindow : Window
     long padRepeatAt;
     bool busy;
     bool buildComplete;
+    bool packing;
+    bool packInitialized;
+    string packBase = "", packUpdate = "", packDlc = "", packOutput = "";
+    bool packCompress;
 
     static TextBlock Text(string text, double size = 15, string color = "#F0ECFF") => new()
     {
@@ -80,7 +90,7 @@ sealed class MainWindow : Window
         catch { state = new UserState(); }
         Title = "PokiNative Launcher";
         Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://KarPur-Launcher-Linux/Assets/icon-" + (Scarlet() ? "scarlet" : "violet") + ".png")));
-        Width = 1120; Height = 820; MinWidth = 780; MinHeight = 650;
+        Width = 1280; Height = 800; MinWidth = 780; MinHeight = 650;
         Background = Brush.Parse("#14121F");
         status.MaxHeight = 52;
         FontFamily = new FontFamily("DejaVu Sans, sans-serif");
@@ -98,7 +108,7 @@ sealed class MainWindow : Window
         sidebar.Children.Add(new Border { Height = 26 });
         foreach (var (title, render) in new (string, Action)[] {
             ("Home", Home), ("Setup", Setup), ("Settings", Settings), ("Controls", Controls),
-            ("Saves", Saves), ("Update", UpdatePage), ("Logs", Logs) })
+            ("Saves", Saves), ("Update", UpdatePage), ("Logs", Logs), ("Tools", Tools) })
         {
             int index = navigation.Count;
             var button = new Button { Content = title, HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -119,7 +129,11 @@ sealed class MainWindow : Window
         padCursor.BorderBrush = Brush.Parse(Scarlet() ? "#E26077" : "#9C75F4");
         AddHandler(Control.GotFocusEvent, (_, e) => TrackPadCursor(e.Source as Control));
         var root = new Grid { ColumnDefinitions = new ColumnDefinitions("238,*"), RowDefinitions = new RowDefinitions("*,Auto") };
-        root.Children.Add(new Border { Background = Brush.Parse("#1B1728"), Child = sidebar });
+        root.Children.Add(new Border { Background = Brush.Parse("#1B1728"), Child = new ScrollViewer
+        {
+            Content = sidebar, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        } });
         contentScroll.Content = page;
         contentScroll.Margin = new Thickness(32, 30, 32, 20);
         contentScroll.HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled;
@@ -127,11 +141,18 @@ sealed class MainWindow : Window
         Grid.SetColumn(padLayer, 1); root.Children.Add(padLayer);   // above the content, not hit-testable
         padLayer.Children.Add(padCursor);
         cancel.Click += (_, _) => buildCancellation?.Cancel();
-        var footer = Stack(progress, status, cancel);
+        var statusRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+        statusRow.Children.Add(status);
+        elapsedStatus.HorizontalAlignment = HorizontalAlignment.Right;
+        statusRow.Children.Add(elapsedStatus);
+        Grid.SetColumn(elapsedStatus, 1);
+        var footer = Stack(progress, statusRow, cancel);
         footer.Margin = new Thickness(270, 12, 32, 20);
         Grid.SetRow(footer, 1); Grid.SetColumnSpan(footer, 2); root.Children.Add(footer);
         Content = root;
-        Closing += (_, e) => { if (busy) { e.Cancel = true; Report("Cancel the build and wait for it to stop before closing the launcher."); } };
+        Closing += (_, e) => { if (busy) { e.Cancel = true; Report(packing
+            ? "Wait for NUP packing to finish before closing the launcher."
+            : "Cancel the build and wait for it to stop before closing the launcher."); } };
         Closing += (_, e) =>
         {
             if (e.Cancel) return;
@@ -170,9 +191,9 @@ sealed class MainWindow : Window
                 Install.BuiltWith(state.Target) == Program.GameBuildRevision) return;
             string extension = Path.GetExtension(state.Base);
             bool nup = extension.Equals(".nup", StringComparison.OrdinalIgnoreCase);
-            if (!File.Exists(state.Base) || (!nup && !File.Exists(state.Update)) || !File.Exists(state.Keys) ||
-                ((nup || extension.Equals(".nsp", StringComparison.OrdinalIgnoreCase)) &&
-                 !Directory.Exists(state.Firmware)))
+            if (!File.Exists(state.Base) || (!nup && !File.Exists(state.Update)) ||
+                ((state.Keys.Length > 0 || Install.KeysNeeded(state.Base, state.Dlc, state.Firmware)) && !File.Exists(state.Keys)) ||
+                (state.Firmware.Length > 0 && !Install.FirmwareFound(state.Firmware)))
             {
                 Setup();
                 Report("This launcher has updated game files. Select your game files in Setup and choose Install / update / repair.");
@@ -188,7 +209,7 @@ sealed class MainWindow : Window
         if (smoke) Opened += async (_, _) =>
         {
             foreach (var (name, show) in new (string, Action)[] { ("home", Home), ("setup", Setup),
-                ("settings", Settings), ("controls", Controls), ("update", UpdatePage), ("saves", Saves),
+                ("settings", Settings), ("controls", Controls), ("update", UpdatePage), ("saves", Saves), ("tools", Tools),
                 ("complete", () => { buildComplete = true; progress.IsVisible = false; Logs(); }) })
             {
                 show();
@@ -396,11 +417,12 @@ sealed class MainWindow : Window
         if ((pressed & LinuxGamepad.ConfirmButton) == 0 || focus == null) return;
         switch (focus)
         {
-            case Button button when button.IsEffectivelyEnabled:
-                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                break;
+            // CheckBox derives from Button, so its own case must stand first: a Click event alone toggles nothing.
             case CheckBox check when check.IsEffectivelyEnabled:
                 check.IsChecked = check.IsChecked != true;
+                break;
+            case Button button when button.IsEffectivelyEnabled:
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 break;
             case ComboBox combo when combo.IsEffectivelyEnabled:
                 combo.IsDropDownOpen = true;
@@ -511,14 +533,30 @@ sealed class MainWindow : Window
         var hero = new Border { Height = 315, CornerRadius = new CornerRadius(16), ClipToBounds = true, Child = heroBody };
         var content = Stack(hero);
         content.Children.Add(Text("Controller: use the D-pad or left stick to move, the confirm button to select, and Start to launch.", 12, "#B9AECF"));
+        var helpLinks = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
+        foreach (var (label, url) in new (string Label, string Url)[]
+        {
+            ("Requirements", RequirementsUrl),
+            ("Troubleshooting", TroubleshootingUrl),
+            ("Open GitHub issues", IssuesListUrl),
+            ("Contribute on GitHub", PullRequestsUrl),
+        })
+        {
+            var link = Action(label, () => { Install.Open(url); return Task.CompletedTask; });
+            link.Margin = new Thickness(0, 0, 10, 4);
+            helpLinks.Children.Add(link);
+        }
+        var help = new StackPanel { Spacing = 10 };
+        help.Children.Add(Text("Quick help", 19));
+        help.Children.Add(Text(
+            "Linux is experimental. Build from your own Scarlet or Violet files with update 4.0.0 (prod.keys are " +
+            "needed except for a .nup alone). An x86-64 Linux PC with glibc 2.38+, a current Vulkan 1.3 driver, and " +
+            "about 30 GB free to build are required; 16 GB RAM is recommended.", 14, "#C1B7D1"));
+        help.Children.Add(helpLinks);
         content.Children.Add(new Border
         {
-            Background = Brush.Parse("#352735"), BorderBrush = Brush.Parse("#D78C89"), BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(14), Padding = new Thickness(20),
-            Child = Stack(Text("Experimental Linux / Steam Deck release", 19, "#FFD3D0"),
-                Text("Missing trees, disappearing scenery and performance problems are still being investigated. Linux and Vulkan contributors: please report what you see, include your device and graphics driver, and share logs if you can. Pull requests are welcome.", 14, "#F1DAE5"),
-                Action("Report an issue on GitHub", () => { Install.Open(IssuesUrl); return Task.CompletedTask; }),
-                Action("Contribute on GitHub", () => { Install.Open(PullRequestsUrl); return Task.CompletedTask; }))
+            Background = Brush.Parse("#211E32"), CornerRadius = new CornerRadius(14), Padding = new Thickness(16),
+            Child = help,
         });
         Control? team = TeamCards();
         if (team != null) content.Children.Add(team);
@@ -600,10 +638,10 @@ sealed class MainWindow : Window
             catch (IOException e) { Report(e.Message); }
             catch (UnauthorizedAccessException e) { Report(e.Message); }
         };
-        var browse = Action("Browse …", async () =>
+        async Task Browse(bool chooseFolder)
         {
             string? path;
-            if (folder)
+            if (chooseFolder)
             {
                 var selected = await StorageProvider.OpenFolderPickerAsync(new() { Title = title, AllowMultiple = false });
                 path = selected.FirstOrDefault()?.Path.LocalPath;
@@ -615,9 +653,19 @@ sealed class MainWindow : Window
                 path = selected.FirstOrDefault()?.Path.LocalPath;
             }
             if (path != null) { box.Text = path; save(path); state.Save(); }
-        });
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10 };
-        row.Children.Add(box); Grid.SetColumn(browse, 1); row.Children.Add(browse);
+        }
+        bool folderAndZip = folder && extensions.Length > 0;
+        var browse = Action(folderAndZip ? "Folder…" : "Browse …", () => Browse(folder));
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions(folderAndZip ? "*,Auto,Auto" : "*,Auto"), ColumnSpacing = 10 };
+        row.Children.Add(box);
+        Grid.SetColumn(browse, 1);
+        row.Children.Add(browse);
+        if (folderAndZip)
+        {
+            var zip = Action("ZIP…", () => Browse(false));
+            Grid.SetColumn(zip, 2);
+            row.Children.Add(zip);
+        }
         return Stack(Text(title, 13, "#C1B7D1"), row);
     }
     void Setup()
@@ -630,8 +678,8 @@ sealed class MainWindow : Window
             Card(Stack(Text("Your game files", 20),
                 Pick("base", "Base game (.xci, .nsp, or .nup)", state.Base, false, v => state.Base = v, "xci", "nsp", "nup"),
                 Pick("update", "Update (.nsp; required unless using .nup)", state.Update, false, v => state.Update = v, "nsp"),
-                Pick("keys", "Your console's prod.keys", state.Keys, false, v => state.Keys = v, "keys"),
-                Pick("firmware", "Firmware folder (required for NSP or NUP)", state.Firmware, true, v => state.Firmware = v),
+                Pick("keys", "Your console's prod.keys (not needed for a .nup alone)", state.Keys, false, v => state.Keys = v, "keys"),
+                Pick("firmware", "Firmware folder or .zip (optional; without it NSP or NUP use free fonts, no button icons)", state.Firmware, true, v => state.Firmware = v, "zip"),
                 Pick("dlc", "DLC (.nsp, optional)", state.Dlc, false, v => state.Dlc = v, "nsp"))),
             Card(Stack(Text("Ready to build", 20),
                 Text("The AppImage includes the compiler, Python, and required development files. Select your own game files and allow at least 30 GB of free disk space. The first build can take a while.", 14, "#C1B7D1"))),
@@ -642,6 +690,142 @@ sealed class MainWindow : Window
                 Text("Remove generated code, compiler files, and build-only source files. The game, game data, settings, saves, and shader caches stay.", 14, "#C1B7D1"),
                 Action("Clean setup files", ConfirmCleanupBuildFiles))));
         Page("Setup", "Build your game on Linux", sections.ToArray());
+    }
+
+    void Tools()
+    {
+        SelectNavigation(7);
+        packFields.Clear();
+        if (!packInitialized)
+        {
+            packBase = state.Base;
+            packUpdate = state.Update;
+            packDlc = state.Dlc;
+            packInitialized = true;
+        }
+        Control FileRow(string title, string initial, bool output, Action<string> save, out TextBox box, params string[] extensions)
+        {
+            var input = new TextBox { Text = initial, Watermark = title, IsEnabled = !busy, MinWidth = 100 };
+            box = input;
+            packFields.Add(input);
+            input.TextChanged += (_, _) => save(input.Text ?? "");
+            var browse = Action("Browse …", async () =>
+            {
+                string? path;
+                if (output)
+                {
+                    var selected = await StorageProvider.SaveFilePickerAsync(new()
+                    {
+                        Title = title, SuggestedFileName = "game.nup", DefaultExtension = "nup",
+                        FileTypeChoices = [new(title) { Patterns = ["*.nup"] }],
+                    });
+                    path = selected?.Path.LocalPath;
+                }
+                else
+                {
+                    var selected = await StorageProvider.OpenFilePickerAsync(new()
+                    {
+                        Title = title, AllowMultiple = false,
+                        FileTypeFilter = [new(title) { Patterns = extensions.Select(e => "*." + e).ToArray() }],
+                    });
+                    path = selected.FirstOrDefault()?.Path.LocalPath;
+                }
+                if (path != null) input.Text = path;
+            });
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10 };
+            row.Children.Add(input);
+            Grid.SetColumn(browse, 1);
+            row.Children.Add(browse);
+            return Stack(Text(title, 13, "#C1B7D1"), row);
+        }
+
+        var baseRow = FileRow("Base game (.xci or .nsp)", packBase, false, value => packBase = value, out var baseBox, "xci", "nsp");
+        var updateRow = FileRow("Update (.nsp)", packUpdate, false, value => packUpdate = value, out var updateBox, "nsp");
+        var dlcRow = FileRow("DLC (.nsp, optional)", packDlc, false, value => packDlc = value, out var dlcBox, "nsp");
+        var outputRow = FileRow("Output NUP", packOutput, true, value => packOutput = value, out var outputBox, "nup");
+        var compress = new CheckBox { Content = "Compress with zstd", IsChecked = packCompress, IsEnabled = !busy };
+        compress.IsCheckedChanged += (_, _) => packCompress = compress.IsChecked == true;
+        packFields.Add(compress);
+        if (packLog.Parent is Border old) old.Child = null;
+        Page("Tools", "Pack a standard NUP archive",
+            Card(Stack(Text("Pack NUP", 20),
+                Text("Uses the installation folder and prod.keys selected in Setup. Packing needs substantial free space and can take a long time.", 14, "#C1B7D1"),
+                baseRow, updateRow, dlcRow, outputRow, compress,
+                Action("Pack NUP", () => PackNup(baseBox.Text?.Trim() ?? "", updateBox.Text?.Trim() ?? "",
+                    dlcBox.Text?.Trim() ?? "", outputBox.Text?.Trim() ?? "", compress.IsChecked == true), true))),
+            Card(packLog));
+    }
+
+    async Task PackNup(string basePath, string update, string dlc, string output, bool compress)
+    {
+        if (busy) return;
+        string? problem = NupPacking.Validate(state.Target, basePath, update, dlc, state.Keys, output);
+        if (problem != null) throw new IOException(problem);
+        string root = Path.GetFullPath(state.Target);
+        basePath = Path.GetFullPath(basePath);
+        update = Path.GetFullPath(update);
+        if (dlc.Length > 0) dlc = Path.GetFullPath(dlc);
+        output = Path.GetFullPath(output);
+        string keys = Path.GetFullPath(state.Keys);
+        var args = NupPacking.Arguments(output, basePath, update, dlc, keys, compress);
+        var elapsedWatch = Stopwatch.StartNew();
+        var elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        void UpdateElapsed() => elapsedStatus.Text = $"Elapsed: {FormatElapsed(elapsedWatch.Elapsed)}";
+        elapsedTimer.Tick += (_, _) => UpdateElapsed();
+        UpdateElapsed();
+        elapsedTimer.Start();
+        busy = true;
+        packing = true;
+        foreach (Control c in operations) c.IsEnabled = false;
+        foreach (Control c in packFields) c.IsEnabled = false;
+        foreach (TextBox c in inputs.Values) c.IsEnabled = false;
+        progress.IsVisible = true;
+        progress.IsIndeterminate = true;
+        packLog.Text = "";
+        void PackLine(string line)
+        {
+            packLog.Text += line + Environment.NewLine;
+            packLog.CaretIndex = packLog.Text.Length;
+            AppendLog(line);
+            if (NupPacking.Stage(line) is string stage) status.Text = stage;
+        }
+        status.Text = "Starting NUP packing...";
+        PackLine("Starting NUP packing...");
+        try
+        {
+            await Install.Run(Install.Python(root), args, root,
+                line => Dispatcher.UIThread.Invoke(() => PackLine(line)), CancellationToken.None);
+            PackLine("NUP packing completed successfully.");
+            status.Text = "NUP packed successfully.";
+            string logPath = Path.ChangeExtension(output, ".log");
+            try
+            {
+                using var file = new FileStream(logPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+                using var writer = new StreamWriter(file);
+                await writer.WriteAsync(packLog.Text);
+                PackLine("Log saved to: " + logPath);
+            }
+            catch (IOException e) { PackLine("NUP created, but the log could not be saved: " + e.Message); }
+            catch (UnauthorizedAccessException e) { PackLine("NUP created, but the log could not be saved: " + e.Message); }
+        }
+        catch (Exception e)
+        {
+            PackLine("NUP packing failed: " + e.Message);
+            status.Text = "NUP packing failed. See the packing log for details.";
+        }
+        finally
+        {
+            elapsedTimer.Stop();
+            elapsedWatch.Stop();
+            UpdateElapsed();
+            busy = false;
+            packing = false;
+            foreach (Control c in operations) c.IsEnabled = true;
+            foreach (Control c in packFields) c.IsEnabled = true;
+            foreach (TextBox c in inputs.Values) c.IsEnabled = true;
+            progress.IsVisible = false;
+            progress.IsIndeterminate = false;
+        }
     }
 
     async Task ConfirmCleanupBuildFiles()
@@ -693,16 +877,23 @@ sealed class MainWindow : Window
         }
         string baseExtension = Path.GetExtension(state.Base);
         bool nup = baseExtension.Equals(".nup", StringComparison.OrdinalIgnoreCase);
-        bool nsp = baseExtension.Equals(".nsp", StringComparison.OrdinalIgnoreCase);
-        if (!File.Exists(state.Base) || (!nup && !File.Exists(state.Update)) || !File.Exists(state.Keys))
-            throw new IOException("Select the base game, its update unless it is a NUP package, and prod.keys.");
+        // A NUP alone is unencrypted and needs no prod.keys; a typed path must still exist.
+        if (!File.Exists(state.Base) || (!nup && !File.Exists(state.Update)) ||
+            ((state.Keys.Length > 0 || Install.KeysNeeded(state.Base, state.Dlc, state.Firmware)) && !File.Exists(state.Keys)))
+            throw new IOException("Select the base game, its update unless it is a NUP package, and prod.keys " +
+                                  "(a .nup needs them only with a DLC or a firmware).");
         if (nup && state.Update.Length > 0)
             throw new IOException("The NUP package already supplies the game update. Clear the separate update field.");
-        if ((nsp || nup) &&
-            !Directory.Exists(state.Firmware))
-            throw new IOException("An NSP or NUP base game needs your console's firmware folder for shared fonts. Choose it in Setup.");
+        if (state.Firmware.Length > 0 && !Install.FirmwareFound(state.Firmware))
+            throw new IOException("The firmware folder or .zip was not found. Leave it empty to use the free fallback fonts.");
         if (string.IsNullOrWhiteSpace(state.Target)) throw new IOException("Choose an installation folder.");
         state.Save();
+        var elapsedWatch = Stopwatch.StartNew();
+        var elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        void UpdateElapsed() => elapsedStatus.Text = $"Elapsed: {FormatElapsed(elapsedWatch.Elapsed)}";
+        elapsedTimer.Tick += (_, _) => UpdateElapsed();
+        UpdateElapsed();
+        elapsedTimer.Start();
         busy = true;
         foreach (Control c in operations) c.IsEnabled = false;
         foreach (TextBox c in inputs.Values) c.IsEnabled = false;
@@ -711,18 +902,31 @@ sealed class MainWindow : Window
         progress.IsVisible = true;
         progress.IsIndeterminate = true;
         Logs();
+        string runOutcome = "failed";
         try
         {
             await Task.Run(() => Install.Build(state, s => Dispatcher.UIThread.Post(() => Report(s)), buildCancellation.Token));
             await Dispatcher.UIThread.InvokeAsync(() => { }); // drain queued build messages before showing the final state
+            var installWatch = Stopwatch.StartNew();
+            string installOutcome = "completed";
             try
             {
                 byte[] icon = EditionIcon();
                 string? installed = await Task.Run(() => Install.PinLauncher(state.Target, icon));
-                if (installed != null) Report("Launcher shortcut created: " + installed);
+                if (installed != null) Report("Launcher and direct game shortcuts created: " + installed);
             }
-            catch (Exception e) { Report("Game built, but launcher shortcut could not be created: " + e.Message); }
+            catch (Exception e)
+            {
+                installOutcome = "failed";
+                Report("Game built, but launcher shortcut could not be created: " + e.Message);
+            }
+            finally
+            {
+                installWatch.Stop();
+                Install.WriteTiming(state.Target, "launcher_install", installWatch.ElapsedMilliseconds, installOutcome, Report);
+            }
             buildComplete = true;
+            runOutcome = "completed";
             ApplyEdition();
             Report("Build complete. PokiNative is ready to play.");
             progress.Value = 100;
@@ -732,6 +936,11 @@ sealed class MainWindow : Window
         catch (OperationCanceledException) { Report("Build cancelled. The next run resumes after completed steps."); }
         finally
         {
+            elapsedTimer.Stop();
+            elapsedWatch.Stop();
+            UpdateElapsed();
+            string outcome = buildCancellation.IsCancellationRequested ? "cancelled" : runOutcome;
+            Install.WriteTiming(state.Target, "launcher_total", elapsedWatch.ElapsedMilliseconds, outcome, Report);
             busy = false;
             foreach (Control c in operations) c.IsEnabled = true;
             cancel.IsVisible = false;
@@ -741,19 +950,35 @@ sealed class MainWindow : Window
         }
     }
 
+    internal static string? MatchChoice(IEnumerable<string> choices, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        string normalized = NormalizeOptionValue(value);
+        return choices.FirstOrDefault(choice => NormalizeOptionValue(choice) == normalized);
+    }
+
+    static string NormalizeOptionValue(string value) =>
+        string.Concat(value.Where(c => !char.IsWhiteSpace(c))).Replace('×', 'x').ToLowerInvariant();
+
+    internal static string FormatElapsed(TimeSpan elapsed) =>
+        $"{(long)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
+
     void Settings()
     {
         var ini = new Ini(Path.Combine(state.Target, "build", "game", "karpur.ini"));
-        ComboBox Choice(string[] choices, string value) => new() { ItemsSource = choices, SelectedItem = choices.Contains(value) ? value : choices[0], HorizontalAlignment = HorizontalAlignment.Stretch };
+        ComboBox Choice(string[] choices, string value) => new() { ItemsSource = choices, SelectedItem = MatchChoice(choices, value) ?? choices[0], HorizontalAlignment = HorizontalAlignment.Stretch };
         var fps = Choice(["30", "40", "45", "60", "90", "120", "144", "display"], ini.Get("fps_limit") ?? "60");
         var size = Choice(["800x450", "854x480", "960x720", "1080x1920", "1200x800", "1280x720", "1280x800",
             "1440x1080", "1600x900", "1620x1080", "1920x1080", "1920x1200", "2560x1080", "2560x1440",
             "3440x1440", "3840x2160", "5120x1440"], ini.Get("window_size") ?? "1280x800");
         bool renderScaleAvailable = File.Exists(Path.Combine(state.Target, "build", "svhost_supported.txt")) &&
             File.ReadAllText(Path.Combine(state.Target, "build", "svhost_supported.txt")).Trim() == "1";
-        var renderScale = Choice(["800x450", "854x480", "1280x720", "1920x1080", "2560x1440", "3840x2160",
-            "2560x1080", "3440x1440", "5120x1440", "1440x1080", "1620x1080", "1920x1200", "1080x1920"],
-            ini.Get("output_res") ?? "1920x1080");
+        // The game renders only these sizes when svhost is on (runtime/resolution.c sv_host_decide): a saved size
+        // outside the list black-screens it, so a stale or device-profile value falls back to the game's own 1080p.
+        string[] renderChoices = ["800x450", "854x480", "1280x720", "1920x1080", "2560x1440", "3840x2160",
+            "2560x1080", "3440x1440", "5120x1440", "1440x1080", "1620x1080", "1920x1200", "1080x1920"];
+        string savedOutput = ini.Get("output_res") ?? "1920x1080";
+        var renderScale = Choice(renderChoices, renderChoices.Contains(savedOutput) ? savedOutput : "1920x1080");
         renderScale.IsEnabled = renderScaleAvailable;
         var scale = Choice(["fsr", "bilinear"], ini.Get("upscaler") ?? "fsr");
         var shadow = Choice(["0", "2048", "3072", "4096", "off"], ini.Get("shadow_res") ?? "0");
@@ -769,8 +994,30 @@ sealed class MainWindow : Window
         var pokemonDetail = Choice(["Game (10 m)", "20 m", "40 m", "60 m", "80 m"], "Game (10 m)");
         peopleDetail.SelectedIndex = Math.Max(0, Array.IndexOf(peopleLevels, Capped("people_detail", 10, "1")));
         pokemonDetail.SelectedIndex = Math.Max(0, Array.IndexOf(pokemonLevels, Capped("pokemon_detail", 8, "1")));
-        var stutter = Choice(["off", "standard", "aggressive"], ini.Get("core_lazy") == "1" ? "aggressive" : ini.Get("acquire_ahead") == "1" ? "standard" : "off");
-        var runAhead = Choice(["0", "1", "2", "3"], ini.Get("run_ahead") ?? "2");
+        var performancePreset = Choice(PerformancePresets.Names, "Balanced");
+        string lazy = ini.Get("core_lazy") ?? "1";
+        string ahead = ini.Get("acquire_ahead") ?? "1";
+        var stutter = Choice(["off", "standard", "aggressive"],
+            lazy != "0" ? "aggressive" : ahead != "0" ? "standard" : "off");
+        var runAhead = Choice(["0", "1", "2", "3"], ini.Get("run_ahead") ?? "1");
+        void ApplyPerformancePreset()
+        {
+            PerformancePresetSettings values = PerformancePresets.Get((string)performancePreset.SelectedItem!);
+            shadow.SelectedItem = values.ShadowResolution;
+            ao.SelectedItem = values.AmbientOcclusion;
+            indirectLight.SelectedItem = values.IndirectLight;
+            population.SelectedItem = values.Population;
+            peopleShown.SelectedItem = values.PeopleShown;
+            peopleDetail.SelectedIndex = Array.IndexOf(peopleLevels, values.PeopleDetail);
+            pokemonDetail.SelectedIndex = Array.IndexOf(pokemonLevels, values.PokemonDetail);
+            stutter.SelectedItem = values.StutterReduction;
+            runAhead.SelectedItem = values.RunAhead;
+            Report((string)performancePreset.SelectedItem! + " preset selected. Click Save settings to apply it.");
+        }
+        bool gameInstalled = File.Exists(Install.Game(state.Target));
+        performancePreset.IsEnabled = gameInstalled;
+        var applyPresetButton = Action("Apply preset", () => { ApplyPerformancePreset(); return Task.CompletedTask; });
+        applyPresetButton.IsEnabled = gameInstalled;
         var replayAsync = new CheckBox { Content = "Replay command buffers on a second thread",
             IsChecked = (ini.Get("replay_async") ?? (OperatingSystem.IsWindows() ? "1" : "0")) == "1" };
         var present = Choice(["mailbox", "fifo", "immediate"], ini.Get("vk_present") ?? "mailbox");
@@ -798,6 +1045,11 @@ sealed class MainWindow : Window
             IsChecked = ini.Get("fsr2_out") == "window", IsEnabled = fsr2.IsChecked == true };
         fsr2.IsCheckedChanged += (_, _) => fsr2Window.IsEnabled = fsr2.IsChecked == true;
         Page("Settings", "Display and performance", Card(Stack(
+            Text("Performance preset", 14), performancePreset,
+            applyPresetButton,
+            Text("Presets adjust shadows, lighting, population, model detail, stutter reduction and run-ahead. " +
+                "Resolution, upscaling, FPS and frame generation stay unchanged; click Save settings to apply. " +
+                "Quality may reduce performance or increase memory use.", 13, "#B9AECF"),
             Text("FPS limit", 14), fps, Text("Window size (windowed mode)", 14), size,
             Text("Fullscreen uses the monitor size; Render scale remains independent.", 13, "#B9AECF"),
             Text("Render scale", 14), renderScale,
@@ -858,15 +1110,17 @@ sealed class MainWindow : Window
             void SelectProbe(ComboBox c, string key, string[] choices)
             {
                 if (!c.IsEnabled || !map.TryGetValue(key, out var f) || f.Value == "" || f.Source is not ("profile" or "default")) return;
-                c.ItemsSource = choices.Contains(f.Value) ? choices : choices.Append(f.Value).ToArray();
-                c.SelectedItem = f.Value;
+                string selected = MatchChoice(choices, f.Value) ?? f.Value;
+                c.ItemsSource = choices.Any(choice => NormalizeOptionValue(choice) == NormalizeOptionValue(f.Value))
+                    ? choices : choices.Append(f.Value).ToArray();
+                c.SelectedItem = selected;
             }
             SelectProbe(fps, "FPS_LIMIT", ["30", "40", "45", "60", "90", "120", "144", "display"]);
             SelectProbe(size, "WINDOW_SIZE", ["800x450", "854x480", "960x720", "1080x1920", "1200x800", "1280x720", "1280x800",
                 "1440x1080", "1600x900", "1620x1080", "1920x1080", "1920x1200", "2560x1080", "2560x1440",
                 "3440x1440", "3840x2160", "5120x1440"]);
-            SelectProbe(renderScale, "OUTPUT_RES", ["800x450", "854x480", "1280x720", "1920x1080", "2560x1440", "3840x2160",
-                "2560x1080", "3440x1440", "5120x1440", "1440x1080", "1620x1080", "1920x1200", "1080x1920"]);
+            // The render scale is deliberately not re-selected: a device profile may ship a size the svhost path
+            // cannot render (the Deck's 1280x800), and saving that would black-screen the game.
             SelectProbe(scale, "UPSCALER", ["fsr", "bilinear"]);
             SelectProbe(present, "VK_PRESENT", ["mailbox", "fifo", "immediate"]);
             SelectProbe(overlay, "PERF_OVERLAY", ["off", "fps", "full"]);
@@ -1010,6 +1264,12 @@ sealed class MainWindow : Window
     }
     void UpdatePage()
     {
+        if (Program.FromRecompLauncher)
+        {
+            Page("Update", "Launcher updates", Card(Stack(Text("Installed launcher: " + Program.DisplayVersion, 20),
+                Text("RecompLauncher keeps PokiNative up to date.", 16, "#C1B7D1"))));
+            return;
+        }
         var result = Text("Checking GitHub for a Linux release …", 16, "#C1B7D1");
         var actions = new StackPanel { Spacing = 12 };
         Page("Update", "Launcher updates",
@@ -1065,22 +1325,26 @@ sealed class MainWindow : Window
         if (buildComplete)
             Page("Logs", "Installation complete",
                 Card(Stack(Text("✓  Ready to play", 24, "#8CE3B5"),
-                    Text("The game and launcher are installed. Use Play in Home or the PokiNative Launcher shortcut.", 14, "#C1B7D1"),
+                    Text("The game and launcher are installed. Use Play in Home or the PokiNative (Direct) shortcut to start the game without opening the launcher.", 14, "#C1B7D1"),
                     Action("Play now", () => { ProcessGame(); return Task.CompletedTask; }, true))),
                 Card(details));
         else Page("Logs", "Current activity", Card(details));
     }
     void Report(string message)
     {
-        if (!message.StartsWith("PERCENT ") && !message.StartsWith("DONE "))
+        if (!message.StartsWith("PERCENT ") && !message.StartsWith("DONE ") && !message.StartsWith("TIMING "))
             status.Text = message.StartsWith("LOG ") ? message[4..] : message;
+        AppendLog(message);
+        if (message.StartsWith("PERCENT ") && int.TryParse(message[8..], out int pct))
+        { progress.IsIndeterminate = false; progress.Value = Math.Clamp(pct, 0, 100); }
+        if (message.StartsWith("STEP ")) progress.IsIndeterminate = true;
+    }
+    void AppendLog(string message)
+    {
         log.Add(message);
         if (log.Count > 600) log.RemoveRange(0, log.Count - 600);
         details.Text = string.Join(Environment.NewLine, log);
         details.CaretIndex = details.Text.Length;
-        if (message.StartsWith("PERCENT ") && int.TryParse(message[8..], out int pct))
-        { progress.IsIndeterminate = false; progress.Value = Math.Clamp(pct, 0, 100); }
-        if (message.StartsWith("STEP ")) progress.IsIndeterminate = true;
     }
 }
 

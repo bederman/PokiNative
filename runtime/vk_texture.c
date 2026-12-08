@@ -653,9 +653,188 @@ static void astc_check(const Tex *e, const uint8_t *raw, const VkAstcRegion *ar,
                (unsigned long long)n_texels, (unsigned long long)n_diff_tex);
 }
 
+// ---- TOTK_TEX_UNPACK_THREADS (0 = off): the per-region unpacking of one upload - the deswizzle into the staging
+// buffer, then the ASTC decode or the RGB expansion - spread over a persistent pool, the pattern of
+// astc_decode_ldr_mt (tex_astc_mt.c). The caller takes part and returns when every region is done; recording, staging
+// allocation and the perf counters stay on the caller's thread. Regions write disjoint staging ranges, the
+// deswizzle and the expansions only read the texture's memory and their own temporaries.
+// TOTK_TEX_UNPACK_CHECK=1 runs the serial path into a scratch copy first and compares every region - the proof that
+// the pool produces the same bytes.
+static volatile int32_t n_bad, n_undecoded, n_check_bad;
+static struct {
+    PlatOnce once;
+    PlatMutex busy;                    // held by the caller for the whole upload
+    PlatMutex lock;
+    PlatCond work, done;
+    int threads;                       // workers, the caller not counted
+    uint64_t gen;
+    int active;
+    // the current upload (written by the caller before gen is bumped)
+    Tex *e;
+    const tex_t *t;
+    const nvn_texdesc *d;
+    VkBufferImageCopy *rg;
+    VkAstcRegion *ar;
+    uint8_t *stg;
+    int astc, agpu, rgb, bpb;
+    uint32_t bw, bh;
+    volatile int32_t next, n;
+} UP = {PLAT_ONCE_INIT, .lock = PLAT_MUTEX_INIT, .work = PLAT_COND_INIT, .done = PLAT_COND_INIT};
+
+// The per-region body of upload(), on the workers and on the caller: deswizzle the level/layer into base (the
+// staging copy, or the CHECK scratch), then decode or expand in place, exactly as the serial loop did.
+static void unpack_region(int k, uint8_t *base) {
+    const nvn_texdesc *d = UP.d;
+    uint32_t w = UP.rg[k].imageExtent.width, h = UP.rg[k].imageExtent.height, sl = UP.rg[k].imageExtent.depth;
+    uint32_t lv = UP.rg[k].imageSubresource.mipLevel, ly = UP.rg[k].imageSubresource.baseArrayLayer;
+    uint32_t rb = (w + UP.bw - 1) / UP.bw * (uint32_t)UP.bpb, rows = (h + UP.bh - 1) / UP.bh;
+    size_t raw = (size_t)rb * rows * sl;
+    uint8_t *dst = base + UP.rg[k].bufferOffset, *tmp = (UP.astc && !UP.agpu) || UP.rgb ? malloc(raw) : NULL;
+    if (nvn_deswizzle(d, lv, ly, UP.t->mem, tmp ? tmp : dst, rb)) {
+        log_limited(&n_bad, "texture %#llx fmt %#x target %d: level %u layer %u has no CPU layout; uploaded as zeros",
+                    (unsigned long long)UP.e->pub.addr, d->format, d->target, lv, ly);
+        memset(tmp ? tmp : dst, 0, raw);
+    }
+    if (UP.agpu) {
+        UP.ar[k] = (VkAstcRegion){.src = UP.rg[k].bufferOffset, .w = w, .h = h, .slices = sl, .level = lv, .layer = ly};
+    } else if (UP.astc) {
+        uint64_t a0 = perf_begin();
+        for (uint32_t z = 0; z < sl; z++)
+            astc_decode_ldr_mt(tmp + (size_t)z * rb * rows, w, h, UP.e->f.astc_bw, UP.e->f.astc_bh, UP.e->f.astc_srgb,
+                               dst + (size_t)z * w * h * 4);
+        perf_end(PERF_ASTC, a0);
+        UP.rg[k].bufferRowLength = w, UP.rg[k].bufferImageHeight = h;
+    } else if (UP.rgb) {
+        expand_rgb(d->format, tmp, dst, (size_t)w * h * sl);
+        UP.rg[k].bufferRowLength = w, UP.rg[k].bufferImageHeight = h;
+    } else {
+        UP.rg[k].bufferRowLength = rb / (uint32_t)UP.bpb * (uint32_t)UP.bw, UP.rg[k].bufferImageHeight = rows * (uint32_t)UP.bh;
+    }
+    free(tmp);
+}
+
+static void texup_worker(void *arg) {
+    (void)arg;
+    uint64_t seen = 0;
+    plat_mutex_lock(&UP.lock);
+    for (;;) {
+        while (UP.gen == seen) plat_cond_wait(&UP.work, &UP.lock);
+        seen = UP.gen;
+        plat_mutex_unlock(&UP.lock);
+        for (;;) {
+            int32_t i = plat_xadd32(&UP.next, 1);
+            if (i >= UP.n) break;
+            unpack_region((int)i, UP.stg);
+        }
+        plat_mutex_lock(&UP.lock);
+        if (!--UP.active) plat_cond_broadcast(&UP.done);
+    }
+}
+
+// TOTK_TEX_UNPACK_THREADS workers, spawned once at the first upload big enough to pool; 0 leaves the serial path.
+static void texup_init(void *param) {
+    (void)param;
+    int want = cfg_int("TOTK_TEX_UNPACK_THREADS");
+    if (want > 8) want = 8;
+    for (int i = 0; i < want; i++) {
+        if (!plat_thread_spawn(texup_worker, NULL, "texup", 0)) break;
+        UP.threads++;
+    }
+    if (UP.threads) rt_log("vk_texture: %d texture unpack workers", UP.threads);
+}
+
+// --probe-texup: the in-container exercise for the pooled unpack - synthesized block-linear storages, unpacked once
+// serially (the reference) and once through the worker pool, then compared region by region. Needs no Vulkan device
+// and no game files. TOTK_TEX_UNPACK_THREADS is forced to 4 unless the environment already sets it; with 0 the probe
+// reports that the pool did not run (exit 2). The CHECK path inside upload() is proven the same way in a game run
+// (TOTK_TEX_UNPACK_CHECK=1); this probe is the standing proof that the pool produces the serial bytes.
+static const struct { int format; uint32_t w, h; unsigned levels; } texup_cases[] = {
+    {0x25, 256, 256, 9},   // RGBA8, full mip chain: the common case
+    {0x48, 160, 160, 8},   // BC3: block-compressed rows (bpb 16, 4x4 blocks)
+    {0x25, 320, 200, 5},   // RGBA8, not a power of two
+};
+
+int probe_texup(void) {
+    cfg_init();
+    if (!cfg_from_env("TOTK_TEX_UNPACK_THREADS") && !cfg_get("TOTK_TEX_UNPACK_THREADS"))
+        cfg_set("TOTK_TEX_UNPACK_THREADS", "4");
+    unsigned regions = 0;
+    for (size_t c = 0; c < sizeof texup_cases / sizeof *texup_cases; c++) {
+        tex_t tt = {0};
+        tt.d = (nvn_texdesc){.target = 1, .format = texup_cases[c].format, .samples = 1, .width = texup_cases[c].w,
+                             .height = texup_cases[c].h, .depth = 1, .levels = texup_cases[c].levels};
+        nvn_tex_layout(&tt.d, &tt.L);
+        tt.mem = malloc(tt.L.size);
+        uint32_t s = 0x12345678u;
+        for (size_t i = 0; i < tt.L.size; i++) {
+            s = s * 1664525u + 1013904223u;
+            tt.mem[i] = (uint8_t)(s >> 24);
+        }
+        int bw, bh, bpb = nvn_fmt_bpb(tt.d.format, &bw, &bh);
+        uint32_t n = tt.d.levels, k = 0;
+        VkBufferImageCopy *rg = calloc(n, sizeof *rg);
+        uint64_t total = 0;
+        for (uint32_t lv = 0; lv < n; lv++) {
+            uint32_t w = mip(tt.d.width, lv), h = mip(tt.d.height, lv);
+            uint64_t raw = (uint64_t)(w + bw - 1) / bw * bpb * ((h + bh - 1) / bh);
+            rg[k++] = (VkBufferImageCopy){.bufferOffset = total,
+                                          .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, lv, 0, 1},
+                                          .imageExtent = {w, h, 1}};
+            total += (raw + 15) & ~15ull;
+        }
+        Tex te = {0};
+        te.pub.addr = 0x1000 + c;
+        uint8_t *ref = malloc(total), *stg = malloc(total);
+        UP.e = &te, UP.t = &tt, UP.d = &tt.d, UP.rg = rg, UP.ar = NULL, UP.stg = stg;
+        UP.astc = 0, UP.agpu = 0, UP.rgb = 0, UP.bpb = bpb, UP.bw = (uint32_t)bw, UP.bh = (uint32_t)bh;
+        UP.n = (int32_t)n, UP.next = 0;
+        plat_once(&UP.once, texup_init, NULL);
+        for (k = 0; k < n; k++) unpack_region((int)k, ref);   // the serial reference
+        memset(stg, 0, total);   // an uncovered region would stay zero and fail the compare
+        plat_mutex_lock(&UP.busy);   // the caller holds it for the whole pooled pass, as upload() does
+        plat_mutex_lock(&UP.lock);
+        UP.active = UP.threads;
+        UP.gen++;
+        plat_cond_broadcast(&UP.work);
+        plat_mutex_unlock(&UP.lock);
+        for (;;) {   // the caller takes part, exactly as upload() does
+            int32_t i = plat_xadd32(&UP.next, 1);
+            if (i >= UP.n) break;
+            unpack_region((int)i, UP.stg);
+        }
+        plat_mutex_lock(&UP.lock);
+        while (UP.active) plat_cond_wait(&UP.done, &UP.lock);
+        plat_mutex_unlock(&UP.lock);
+        plat_mutex_unlock(&UP.busy);
+        int bad = -1;
+        for (uint32_t i = 0; i < n && bad < 0; i++) {
+            uint32_t w = rg[i].imageExtent.width, h = rg[i].imageExtent.height;
+            uint64_t out = (uint64_t)(w + bw - 1) / bw * bpb * ((h + bh - 1) / bh);
+            if (memcmp(ref + rg[i].bufferOffset, stg + rg[i].bufferOffset, out)) bad = (int)i;
+        }
+        if (bad >= 0) {
+            printf("probe-texup: FAIL case %u (format %#x %ux%u): region %u differs from the serial unpack\n",
+                   (unsigned)c, tt.d.format, tt.d.width, tt.d.height, bad);
+            return 1;
+        }
+        printf("probe-texup: case %u: format %#x %ux%u, %u regions, %llu KiB, serial and pooled agree\n", (unsigned)c,
+               tt.d.format, tt.d.width, tt.d.height, n, (unsigned long long)(total / 1024));
+        regions += n;
+        free(ref);
+        free(stg);
+        free(rg);
+        free(tt.mem);
+    }
+    if (!UP.threads) {
+        printf("probe-texup: the pool did not run (no workers) - set TOTK_TEX_UNPACK_THREADS\n");
+        return 2;
+    }
+    printf("probe-texup: passed (%u regions, %d workers)\n", regions, UP.threads);
+    return 0;
+}
+
 // Copies the whole storage into the image (every level and layer the image has).
 static void upload(Tex *e) {
-    static volatile int32_t n_bad, n_undecoded;
     const tex_t *t = &e->t;
     const nvn_texdesc *d = &t->d;
     int bw, bh, bpb = nvn_fmt_bpb(d->format, &bw, &bh);
@@ -679,39 +858,51 @@ static void upload(Tex *e) {
             total += (out + 15) & ~15ull;
             decoded += texels * 4;
         }
+    perf_upload_peak(total);   // Phase A: size of the largest single upload, printed by the 60-frame perf line
     VkCommandBuffer cb = vk_upload_begin();
     VkBuffer sb, rbuf = VK_NULL_HANDLE;
     VmaAllocation ralloc = NULL;
     uint8_t *stg = vk_staging(total, &sb, NULL), *rmap = acheck ? vk_staging(decoded, &rbuf, &ralloc) : NULL;
-    k = 0;
-    for (uint32_t lv = 0; lv < levels; lv++)
-        for (uint32_t ly = 0; ly < layers; ly++, k++) {
-            uint32_t w = rg[k].imageExtent.width, h = rg[k].imageExtent.height, sl = rg[k].imageExtent.depth;
-            uint32_t rb = (w + bw - 1) / bw * (uint32_t)bpb, rows = (h + bh - 1) / bh;
-            size_t raw = (size_t)rb * rows * sl;
-            uint8_t *dst = stg + rg[k].bufferOffset, *tmp = (astc && !agpu) || rgb ? malloc(raw) : NULL;
-            if (nvn_deswizzle(d, lv, ly, t->mem, tmp ? tmp : dst, rb)) {
-                log_limited(&n_bad, "texture %#llx fmt %#x target %d: level %u layer %u has no CPU layout; uploaded as zeros",
-                            (unsigned long long)e->pub.addr, d->format, d->target, lv, ly);
-                memset(tmp ? tmp : dst, 0, raw);
-            }
-            if (agpu) {
-                ar[k] = (VkAstcRegion){.src = rg[k].bufferOffset, .w = w, .h = h, .slices = sl, .level = lv, .layer = ly};
-            } else if (astc) {
-                uint64_t a0 = perf_begin();
-                for (uint32_t z = 0; z < sl; z++)
-                    astc_decode_ldr_mt(tmp + (size_t)z * rb * rows, w, h, e->f.astc_bw, e->f.astc_bh, e->f.astc_srgb,
-                                       dst + (size_t)z * w * h * 4);
-                perf_end(PERF_ASTC, a0);
-                rg[k].bufferRowLength = w, rg[k].bufferImageHeight = h;
-            } else if (rgb) {
-                expand_rgb(d->format, tmp, dst, (size_t)w * h * sl);
-                rg[k].bufferRowLength = w, rg[k].bufferImageHeight = h;
-            } else {
-                rg[k].bufferRowLength = rb / (uint32_t)bpb * (uint32_t)bw, rg[k].bufferImageHeight = rows * (uint32_t)bh;
-            }
-            free(tmp);
+    plat_once(&UP.once, texup_init, NULL);
+    int pooled = UP.threads && n > 1 && plat_mutex_trylock(&UP.busy);   // one region is not worth the pool
+    uint8_t *scratch = pooled && cfg_bool("TOTK_TEX_UNPACK_CHECK") ? malloc(total) : NULL;
+    UP.e = e, UP.t = t, UP.d = d, UP.rg = rg, UP.ar = ar, UP.stg = stg;
+    UP.astc = astc, UP.agpu = agpu, UP.rgb = rgb, UP.bpb = bpb, UP.bw = (uint32_t)bw, UP.bh = (uint32_t)bh;
+    UP.n = (int32_t)n, UP.next = 0;
+    if (scratch) {   // CHECK: the serial path first, into the scratch copy - the reference the pool is compared against
+        for (k = 0; k < n; k++) unpack_region((int)k, scratch);
+    }
+    if (pooled) {
+        plat_mutex_lock(&UP.lock);
+        UP.active = UP.threads;
+        UP.gen++;
+        plat_cond_broadcast(&UP.work);
+        plat_mutex_unlock(&UP.lock);
+        for (;;) {   // the caller takes part, like astc_decode_ldr_mt's caller
+            int32_t i = plat_xadd32(&UP.next, 1);
+            if (i >= UP.n) break;
+            unpack_region((int)i, UP.stg);
         }
+        plat_mutex_lock(&UP.lock);
+        while (UP.active) plat_cond_wait(&UP.done, &UP.lock);
+        plat_mutex_unlock(&UP.lock);
+        plat_mutex_unlock(&UP.busy);
+        if (scratch) {
+            for (uint32_t i = 0; i < n; i++) {
+                uint32_t w = rg[i].imageExtent.width, h = rg[i].imageExtent.height, sl = rg[i].imageExtent.depth;
+                uint64_t texels = (uint64_t)w * h * sl;
+                uint64_t out = astc ? texels * 4 : rgb ? texels * (uint64_t)bpb / 3 * 4
+                                                       : (uint64_t)(w + bw - 1) / bw * bpb * ((h + bh - 1) / bh) * sl;
+                if (memcmp(scratch + rg[i].bufferOffset, stg + rg[i].bufferOffset, out))
+                    log_limited(&n_check_bad, "texture %#llx: pooled unpack differs from the serial one (level %u layer %u)",
+                                (unsigned long long)e->pub.addr, rg[i].imageSubresource.mipLevel,
+                                rg[i].imageSubresource.baseArrayLayer);
+            }
+            free(scratch);
+        }
+    } else {
+        for (k = 0; k < n; k++) unpack_region((int)k, stg);
+    }
     uint8_t *raw_copy = acheck ? malloc(total) : NULL;
     if (raw_copy) memcpy(raw_copy, stg, total);
     barrier(cb, ALL_RW, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);

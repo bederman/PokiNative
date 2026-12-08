@@ -52,6 +52,12 @@ def cfg_tables():
             dict(SECTION_ROW.findall(sections.group(1))) if sections else {})
 
 
+def cfg_defaults():
+    text = (RUNTIME / 'cfg.c').read_text(encoding='utf-8')
+    metas = re.search(r'static const CfgMeta metas\[\] = \{(.*?)\n\};', text, re.S)
+    return dict(re.findall(r'\{"([A-Z_0-9]+)",\s*"([^"]*)"', metas.group(1))) if metas else {}
+
+
 def strict_reads():
     """{key: [files]} for every key read with one of the four readers that need a row."""
     out = {}
@@ -141,6 +147,346 @@ def left_out(paths):
     return out
 
 
+def game_start_paths():
+    # The build bakes its data paths in at build time (issue #62): a launcher that starts the game without
+    # --exefs/--romfs/--profile breaks the moment the folder moves. Both launchers pass the paths they resolve.
+    windows = (LAUNCHER / 'Builder.cs').read_text(encoding='utf-8')
+    linux = (ROOT / 'launcher-linux' / 'Services.cs').read_text(encoding='utf-8')
+    problems = []
+    start = re.search(r'public static ProcessStartInfo GameStartInfo\(string target\)\s*\{.*?return start;',
+                      windows, re.S)
+    if not start:
+        return ['Builder.cs: GameStartInfo is not a block ending in "return start" any more']
+    for flag in ('--exefs', '--romfs', '--profile'):
+        if flag not in start.group(0):
+            problems.append(f'Windows GameStartInfo does not pass {flag}')
+    if 'Path.Combine(root' not in start.group(0):
+        problems.append('Windows GameStartInfo does not build the paths from the install root')
+    start = re.search(r'public static ProcessStartInfo StartInfo\(string root[^)]*\)\s*\{.*?return start;', linux, re.S)
+    if not start:
+        return ['Services.cs: StartInfo is not a block ending in "return start" any more']
+    for flag in ('--exefs', '--romfs', '--profile'):
+        if flag not in start.group(0):
+            problems.append(f'Linux StartInfo does not pass {flag}')
+    runtime_main = (RUNTIME / 'main.c').read_text(encoding='utf-8')
+    for probe in ('../../game/extracted/update/exefs', '../../game/romfs', '../profile'):
+        if probe not in runtime_main:
+            problems.append(f'runtime/main.c no longer probes the moved-folder layout {probe}')
+    return problems
+
+
+def shortcut_icon_problems():
+    builder = (LAUNCHER / 'Builder.cs').read_text(encoding='utf-8')
+    project = (LAUNCHER / 'KarPurLauncher.csproj').read_text(encoding='utf-8')
+    problems = []
+    for edition in ('violet', 'scarlet'):
+        if not (LAUNCHER / 'assets' / f'icon-{edition}.png').is_file():
+            problems.append(f'the {edition} shortcut icon asset is missing')
+    if '<EmbeddedResource Include="assets/*.png" LogicalName="%(Filename)%(Extension)" />' not in project:
+        problems.append('the edition icon PNGs are not embedded in the Windows launcher')
+    for expected in (
+        'string edition = Game(target) == "scarlet" ? "scarlet" : "violet";',
+        'File.WriteAllBytes(iconPath, EditionIcon(edition));',
+        'lnk.IconLocation = Path.GetFullPath(iconPath) + ",0";',
+        'GetManifestResourceStream($"icon-{edition}.png")',
+    ):
+        if expected not in builder:
+            problems.append(f'Windows shortcut icon setup is missing: {expected}')
+    return problems
+
+
+def settings_dropdown_problems():
+    source = (LAUNCHER / 'MainForm.cs').read_text(encoding='utf-8')
+    problems = []
+    for expected in (
+        "int index = FindOptionIndex(items, f.Value);",
+        "Select(c, items[index].Value, fallback);",
+        "int i = FindOptionIndex(items, value ?? fallback);",
+        "char.IsWhiteSpace(c)",
+        ".Replace('×', 'x').ToLowerInvariant()",
+    ):
+        if expected not in source:
+            problems.append(f'Windows settings dropdown matching is missing: {expected}')
+
+    def normalize(value):
+        return ''.join(value.split()).replace('×', 'x').casefold()
+
+    for probed, option in (
+        ('1920 x 1080', '1920x1080'),
+        ('1920 × 1080', '1920x1080'),
+        (' 60 ', '60'),
+        ('DOCKED', 'docked'),
+        ('0', '0'),
+    ):
+        if normalize(probed) != normalize(option):
+            problems.append(f'Equivalent setting values do not match: {probed!r} and {option!r}')
+    return problems
+
+
+def build_elapsed_problems():
+    source = (LAUNCHER / 'MainForm.cs').read_text(encoding='utf-8')
+    build = re.search(r'async Task Build\(bool repair\)\s*\{(.*?)\n\s*(?:internal\s+)?static string FormatElapsed', source, re.S)
+    if not build:
+        return ['Build method or elapsed formatter is missing']
+    problems = []
+    for expected in (
+        'var elapsedWatch = Stopwatch.StartNew();',
+        'using var elapsedTimer = new System.Windows.Forms.Timer { Interval = 1000 };',
+        'elapsedTimer.Tick += (_, _) => UpdateElapsed();',
+        'elapsedTimer.Start();',
+        'elapsedTimer.Stop();',
+        'elapsedWatch.Stop();',
+        'UpdateElapsed();',
+    ):
+        if expected not in build.group(1):
+            problems.append(f'Build elapsed timer is missing: {expected}')
+    for expected in (
+        'readonly Label elapsedStatus = Theme.Label("", 9.5f, muted: true);',
+        'elapsedStatus.Anchor = AnchorStyles.Top | AnchorStyles.Right;',
+        'status.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;',
+    ):
+        if expected not in source:
+            problems.append(f'Build elapsed display is missing: {expected}')
+    return problems
+
+
+def build_phase_timing_problems():
+    source = (LAUNCHER / 'Builder.cs').read_text(encoding='utf-8')
+    run = re.search(r'public async Task<string\?> Run\(Inputs inp, bool repair, CancellationToken cancel\)\s*\{(.*?)\n\s*// The launcher next', source, re.S)
+    if not run:
+        return ['Builder.Run method is missing']
+    body = run.group(1)
+    problems = []
+    for expected in (
+        'timing.Start("payload_unpack");',
+        'timing.Start("python_setup");',
+        'timing.Start("build_planning");',
+        'timing.Start(parts[3]);',
+        'timing.Start("build_finalize");',
+        'timing.Start("launcher_install");',
+        'timing.Finish("failed");',
+        'cancel.IsCancellationRequested ? "cancelled" : "failed"',
+    ):
+        if expected not in body:
+            problems.append(f'Build phase timing is missing: {expected}')
+    for expected in (
+        'TIMING phase={currentPhase} duration_ms={phaseWatch.ElapsedMilliseconds} outcome={phaseOutcome}',
+        'TIMING phase=launcher_total duration_ms={totalWatch.ElapsedMilliseconds} outcome={finalOutcome}',
+    ):
+        if expected not in source:
+            problems.append(f'Build timing log format is missing: {expected}')
+    return problems
+
+
+def updater_asset_problems():
+    source = (LAUNCHER / 'Updater.cs').read_text(encoding='utf-8')
+    expected = 'const string Asset = "KarPur-Launcher-Windows-x86_x64.exe";'
+    return [] if expected in source else ['Windows updater does not look for the published release asset']
+
+
+def performance_preset_problems():
+    source = (LAUNCHER / 'PerformancePresets.cs').read_text(encoding='utf-8')
+    windows = (LAUNCHER / 'MainForm.cs').read_text(encoding='utf-8')
+    linux_project = (ROOT / 'launcher-linux' / 'KarPurLauncher.Linux.csproj').read_text(encoding='utf-8')
+    linux = (ROOT / 'launcher-linux' / 'MainWindow.cs').read_text(encoding='utf-8')
+    problems = []
+    for name in ('Balanced', 'Performance', 'Quality'):
+        if f'"{name}" =>' not in source:
+            problems.append(f'{name} preset is missing')
+            continue
+        match = re.search(rf'"{name}" => new\(([^)]*)\)', source)
+        if match is None or match.group(1).rsplit(',', 1)[-1].strip() != '"1"':
+            problems.append(f'{name} preset does not select one run-ahead submission')
+    for platform, text in (('Windows', windows), ('Linux', linux)):
+        if 'PerformancePresets.Get(' not in text or 'Click Save settings to apply' not in text:
+            problems.append(f'{platform} launcher does not apply presets without saving automatically')
+        if 'Resolution, upscaling, FPS and frame generation stay unchanged' not in text:
+            problems.append(f'{platform} preset note does not describe the settings it preserves')
+    if '../launcher/PerformancePresets.cs' not in linux_project:
+        problems.append('Linux launcher does not include the shared preset definitions')
+    return problems
+
+
+def f1_menu_preset_problems():
+    menu = (RUNTIME / 'ui' / 'menu.cpp').read_text(encoding='utf-8')
+    shared = (LAUNCHER / 'PerformancePresets.cs').read_text(encoding='utf-8')
+    problems = []
+    graphics_start = menu.find('static void tab_graphics(float scale)')
+    settings_start = menu.find('static void tab_settings(float scale)')
+    controls_start = menu.find('static void tab_controls(float scale)')
+    advanced_start = menu.find('static void tab_advanced(float scale)')
+    if min(graphics_start, settings_start, controls_start, advanced_start) < 0:
+        return ['F1 Graphics, Gameplay/Settings, Controls, or Advanced tab is missing']
+
+    graphics = menu[graphics_start:settings_start]
+    settings = menu[settings_start:controls_start]
+    controls = menu[controls_start:advanced_start]
+    ui_text = (RUNTIME / 'ui_text.c').read_text(encoding='utf-8')
+    if '[UI_MENU_TAB_GAME] = "Gameplay"' not in ui_text:
+        problems.append('F1 Settings tab is not labelled Gameplay')
+    for label in ('UI_MENU_PRESET_BALANCED', 'UI_MENU_PRESET_PERFORMANCE', 'UI_MENU_PRESET_QUALITY'):
+        if label not in settings:
+            problems.append(f'F1 Gameplay/Settings tab is missing {label}')
+    if 'opt_choice("TOTK_PERF_OVERLAY"' not in settings:
+        problems.append('F1 Performance overlay is not in the Gameplay/Settings tab')
+    if 'TOTK_PERF_OVERLAY' in controls:
+        problems.append('F1 Performance overlay is still in the Controls tab')
+
+    nvidia_rows = re.search(
+        r'#ifdef _WIN32\s*opt_group\(UI_MENU_GROUP_NVIDIA_PRESETS\);(.*?)#endif', graphics, re.S)
+    if not nvidia_rows or any(label not in nvidia_rows.group(1)
+                              for label in ('UI_MENU_PRESET_DLSS', 'UI_MENU_PRESET_DLAA')):
+        problems.append('Windows F1 Graphics tab is missing its DLSS/DLAA presets')
+
+    csharp_rows = dict((name, re.findall(r'"([^"]+)"', values))
+                       for name, values in re.findall(
+                           r'"(Balanced|Performance|Quality)"\s*=>\s*new\(([^)]*)\)', shared))
+    runtime_rows = {
+        key: re.findall(r'"([^"]+)"', values)
+        for key, values in re.findall(r'\{"(TOTK_[A-Z_]+)",\s*\{([^}]+)\}\}', menu)
+    }
+    value_indexes = {
+        'TOTK_SHADOW_RES': 0, 'TOTK_AO': 1, 'TOTK_INDIRECT_LIGHT': 2,
+        'TOTK_POPULATION': 3, 'TOTK_PEOPLE_SHOWN': 4, 'TOTK_PEOPLE_DETAIL': 5,
+        'TOTK_POKEMON_DETAIL': 6, 'TOTK_RUN_AHEAD': 8,
+    }
+    expected_names = ('Balanced', 'Performance', 'Quality')
+    if any(len(csharp_rows.get(name, [])) != 9 for name in expected_names):
+        problems.append('Shared launcher preset values could not be read')
+    else:
+        for key, index in value_indexes.items():
+            expected = [csharp_rows[name][index] for name in expected_names]
+            if runtime_rows.get(key) != expected:
+                problems.append(f'F1 preset values do not match the launcher for {key}')
+        stutter_values = {'off': ('0', '0'), 'standard': ('0', '1'), 'aggressive': ('1', '1')}
+        for key, component in (('TOTK_CORE_LAZY', 0), ('TOTK_ACQUIRE_AHEAD', 1)):
+            expected = [stutter_values.get(csharp_rows[name][7], ('?', '?'))[component]
+                        for name in expected_names]
+            if runtime_rows.get(key) != expected:
+                problems.append(f'F1 preset values do not match the launcher for {key}')
+
+    if not re.search(r'#ifdef _WIN32\s*static void apply_nvidia_preset\(bool dlaa\).*?#endif', menu, re.S):
+        problems.append('NVIDIA preset application is not limited to Windows builds')
+    for expected in ('TOTK_DLSS_OUT", dlaa ? "game" : "window"',
+                     'TOTK_UPSCALER", dlaa ? "bilinear" : "fsr"',
+                     'preset_set_value("TOTK_FRAMEGEN", "0")'):
+        if expected not in menu:
+            problems.append(f'F1 NVIDIA presets are missing: {expected}')
+    return problems
+
+
+def f1_developer_logging_problems():
+    menu = (RUNTIME / 'ui' / 'menu.cpp').read_text(encoding='utf-8')
+    config = (RUNTIME / 'cfg.c').read_text(encoding='utf-8')
+    runtime = (RUNTIME / 'main.c').read_text(encoding='utf-8')
+    fatal = (RUNTIME / 'dispatch.c').read_text(encoding='utf-8')
+    texts = (RUNTIME / 'ui_text.c').read_text(encoding='utf-8')
+    problems = []
+    start = menu.find('static void tab_developer(float scale)')
+    end = menu.find('static void tab_logs(float scale)', start)
+    if start < 0 or end < 0:
+        return ['F1 Developer tab is missing']
+    developer = menu[start:end]
+    if 'TAB_DEVELOPER' not in menu or 'case TAB_DEVELOPER: tab_developer(scale); break;' not in menu:
+        problems.append('F1 Developer tab is not connected to the tab bar')
+    if 'opt_toggle("TOTK_LOGGING", UI_MENU_LOGGING, UI_MENU_LOGGING_DESC)' not in developer:
+        problems.append('F1 Developer tab is missing the runtime logging toggle')
+    if '{"LOGGING", "1", "0|1", LIVE}' not in config or '{"LOGGING", "diagnostics"}' not in config:
+        problems.append('Runtime logging is not a live, default-on diagnostics setting')
+    if 'log_ensure_file();' not in runtime or 'if (!log_enabled()) return;' not in runtime:
+        problems.append('Routine runtime logging is not gated by the logging setting')
+    if 'rt_log_force(' not in fatal or 'rt_logf_force(' not in runtime:
+        problems.append('Fatal and crash reports do not bypass the runtime logging toggle')
+    if '[UI_MENU_TAB_DEVELOPER] = "Developer"' not in texts or '[UI_MENU_TAB_DEVELOPER] = "Разработчик"' not in texts:
+        problems.append('F1 Developer tab is missing English or Russian text')
+    return problems
+
+
+def game_build_overlay_problems():
+    menu = (RUNTIME / 'ui' / 'menu.cpp').read_text(encoding='utf-8')
+    ui_text = (RUNTIME / 'ui_text.c').read_text(encoding='utf-8')
+    full_start = menu.find('static void perf_full_draw(')
+    fps_start = menu.find('static void perf_draw(')
+    frame_start = menu.find('extern "C" int menu_overlay_frame(')
+    if min(full_start, fps_start, frame_start) < 0:
+        return ['performance overlay drawing functions are missing']
+    full = menu[full_start:fps_start]
+    fps = menu[fps_start:frame_start]
+    problems = []
+    for mode, source in (('full', full), ('FPS', fps)):
+        if 'menu_text(UI_MENU_OV_BUILD), rt_port_version' not in source:
+            problems.append(f'{mode} overlay does not use the executable-embedded game build version')
+    if '[UI_MENU_OV_BUILD] = "Game build %s"' not in ui_text:
+        problems.append('English game-build overlay label is missing')
+    if '[UI_MENU_OV_BUILD] = "Сборка игры %s"' not in ui_text:
+        problems.append('Russian game-build overlay label is missing')
+    return problems
+
+
+def launcher_settings_profile_problems():
+    profile = (LAUNCHER / 'LauncherSettingsProfile.cs').read_text(encoding='utf-8')
+    windows = (LAUNCHER / 'MainForm.cs').read_text(encoding='utf-8')
+    linux = (ROOT / 'launcher-linux' / 'Services.cs').read_text(encoding='utf-8')
+    linux_program = (ROOT / 'launcher-linux' / 'Program.cs').read_text(encoding='utf-8')
+    linux_choice = (ROOT / 'launcher-linux' / 'SettingsChoiceWindow.cs').read_text(encoding='utf-8')
+    problems = []
+    for expected in ('Path.Combine(launcherDirectory, "launcher.json")',
+                     'public bool NeedsChoice',
+                     'public string Select(bool useLegacy)',
+                     'Path.Combine(fallbackDirectory, "launcher.json")'):
+        if expected not in profile:
+            problems.append(f'per-launcher settings profile is missing: {expected}')
+    for expected in ('profile.NeedsChoice && !Program.DesignCheck',
+                     'MessageBoxDefaultButton.Button2',
+                     'profile.Select(useLegacy)',
+                     'else if (!freshSettingsProfile'):
+        if expected not in windows:
+            problems.append(f'Windows legacy/fresh settings choice is missing: {expected}')
+    for expected in ('public static bool NeedsSettingsChoice',
+                     'public static string SelectSettings(bool useLegacy)',
+                     'LauncherSettingsProfile.InstanceId(LauncherPath)',
+                     '!profile.IsFreshSelected'):
+        if expected not in linux:
+            problems.append(f'Linux per-launcher settings behavior is missing: {expected}')
+    if 'UserState.NeedsSettingsChoice' not in linux_program or 'UserState.SelectSettings(useLegacy)' not in linux_program:
+        problems.append('Linux launcher does not prompt before loading a legacy settings file')
+    if 'No, start fresh' not in linux_choice or 'Yes, use existing settings' not in linux_choice:
+        problems.append('Linux settings prompt does not clearly distinguish fresh and existing settings')
+    return problems
+
+
+def nvidia_performance_preset_problems():
+    windows = (LAUNCHER / 'MainForm.cs').read_text(encoding='utf-8')
+    shared = (LAUNCHER / 'PerformancePresets.cs').read_text(encoding='utf-8')
+    linux = (ROOT / 'launcher-linux' / 'MainWindow.cs').read_text(encoding='utf-8')
+    problems = []
+    apply = re.search(r'void ApplyNvidiaPerformancePreset\(\)\s*\{(.*?)\n\s*// Sharpness belongs', windows, re.S)
+    if not apply:
+        return ['Windows NVIDIA preset application method is missing']
+    apply = apply.group(1)
+    for expected in (
+        'case "dlss":',
+        'Select(upscaler, "dlss", "fsr");',
+        'Select(antiAliasing, "1", "0");',
+        'case "dlaa":',
+        'Select(upscaler, "bilinear", "fsr");',
+        'Select(frameGen, "0", "0");',
+        'loadingGame = true;',
+        'finally',
+    ):
+        if expected not in apply:
+            problems.append(f'Windows NVIDIA preset is missing: {expected}')
+    if 'renderScale' in apply or 'windowSize' in apply:
+        problems.append('Windows NVIDIA presets change render or window resolution')
+    if 'NvidiaPerformancePresets' not in windows:
+        problems.append('Windows NVIDIA-only preset choices are missing')
+    if 'NVIDIA' in shared or 'DLSS' in shared or 'DLAA' in shared:
+        problems.append('Shared general presets include NVIDIA-specific options')
+    if 'NvidiaPerformancePresets' in linux or 'DLSS' in linux or 'DLAA' in linux:
+        problems.append('Linux launcher exposes Windows-only NVIDIA presets')
+    return problems
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--payload', action='store_true',
@@ -187,6 +533,68 @@ def main():
         if not guard_writer.search(path.read_text(encoding='utf-8')):
             guard_problems.append(f'{platform} launcher does not write the default')
     check('readback guard', guard_problems, 'runtime default stays on; the launchers preserve an opt-out line')
+
+    check('game paths', game_start_paths(),
+          "both launchers start the game with the data paths they resolve (a moved folder keeps working, issue #62)")
+    check('Windows shortcut icons', shortcut_icon_problems(),
+          'Violet and Scarlet shortcuts use their matching embedded edition artwork')
+    check('Windows settings dropdowns', settings_dropdown_problems(),
+          'probe values reuse matching formatted choices instead of adding raw duplicates')
+    check('Build elapsed timer', build_elapsed_problems(),
+          'total elapsed time updates during a build and remains visible when it ends')
+    check('Build phase timings', build_phase_timing_problems(),
+          'launcher.log records durations for setup phases and build steps')
+    check('Windows updater asset', updater_asset_problems(),
+          'release checks find KarPur-Launcher-Windows-x86_x64.exe')
+    check('Performance presets', performance_preset_problems(),
+          'Balanced, Performance and Quality are consistent across both launchers')
+    check('F1 menu presets', f1_menu_preset_problems(),
+          'general presets appear on both platforms, NVIDIA presets are Windows-only, and the overlay is in Gameplay')
+    check('F1 Developer logging', f1_developer_logging_problems(),
+          'runtime logging defaults on, can be toggled live, and fatal/crash reports remain available')
+    check('Game build overlay', game_build_overlay_problems(),
+          "FPS and full modes show the game executable's embedded build version, not the launcher version")
+    check('Launcher settings profiles', launcher_settings_profile_problems(),
+          'Yes reuses legacy settings; No keeps separate per-launcher settings on Windows and Linux')
+    check('Windows NVIDIA presets', nvidia_performance_preset_problems(),
+          'DLSS and DLAA presets remain Windows-only and preserve resolution')
+
+    defaults = cfg_defaults()
+    performance_problems = []
+    for key, value in (('ACQUIRE_AHEAD', '1'), ('CORE_LAZY', '1'), ('RUN_AHEAD', '1')):
+        if defaults.get(key) != value:
+            performance_problems.append(f'{key} default is not {value}')
+    windows = (LAUNCHER / 'MainForm.cs').read_text(encoding='utf-8')
+    linux_window = (ROOT / 'launcher-linux' / 'MainWindow.cs').read_text(encoding='utf-8')
+    linux_services = (ROOT / 'launcher-linux' / 'Services.cs').read_text(encoding='utf-8')
+    for label, source, expected in (
+        ('Windows Stutter reduction', windows,
+         'Select(stutter, lazy != "0" ? "aggressive" : ahead != "0" ? "standard" : "off", "aggressive");'),
+        ('Windows Run-ahead preset fallback', windows, 'Select(runAhead, values.RunAhead, "1");'),
+        ('Windows Run-ahead', windows, 'Select(runAhead, built ? ini.Get("run_ahead") : null, "1");'),
+        ('Windows missing stutter values', windows,
+         'ini.Get("acquire_ahead") : null) ?? "1", lazy = (built ? ini.Get("core_lazy") : null) ?? "1"'),
+        ('Windows acquire-ahead persistence', windows,
+         'ini.SetDefault("performance", "acquire_ahead", level == "off" ? "0" : "1", level != "aggressive");'),
+        ('Windows core-lazy persistence', windows,
+         'ini.SetDefault("performance", "core_lazy", level == "aggressive" ? "1" : "0", level != "aggressive");'),
+        ('Windows Aggressive label', windows, '("aggressive", "Aggressive (default)")'),
+        ('Windows Run-ahead label', windows, '("1", "1 submission in flight (default)")'),
+        ('Linux Stutter reduction', linux_window,
+         'lazy != "0" ? "aggressive" : ahead != "0" ? "standard" : "off"'),
+        ('Linux Run-ahead', linux_window, 'ini.Get("run_ahead") ?? "1"'),
+        ('Linux missing stutter values', linux_window,
+         'string lazy = ini.Get("core_lazy") ?? "1";\n        string ahead = ini.Get("acquire_ahead") ?? "1";'),
+        ('Linux acquire-ahead persistence', linux_services,
+         'ini.SetDefault("performance", "acquire_ahead", stutter == "off" ? "0" : "1", stutter != "aggressive");'),
+        ('Linux core-lazy persistence', linux_services,
+         'ini.SetDefault("performance", "core_lazy", stutter == "aggressive" ? "1" : "0", stutter != "aggressive");'),
+        ('Linux stutter writer fallback', linux_services, 'string stutter = "aggressive"'),
+    ):
+        if expected not in source:
+            performance_problems.append(f'{label} does not match the runtime default')
+    check('performance defaults', performance_problems,
+          'Aggressive stutter reduction is the default; run-ahead defaults to one submission')
 
     missing_tools = [t for t in build_tools() if not (ROOT / t).is_file()]
     isolated = []

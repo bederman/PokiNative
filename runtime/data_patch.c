@@ -25,13 +25,13 @@
 //                      "mod=0.016666666666666666"); TOTK_MOD_VALUES=game/data_find.txt then applies them. Violet's
 //                      indoor walking steps by a double 1/30 that two Lua-like interpreter opcodes read (main+0x4135c,
 //                      main+0x422e4; docs/progress.md 2026-11-03), so the constant should sit in a script file.
-//   TOTK_SCRIPT_STEP=1 (default; 0 turns it off) replaces every double 1/30 in what the game reads and unpacks with one
-//                      frame at the frame limit (1/60 at 60 fps, 1/120 at 120) as it loads, so the scripts step their
-//                      fixed 1/30 s updates (indoor walking) once per frame: with the 13 found in 4.0.0 set to 1/60
-//                      walking indoors ran smooth at 60 fps and nothing else changed (maintainer's test,
-//                      docs/progress.md 2026-11-03). Their accumulators take the frame time, so the speed stays right
-//                      at any frame rate. The value is taken once, at the first file: scripts keep it in their own
-//                      constants, so a new frame limit reaches them only after a restart.
+//   TOTK_SCRIPT_STEP=1 (default; 0 turns it off) replaces every double 1/30 in what the game reads and unpacks, plus
+//                      reads of .blua RomFS overlays, with one frame at the frame limit (1/60 at 60 fps, 1/120 at 120)
+//                      as it loads, so the scripts step their fixed 1/30 s updates (indoor walking) once per frame:
+//                      with the 13 found in 4.0.0 set to 1/60 walking indoors ran smooth at 60 fps and nothing else
+//                      changed (maintainer's test, docs/progress.md 2026-11-03). Their accumulators take the frame time,
+//                      so the speed stays right at any frame rate. The value is taken once, at the first file: scripts
+//                      keep it in their own constants, so a new frame limit reaches them only after a restart.
 //   TOTK_MOD_FILES=1   replace whole files of a mod, also ones of another size (game/mod_files.txt, written by
 //                      tools/mod_files.py; a path names another list). A romfs line raises the file's unpacked size in
 //                      its pack's table of contents, so the game reserves room; a line
@@ -409,6 +409,8 @@ static int step_wanted(void) {
     return step_on;
 }
 
+int data_patch_script_step_enabled(void) { return step_wanted(); }
+
 int data_patch_wants_decodes(void) { return ndecoded > 0 || ntexts > 0 || nmod_files > 0 || find_on || step_wanted(); }
 
 // Fields of packed files not set yet (data_watch.c turns its decoder redirect off at 0).
@@ -774,6 +776,77 @@ static double script_step(int *hz) {
     }
     *hz = rate;
     return 1.0 / rate;
+}
+
+static int script_step_patch_window(uint8_t *buf, uint64_t n, const uint8_t *prefix, uint8_t prefix_n,
+                                   const uint8_t *suffix, uint8_t suffix_n, double step) {
+    if (!buf || !n || n > INT64_MAX) return 0;
+    int64_t len = (int64_t)n;
+    uint8_t replacement[8];
+    memcpy(replacement, &step, sizeof replacement);
+    int found = 0;
+    for (int64_t start = -(int64_t)prefix_n; start < len; start++) {
+        if (start + 8 > len + suffix_n) continue;
+        uint8_t value[8];
+        for (int j = 0; j < 8; j++) {
+            int64_t at = start + j;
+            value[j] = at < 0 ? prefix[(int64_t)prefix_n + at] : at < len ? buf[at] : suffix[at - len];
+        }
+        uint64_t bits;
+        memcpy(&bits, value, sizeof bits);
+        if (bits != D130) continue;
+        for (int j = 0; j < 8; j++) {
+            int64_t at = start + j;
+            if (at >= 0 && at < len) buf[at] = replacement[j];
+        }
+        found++;
+    }
+    return found;
+}
+
+void data_patch_overlay_read(void *buffer, uint64_t n, const uint8_t *prefix, uint8_t prefix_n,
+                             const uint8_t *suffix, uint8_t suffix_n) {
+    if (!step_wanted() || !n) return;
+    int hz;
+    double step = script_step(&hz);
+    int found = script_step_patch_window(buffer, n, prefix, prefix_n, suffix, suffix_n, step);
+    for (int i = 0; i < found; i++) {
+        int64_t k = plat_inc64(&steps_set);
+        if (k <= 16 || !(k & (k - 1)))
+            rt_log("script step: double 1/30 #%lld in a RomFS overlay script file set to 1/%d (TOTK_SCRIPT_STEP=0 keeps it)",
+                   (long long)k, hz);
+    }
+}
+
+int data_patch_script_step_selftest(void) {
+    static const uint8_t original[] = {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0xA1, 0x3F};
+    double replacement_value = 1.0 / 60.0;
+    uint8_t replacement[sizeof original];
+    memcpy(replacement, &replacement_value, sizeof replacement);
+
+    uint8_t whole[sizeof original];
+    memcpy(whole, original, sizeof whole);
+    if (script_step_patch_window(whole, sizeof whole, NULL, 0, NULL, 0, replacement_value) != 1 ||
+        memcmp(whole, replacement, sizeof whole))
+        return 1;
+
+    uint8_t split_prefix[5];
+    memcpy(split_prefix, original + 3, sizeof split_prefix);
+    if (script_step_patch_window(split_prefix, sizeof split_prefix, original, 3, NULL, 0, replacement_value) != 1 ||
+        memcmp(split_prefix, replacement + 3, sizeof split_prefix))
+        return 2;
+
+    uint8_t split_suffix[4];
+    memcpy(split_suffix, original, sizeof split_suffix);
+    if (script_step_patch_window(split_suffix, sizeof split_suffix, NULL, 0, original + 4, 4, replacement_value) != 1 ||
+        memcmp(split_suffix, replacement, sizeof split_suffix))
+        return 3;
+
+    uint8_t partial[] = {0x11, 0x11, 0x11, 0x11};
+    if (script_step_patch_window(partial, sizeof partial, NULL, 0, NULL, 0, replacement_value) != 0 ||
+        memcmp(partial, original, sizeof partial))
+        return 4;
+    return 0;
 }
 
 static void find_in(int romfs, uint8_t *p, uint64_t n, uint64_t base, uint64_t unpacked, uint64_t print,

@@ -273,6 +273,7 @@ static struct {
     int want, alive;
     PlatCond cv;
 } g_smp = {0, 0, PLAT_COND_INIT};
+static uint64_t g_sample_start_ns;   // monotonic origin shared if the full overlay is toggled off and back on
 
 static void machine_clear(PerfStats *s) {
     s->cpu_total_pct = s->cpu_game_pct = s->cpu_temp_c = -1;
@@ -297,6 +298,8 @@ static void sampler(void *arg) {
     uint8_t luid[8];
     int have_luid = g_gpu_luid_ok;
     memcpy(luid, g_gpu_luid, sizeof luid);
+    if (!g_sample_start_ns) g_sample_start_ns = plat_now_ns();
+    uint64_t start_ns = g_sample_start_ns;
     snprintf(s.gpu_name, sizeof s.gpu_name, "%s", g_gpu_name);
     int bus = g_gpu_bus;
     float vram_total = g_vram_total_mb;
@@ -317,6 +320,18 @@ static void sampler(void *arg) {
         adl_sample(&s);
         plat_mutex_lock(&g_lock);
         machine_copy(&g_stats, &s);
+        uint64_t now = plat_now_ns();
+        frames_summary(&g_stats, now);
+        PerfStats sample = g_stats;
+        int log_sample = g_smp.want;
+        plat_mutex_unlock(&g_lock);
+        if (log_sample) {
+            rt_log("perfmon: sample time_s=%.1f fps=%.1f frame_ms=%.2f cpu_temp_c=%.1f cpu_load_pct=%.1f "
+                   "gpu_temp_c=%.1f gpu_load_pct=%.1f",
+                   (now - start_ns) / 1e9, sample.fps, sample.frame_ms_avg, sample.cpu_temp_c, sample.cpu_total_pct,
+                   sample.gpu_temp_c, sample.gpu_pct);
+        }
+        plat_mutex_lock(&g_lock);
         if (g_smp.want) plat_cond_wait_ns(&g_smp.cv, &g_lock, 500000000ull);
     }
     g_smp.alive = 0;   // in the same locked section as the last want check: a new perfmon_mode(2) starts a new thread

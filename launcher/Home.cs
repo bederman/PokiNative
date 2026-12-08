@@ -343,24 +343,34 @@ partial class MainForm
     readonly FlowLayoutPanel teamRow = new() { Dock = DockStyle.Top, AutoSize = true, BackColor = Theme.Back, WrapContents = true };
     readonly Label teamTitle = Theme.Label("YOUR TEAM", 8.5f, muted: true, style: FontStyle.Bold);
 
-    // AMD graphics cards crash or run very poorly right now, and it keeps coming back as separate issues from
-    // different people hitting the same thing. Shown to everyone on Home, not just detected AMD users, since the
-    // point is also to reach someone who could help fix it, not only to warn the one person about to hit it.
-    Control AmdNotice()
+    Control HelpCard()
     {
-        var title = Theme.Label("Known issue: AMD graphics cards", 10.5f, style: FontStyle.Bold);
-        title.ForeColor = Theme.Error;
+        var title = Theme.Label("Quick help", 10.5f, style: FontStyle.Bold);
         var body = Theme.Label(
-            "PokiNative currently crashes or runs very poorly on AMD GPUs. If you know Vulkan and AMD drivers and could " +
-            "help track this down, please get in touch — it would help a lot of people at once.", 9.5f, muted: true);
+            "Build from your own Scarlet or Violet files with update 4.0.0 and your console's prod.keys (.nup alone " +
+            "does not need keys). You also need Windows 10/11, a Vulkan 1.3 GPU with a current driver, and about 30 GB " +
+            "free; 16 GB RAM is recommended.", 9.5f, muted: true);
         body.MaximumSize = new Size(700, 0);
         body.Margin = new Padding(0, 6, 0, 10);
-        var link = new LinkLabel { Text = "Open the GitHub issues", AutoSize = true, LinkColor = Theme.Error, BackColor = Color.Transparent };
-        link.Click += (_, _) => Process.Start(new ProcessStartInfo("https://github.com/privacymatters42069-del/PokiNative/issues") { UseShellExecute = true });
+        LinkLabel MakeLink(string text, string url)
+        {
+            var link = new LinkLabel { Text = text, AutoSize = true, LinkColor = Theme.Accent2, BackColor = Color.Transparent };
+            link.Margin = new Padding(0, 0, 16, 0);
+            link.Click += (_, _) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            return link;
+        }
+        var links = new FlowLayoutPanel
+        {
+            AutoSize = true, BackColor = Color.Transparent, WrapContents = true, Margin = Padding.Empty,
+        };
+        links.Controls.Add(MakeLink("Requirements", "https://github.com/privacymatters42069-del/PokiNative#requirements"));
+        links.Controls.Add(MakeLink("Troubleshooting", "https://github.com/privacymatters42069-del/PokiNative#troubleshooting"));
+        links.Controls.Add(MakeLink("Open GitHub issues", "https://github.com/privacymatters42069-del/PokiNative/issues"));
+        links.Controls.Add(MakeLink("Contribute on GitHub", "https://github.com/privacymatters42069-del/PokiNative/pulls"));
         var stack = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, BackColor = Color.Transparent, WrapContents = false };
         stack.Controls.Add(title);
         stack.Controls.Add(body);
-        stack.Controls.Add(link);
+        stack.Controls.Add(links);
         var card = new Card { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(16, 14, 16, 14) };
         card.Controls.Add(stack);
         return card;
@@ -408,7 +418,7 @@ partial class MainForm
         body.Controls.Add(teamRow);
         body.Controls.Add(teamTitle);
         body.Controls.Add(Spacer(16, Theme.Back));
-        body.Controls.Add(AmdNotice());
+        body.Controls.Add(HelpCard());
         page.Controls.Add(body);
         page.Controls.Add(hero);
         heroPlay.Click += (_, _) => Play();

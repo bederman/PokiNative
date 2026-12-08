@@ -25,8 +25,33 @@ sealed class UserState
     }
     public static string DirectoryPath => Path.Combine(
         Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config"), "karpur-linux");
-    static string FilePath => Path.Combine(DirectoryPath, "launcher.json");
-    public string Target { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "KarPur");
+    static string LauncherPath
+    {
+        get
+        {
+            string? appImage = Environment.GetEnvironmentVariable("APPIMAGE");
+            return string.IsNullOrWhiteSpace(appImage)
+                ? Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "KarPur-Linux-Launcher.AppImage")
+                : appImage;
+        }
+    }
+    public static LauncherSettingsProfile SettingsProfile =>
+        LauncherSettingsProfile.Create(LauncherPath, DirectoryPath);
+    public static bool NeedsSettingsChoice => SettingsProfile.NeedsChoice;
+    public static string LegacySettingsFile => SettingsProfile.LegacyFile;
+    public static string LocalSettingsFile => SettingsProfile.LocalSettingsFile;
+    public static string SelectSettings(bool useLegacy) => SettingsProfile.Select(useLegacy);
+    static string FilePath => SettingsProfile.Resolve();
+    static string DefaultTarget
+    {
+        get
+        {
+            string dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME") ??
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
+            return Path.Combine(dataHome, "karpur-linux", "instances", LauncherSettingsProfile.InstanceId(LauncherPath));
+        }
+    }
+    public string Target { get; set; } = DefaultTarget;
     public string Base { get; set; } = "";
     public string Update { get; set; } = "";
     public string Keys { get; set; } = "";
@@ -36,20 +61,22 @@ sealed class UserState
     public bool DeckControls { get; set; } = IsSteamDeck;
     public static UserState Load()
     {
+        var profile = SettingsProfile;
         var state = File.Exists(FilePath) ? JsonSerializer.Deserialize<UserState>(File.ReadAllText(FilePath)) ?? new() : new();
         string? appImage = Environment.GetEnvironmentVariable("APPIMAGE");
         string? adjacent = string.IsNullOrWhiteSpace(appImage) ? null : Path.GetDirectoryName(appImage);
-        if (adjacent != null && File.Exists(Path.Combine(adjacent, "build", "game", "karpur")) &&
+        if (!profile.IsFreshSelected && adjacent != null && File.Exists(Path.Combine(adjacent, "build", "game", "karpur")) &&
             !File.Exists(Path.Combine(state.Target, "build", "game", "karpur")))
             state.Target = adjacent;
         return state;
     }
     public void Save()
     {
-        Directory.CreateDirectory(DirectoryPath);
-        string temporary = FilePath + ".tmp";
+        string filePath = FilePath;
+        Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
+        string temporary = filePath + ".tmp";
         File.WriteAllText(temporary, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(temporary, FilePath, true);
+        File.Move(temporary, filePath, true);
     }
 }
 
@@ -77,8 +104,63 @@ static class BundledFiles
     }
 }
 
+// An input the player chose is wrong (setup_build.py "INPUT <input> <reason>", such as a firmware without system font
+// files): Input names it, the message is the reason for the player.
+sealed class InputProblemException(string input, string reason) : IOException(reason)
+{
+    public string Input { get; } = input;
+}
+
+static class NupPacking
+{
+    public static string? Validate(string root, string basePath, string update, string dlc, string keys, string output)
+    {
+        if (string.IsNullOrWhiteSpace(root)) return "Choose an installation folder in Setup first.";
+        if (!File.Exists(basePath)) return "Choose a valid base game file.";
+        if (!File.Exists(update)) return "Choose a valid update file.";
+        if (dlc.Length > 0 && !File.Exists(dlc)) return "The DLC file was not found.";
+        if (!File.Exists(keys)) return "Choose your prod.keys on the Setup page.";
+        if (string.IsNullOrWhiteSpace(output)) return "Choose an output NUP file.";
+        if (!File.Exists(Install.Python(root)) || !File.Exists(Path.Combine(root, "tools", "pack_nup.py")) ||
+            !File.Exists(Path.Combine(root, "toolchain", "hactool", "hactool")))
+            return "The packing tools are missing from the installation. Run Install / update / repair in Setup first.";
+        return null;
+    }
+
+    public static List<string> Arguments(string output, string basePath, string update, string dlc, string keys, bool compress)
+    {
+        var args = new List<string> { Path.Combine("tools", "pack_nup.py"), output, "--base", basePath, "--update", update, "--keys", keys };
+        if (dlc.Length > 0) args.AddRange(["--dlc", dlc]);
+        if (compress) args.Add("--compress");
+        return args;
+    }
+
+    public static string? Stage(string line)
+    {
+        string message = line.Length > 11 && line[0] == '[' && line[9] == ']' && line[10] == ' '
+            ? line[11..] : line;
+        if (message is "Reading base game and update..." or "Extracting the base RomFS..." or
+            "Merging the update RomFS..." or "Extracting the merged update RomFS..." or "Cleaning up temporary files..." ||
+            (message.StartsWith("Reading DLC ", StringComparison.Ordinal) && message.EndsWith("...", StringComparison.Ordinal)) ||
+            (message.StartsWith("Writing ", StringComparison.Ordinal) && message.EndsWith(" NUP titles...", StringComparison.Ordinal)))
+            return message;
+        return null;
+    }
+}
+
 static class Install
 {
+    // The firmware for the shared fonts: a folder of the console's system NCAs, or a .zip of one.
+    public static bool FirmwareFound(string path) =>
+        Directory.Exists(path) || (File.Exists(path) && path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
+
+    // prod.keys decrypt an XCI or NSP, a DLC (.nsp) and the firmware; a NUP is unencrypted, so a NUP alone needs none.
+    public static bool KeysNeeded(string game, string dlc, string firmware) =>
+        !game.EndsWith(".nup", StringComparison.OrdinalIgnoreCase) || dlc.Length > 0 || firmware.Length > 0;
+    // The reason for a firmware given with a NUP and no prod.keys (the same text as tools/setup_build.py).
+    public const string FirmwareNeedsKeys = "Reading the firmware needs prod.keys, which a .nup alone does not: leave the "
+                                          + "firmware out to play with the free fonts, or give your prod.keys too.";
+
     static readonly Dictionary<string, (string Text, int Weight)> Steps = new()
     {
         ["check"] = ("Checking the game files", 1),
@@ -142,19 +224,31 @@ static class Install
         string target = Path.Combine(root, "KarPur-Linux-Launcher.AppImage");
         string image = Path.Combine(root, "karpur-launcher-icon.png");
         File.WriteAllBytes(image, icon);
+        RegisterDesktopShortcut("KarPur-Linux-Launcher", "KarPur Linux Launcher", "PokiNative Launcher",
+            "Play PokiNative on Linux", DesktopExecArgument(target), image);
+        if (File.Exists(Game(root)))
+            RegisterDesktopShortcut("PokiNative", "PokiNative", "PokiNative (Direct)",
+                "Start PokiNative without opening the launcher window",
+                DesktopExecArgument(target) + " --play --target " + DesktopExecArgument(root), image);
+    }
+
+    internal static string DesktopExecArgument(string path) =>
+        "\"" + path.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("$", "\\$")
+            .Replace("`", "\\`").Replace("%", "%%") + "\"";
+
+    static void RegisterDesktopShortcut(string appId, string desktopName, string name, string comment, string exec, string icon)
+    {
         string dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME") ??
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
-        string application = Path.Combine(dataHome, "applications", "KarPur-Linux-Launcher.desktop");
+        string application = Path.Combine(dataHome, "applications", appId + ".desktop");
         Directory.CreateDirectory(Path.GetDirectoryName(application)!);
-        static string Quoted(string path) => "\"" + path.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("$", "\\$")
-            .Replace("`", "\\`").Replace("%", "%%") + "\"";
-        string entry = "[Desktop Entry]\nType=Application\nName=PokiNative Launcher\nComment=Play PokiNative on Linux\n" +
-            "Exec=" + Quoted(target) + "\nIcon=" + image + "\nTerminal=false\nCategories=Game;\n";
+        string entry = "[Desktop Entry]\nType=Application\nName=" + name + "\nComment=" + comment + "\n" +
+            "Exec=" + exec + "\nIcon=" + icon + "\nTerminal=false\nCategories=Game;\n";
         File.WriteAllText(application, entry);
         string desktop = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Desktop");
         if (Directory.Exists(desktop))
         {
-            string shortcut = Path.Combine(desktop, "KarPur Linux Launcher.desktop");
+            string shortcut = Path.Combine(desktop, desktopName + ".desktop");
             File.WriteAllText(shortcut, entry);
             if (OperatingSystem.IsLinux())
                 File.SetUnixFileMode(shortcut, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
@@ -273,52 +367,109 @@ static class Install
         string archive = BundledFiles.Payload();
         Directory.CreateDirectory(root);
         using var buildLock = new FileStream(Path.Combine(root, ".linux-build.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        progress?.Invoke(0, "Preparing project files");
-        log("Preparing project files …");
-        await Task.Run(() => Unpack(archive, root, cancel, (done, total) => log($"Project files: {done:N0} of {total:N0} prepared")), cancel);
-        progress?.Invoke(0.05, "Setting up the build");
-        string python = Python(root);
-        if (!File.Exists(python)) throw new IOException("Bundled Linux Python is missing.");
-        var arguments = new List<string> { "tools/setup_build.py", "--base", input.Base };
-        if (input.Update.Length > 0) arguments.AddRange(["--update", input.Update]);
-        arguments.AddRange(["--keys", input.Keys, "--keep"]);
-        if (input.Firmware.Length > 0) arguments.AddRange(["--firmware", input.Firmware]);
-        if (input.Dlc.Length > 0) arguments.AddRange(["--dlc", input.Dlc]);
         using var writer = new StreamWriter(Path.Combine(root, "launcher-linux.log"), append: true) { AutoFlush = true };
-        string[] plan = [];
-        int before = 5, weight = 0, totalWeight = 1;
-        string status = "Building PokiNative";
-        void Report(string line)
+        var totalWatch = Stopwatch.StartNew();
+        var phaseWatch = new Stopwatch();
+        string? currentPhase = null;
+        string runOutcome = "failed";
+        void WriteLog(string line)
         {
             lock (writer) writer.WriteLine(line);
             log(line);
-            string[] parts = line.Split(' ', 4);
-            if (parts[0] == "PLAN" && parts.Length >= 2)
-            {
-                plan = parts[1].Split(',');
-                totalWeight = Math.Max(1, plan.Sum(step => Steps.GetValueOrDefault(step).Weight));
-            }
-            else if (parts[0] == "STEP" && parts.Length >= 4)
-            {
-                int done = plan.TakeWhile(step => step != parts[3]).Sum(step => Steps.GetValueOrDefault(step).Weight);
-                before = 5 + done * 95 / totalWeight;
-                weight = Steps.GetValueOrDefault(parts[3]).Weight * 95 / totalWeight;
-                status = Steps.TryGetValue(parts[3], out var step) ? step.Text : parts[3];
-                progress?.Invoke(before / 100.0, status);
-            }
-            else if (parts[0] == "PERCENT" && parts.Length >= 2 &&
-                     int.TryParse(parts[^1], System.Globalization.NumberStyles.Integer,
-                         System.Globalization.CultureInfo.InvariantCulture, out int percent))
-            {
-                progress?.Invoke((before + weight * Math.Clamp(percent, 0, 100) / 100) / 100.0, status);
-            }
         }
-        await Run(python, arguments, root, Report, cancel);
-        if (!File.Exists(Game(root))) throw new IOException("The build did not create a game executable.");
-        File.WriteAllText(BuildRevisionFile(root), Program.GameBuildRevision);
-        File.WriteAllText(Path.Combine(root, ".karpur-linux-version"), Program.Version);
-        MarkPrepared(root);
-        progress?.Invoke(1, "PokiNative is ready");
+        void FinishPhase(string outcome = "completed")
+        {
+            if (currentPhase == null) return;
+            phaseWatch.Stop();
+            WriteLog($"TIMING phase={currentPhase} duration_ms={phaseWatch.ElapsedMilliseconds} outcome={outcome}");
+            currentPhase = null;
+        }
+        void StartPhase(string name)
+        {
+            FinishPhase();
+            currentPhase = name;
+            phaseWatch.Restart();
+        }
+        WriteLog($"=== {DateTime.Now:yyyy-MM-dd HH:mm:ss} Linux launcher build");
+        try
+        {
+            StartPhase("payload_unpack");
+            progress?.Invoke(0, "Preparing project files");
+            WriteLog("Preparing project files …");
+            await Task.Run(() => Unpack(archive, root, cancel, (done, total) =>
+                WriteLog($"Project files: {done:N0} of {total:N0} prepared")), cancel);
+
+            StartPhase("python_setup");
+            progress?.Invoke(0.05, "Setting up the build");
+            string python = Python(root);
+            if (!File.Exists(python)) throw new IOException("Bundled Linux Python is missing.");
+            var arguments = new List<string> { "tools/setup_build.py", "--base", input.Base };
+            if (input.Update.Length > 0) arguments.AddRange(["--update", input.Update]);
+            if (input.Keys.Length > 0) arguments.AddRange(["--keys", input.Keys]);   // none for a NUP alone (unencrypted)
+            arguments.Add("--keep");
+            if (input.Firmware.Length > 0) arguments.AddRange(["--firmware", input.Firmware]);
+            if (input.Dlc.Length > 0) arguments.AddRange(["--dlc", input.Dlc]);
+            StartPhase("build_planning");
+            string[] plan = [];
+            int before = 5, weight = 0, totalWeight = 1;
+            string status = "Building PokiNative";
+            string? inputName = null, inputProblem = null;
+            void Report(string line)
+            {
+                WriteLog(line);
+                string[] parts = line.Split(' ', 4);
+                if (parts[0] == "INPUT" && line.Split(' ', 3) is { Length: 3 } input)
+                    (inputName, inputProblem) = (input[1], input[2]);
+                else if (parts[0] == "PLAN" && parts.Length >= 2)
+                {
+                    plan = parts[1].Split(',');
+                    totalWeight = Math.Max(1, plan.Sum(step => Steps.GetValueOrDefault(step).Weight));
+                    FinishPhase();
+                }
+                else if (parts[0] == "STEP" && parts.Length >= 4)
+                {
+                    StartPhase(parts[3]);
+                    int done = plan.TakeWhile(step => step != parts[3]).Sum(step => Steps.GetValueOrDefault(step).Weight);
+                    before = 5 + done * 95 / totalWeight;
+                    weight = Steps.GetValueOrDefault(parts[3]).Weight * 95 / totalWeight;
+                    status = Steps.TryGetValue(parts[3], out var step) ? step.Text : parts[3];
+                    progress?.Invoke(before / 100.0, status);
+                }
+                else if (parts[0] == "DONE")
+                    StartPhase("build_finalize");
+                else if (parts[0] == "ERROR")
+                    FinishPhase("failed");
+                else if (parts[0] == "PERCENT" && parts.Length >= 2 &&
+                         int.TryParse(parts[^1], System.Globalization.NumberStyles.Integer,
+                             System.Globalization.CultureInfo.InvariantCulture, out int percent))
+                {
+                    progress?.Invoke((before + weight * Math.Clamp(percent, 0, 100) / 100) / 100.0, status);
+                }
+            }
+            try { await Run(python, arguments, root, Report, cancel); }
+            catch (IOException) when (inputName != null && inputProblem != null)
+            {
+                throw new InputProblemException(inputName, inputProblem);
+            }
+            if (!File.Exists(Game(root))) throw new IOException("The build did not create a game executable.");
+            File.WriteAllText(BuildRevisionFile(root), Program.GameBuildRevision);
+            File.WriteAllText(Path.Combine(root, ".karpur-linux-version"), Program.Version);
+            MarkPrepared(root);
+            progress?.Invoke(1, "PokiNative is ready");
+            runOutcome = "completed";
+        }
+        finally
+        {
+            FinishPhase(cancel.IsCancellationRequested ? "cancelled" : runOutcome);
+            WriteLog($"TIMING phase=build_total duration_ms={totalWatch.ElapsedMilliseconds} outcome={(cancel.IsCancellationRequested ? "cancelled" : runOutcome)}");
+        }
+    }
+
+    public static void WriteTiming(string root, string phase, long durationMs, string outcome, Action<string> log)
+    {
+        string line = $"TIMING phase={phase} duration_ms={durationMs} outcome={outcome}";
+        File.AppendAllText(Path.Combine(root, "launcher-linux.log"), line + Environment.NewLine);
+        log(line);
     }
 
     public static void CleanupBuildFiles(string root)
@@ -374,10 +525,10 @@ static class Install
 
     public static void SaveSettings(string root, string fps, string window, bool handheld, string upscaler, string present, string overlay,
         bool fullscreen = false, string shadow = "0", string population = "switch", bool noExclusives = false,
-        bool noTradeEvo = false, string stutter = "off", int sharpness = 80, string gpu = "", bool safeSubmit = false,
+        bool noTradeEvo = false, string stutter = "aggressive", int sharpness = 80, string gpu = "", bool safeSubmit = false,
         bool fsr2 = false, bool fsr2Window = false, string peopleDetail = "1", string pokemonDetail = "1",
         string peopleShown = "12", string ao = "0", string indirectLight = "0", bool keepHotMemory = false,
-        string outputRes = "1920x1080", string runAhead = "2", bool replayAsync = false)
+        string outputRes = "1920x1080", string runAhead = "0", bool replayAsync = false)
     {
         if (!File.Exists(Game(root))) throw new IOException("Select or create a Linux game installation first.");
         if (GameRunning) throw new IOException("Close the game before saving settings.");
@@ -390,7 +541,9 @@ static class Install
         if (File.Exists(Path.Combine(root, "build", "svhost_supported.txt")) &&
             File.ReadAllText(Path.Combine(root, "build", "svhost_supported.txt")).Trim() == "1")
         {
-            ini.SetDefault("display", "output_res", outputRes, outputRes != "1920x1080");
+            // svhost renders only the sizes the launcher lists (runtime/resolution.c sv_host_decide): with
+            // svhost_test = 1 an unpinned output_res lets a device profile's unsupported size black-screen the game.
+            ini.Set("display", "output_res", outputRes);
             ini.Set("display", "svhost_test", "1");
         }
         ini.SetDefault("display", "fullscreen", fullscreen ? "1" : "0", fullscreen);
@@ -413,13 +566,13 @@ static class Install
         ini.SetDefault("display", "no_exclusives", noExclusives ? "1" : "0", noExclusives);
         ini.SetDefault("display", "no_trade_evo", noTradeEvo ? "1" : "0", noTradeEvo);
         ini.SetDefault("display", "sharpness", sharpness.ToString(), sharpness != 80);
-        ini.SetDefault("performance", "acquire_ahead", stutter == "off" ? "0" : "1", stutter != "off");
-        ini.SetDefault("performance", "core_lazy", stutter == "aggressive" ? "1" : "0", stutter == "aggressive");
+        ini.SetDefault("performance", "acquire_ahead", stutter == "off" ? "0" : "1", stutter != "aggressive");
+        ini.SetDefault("performance", "core_lazy", stutter == "aggressive" ? "1" : "0", stutter != "aggressive");
         string guard = ini.Get("readback_guard") == "0" ? "0" : "1";   // 1 is the runtime default: keep an opt-out line, write nothing fresh
         ini.SetDefault("performance", "readback_guard", guard, guard == "0");
         ini.SetDefault("compatibility", "submit_defer", safeSubmit ? "0" : "1", safeSubmit);
         ini.SetDefault("compatibility", "hot_cool", keepHotMemory ? "0" : "300", keepHotMemory);
-        ini.SetDefault("performance", "run_ahead", runAhead, runAhead != "2");
+        ini.SetDefault("performance", "run_ahead", runAhead, runAhead != "0");
         ini.SetDefault("performance", "replay_async", replayAsync ? "1" : "0", replayAsync);
         ini.Save();
     }

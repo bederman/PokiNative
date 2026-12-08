@@ -31,8 +31,9 @@ static int save_ok = 1;                         // the last cfg_save_to wrote (o
 // Every name the runtime reads (and the patch sets in generated/), without the prefix. A file key outside this list is
 // logged as unknown. A new variable goes here too, or its ini key logs a harmless "unknown key" line.
 static const char *const known[] = {
+    "PROCESS_PRIORITY", "LOCK_SPIN_US",
     "LIGHTING_HALF", "SHADOW_SOFT",
-    "AB", "ACQUIRE_AHEAD", "AO", "INDIRECT_LIGHT", "CAM_PROBE", "SHADOW_PROBE", "LIGHTING_TIME", "SHADOW_RES", "RES_PROBE", "DLAA", "DLAA_AT", "DLAA_DEPTH_INV", "DLAA_JITTER_BIAS", "DLAA_JX", "DLAA_JY", "DLAA_PRESET", "FSR2", "FSR2_OUT", "CAMERA_INVERT_X", "CAMERA_INVERT_Y", "SHADER_CENSUS", "STICK_SWAP", "DLSS_CONVERT", "DLSS_DEBUG", "FRAMEGEN", "FRAMEGEN_FEATURES", "FRAMEGEN_MODE", "FRAMEGEN_OBS", "FRAMEGEN_VERBOSE", "DLSS_HUD_DIFF", "DLSS_OUT", "APP_POOL", "ASPECT", "ASPECT_PATCH", "ASSUME_FOCUS", "ASTC", "ASTC_BC", "ASTC_TIME", "ASYNC_PREEMPT", "AUDIO", "AUDIO_DRIVER", "AUDIO_OFF", "AUDIO_PREFILL_MS",
+    "AB", "ACQUIRE_AHEAD", "AO", "INDIRECT_LIGHT", "CAM_PROBE", "SHADOW_PROBE", "LIGHTING_TIME", "SHADOW_RES", "RES_PROBE", "DLAA", "DLAA_AT", "DLAA_DEPTH_INV", "DLAA_JITTER_BIAS", "DLAA_JX", "DLAA_JY", "DLAA_PRESET", "FSR2", "FSR2_OUT", "FSR3", "FSR3_OUT", "CAMERA_INVERT_X", "CAMERA_INVERT_Y", "SHADER_CENSUS", "STICK_SWAP", "DLSS_CONVERT", "DLSS_DEBUG", "FRAMEGEN", "FRAMEGEN_FEATURES", "FRAMEGEN_MODE", "FRAMEGEN_OBS", "FRAMEGEN_VERBOSE", "DLSS_HUD_DIFF", "DLSS_OUT", "APP_POOL", "ASPECT", "ASPECT_PATCH", "ASSUME_FOCUS", "ASTC", "ASTC_BC", "ASTC_TIME", "ASYNC_PREEMPT", "AUDIO", "AUDIO_DRIVER", "AUDIO_OFF", "AUDIO_PREFILL_MS",
     "BACKGROUND_WINDOW", "BIND_A", "BIND_B", "BIND_DOWN", "BIND_L", "BIND_LCLICK", "BIND_LEFT", "BIND_LSTICK_DOWN", "BIND_LSTICK_LEFT",
     "BIND_LSTICK_RIGHT", "BIND_LSTICK_UP", "BIND_MINUS",
     "BIND_PLUS", "BIND_R", "BIND_RCLICK", "BIND_RIGHT", "BIND_RSTICK_DOWN", "BIND_RSTICK_LEFT", "BIND_RSTICK_RIGHT", "BIND_RSTICK_UP",
@@ -43,14 +44,15 @@ static const char *const known[] = {
     "GPU_INDEX", "GPU_NAME", "HIGHFPS_FIX", "HOSTCALLS", "IND_BASE", "INDOOR_FIX", "INPUT", "INTERVAL_ONE", "INPUT_RECORD", "INPUT_SCRIPT", "LANG", "LIB_PREBUILD", "LUA_MOD", "LUA_MOD_FILE", "LUA_PRELUDE",
     "LIB_PREBUILD_KEEP", "LIB_PREBUILD_THREADS", "LOCALE", "LOD", "LOD_BIAS", "LOD_GUARD", "MEMORY", "MEM_LIMIT_TRACE", "MENU_LANG", "MENU_LOCK", "MIRROR_DEMOTE", "MIRROR_DEMOTE_MAX", "MIRROR_HOT", "MIRROR_LATE", "MIRROR_RACE", "MENU_TEST",
     "MENU_TEST_DIR", "MENU_TEST_SET", "MINIMAL_LAYOUT", "MIRROR_GAP", "MOD_DRY", "MOD_FILES", "MOD_PACK", "MOD_VALUES", "MOTION", "MOUSE_SENS", "MOVIE_HOST", "MOVIE_PACE",
-    "ONE_PER_CORE", "OPERATION_MODE", "OUTPUT_RES", "SVHOST_TEST", "PAD_LAYOUT", "PATCH_BISECT", "PATCH_OUTPUT", "PATCH_SCENE", "PERF_OVERLAY", "PERF_SLOW_MS", "POPULATION", "PEOPLE_DETAIL", "POKEMON_DETAIL", "PEOPLE_SHOWN", "NO_EXCLUSIVES", "NO_TRADE_EVO", "PIPELINE_CACHE", "PIPE_MEMO", "PIPE_PREBUILD", "PIPE_SKIP", "PIPE_SYNC", "PIPE_WAIT", "POKE", "POKE_SCAN",
+    "ONE_PER_CORE", "OPERATION_MODE", "OUTPUT_RES", "SVHOST_TEST", "PAD_LAYOUT", "PATCH_BISECT", "PATCH_OUTPUT", "PATCH_SCENE", "PERF_OVERLAY", "PERF_SLOW_MS", "PHOTOS_DIR", "POPULATION", "PEOPLE_DETAIL", "POKEMON_DETAIL", "PEOPLE_SHOWN", "NO_EXCLUSIVES", "NO_TRADE_EVO", "PIPELINE_CACHE", "PIPE_MEMO", "PIPE_PREBUILD", "PIPE_SKIP", "PIPE_SYNC", "PIPE_WAIT", "POKE", "POKE_SCAN",
     "PASS_TIME", "COMPUTE_VRAM", "HOT_PASS", "XFB_MIRROR", "SKIP_MODE", "VB_VRAM", "PCIE_RANK", "VS_VRAM", "PRESENT_INTERVAL", "PREWARM_XLATE", "PROBE_MOVIE", "PROBE_MOVIE_SHOT", "PROFILE", "PROFILE_CHAINS", "PROFILE_DIR", "PROFILE_FRAMES",
+    "KWAIT_SPIN_US", "KLOCK_SPIN",
     "PROFILE_MAIN", "PROFILE_RENDER", "PUSH_SKIP", "PUSH_STAGE", "RACE_SUBS", "RDOC", "RDOC_DIR", "RDOC_DLL", "UI_PATCH", "READBACK_GUARD", "READBACK_LOG", "READBACK_WATCH", "READ_MARK", "REALTIME", "REC_END", "REEXEC",
     "RENDER_SCALE", "REPLAY_ASYNC",
     "REPLAY_CHECK", "RESOLVE_CHECK", "ROMFS", "ROMFS_INDEX", "ROMFS_MMAP", "ROMFS_MODS", "ROMFS_PATCHES", "RUN_AHEAD",
     "ROMFS_PROOF_DIR", "ROMFS_VERIFY", "RUMBLE", "RUMBLE_CURVE", "RUMBLE_STRENGTH", "RUMBLE_TRIGGERS", "SAVE_SLOTS", "SAVE_SLOT", "SCRIPT_STEP", "SHADER_CACHE",
     "SHADER_MEMO", "SHARED_FONTS", "SKIP_FS", "SHARPNESS", "SHOTS", "SHOTS_DIR", "SHOTS_FULL", "SPAWN_COUNT", "SPAWN_DIST", "SPEED_PROBE", "SPIN", "SPIN_HANDOFF_US", "SPLIT_DRAWS", "SPLIT_US", "STEP_TEN", "STICK_DEADZONE", "STREAM_CHECK", "SUBMIT_DEFER", "DEFER_HOT", "DEFER_PRESENT", "SUBMIT_DEFER_US", "SUBMIT_SYNC", "SWKBD_ANSWER",
-    "SWKBD_TEST", "TEST_PAD", "TEST_PREPARE_SHADERS", "TEX_ALIAS", "TEX_MEMO", "TEX_RECLAIM", "TEX_VRAM_PRESSURE", "TIMER_1MS", "TRACE", "UBO_SNAPSHOT", "UPSCALER", "VALUE_SCAN", "VK_DYN_A2C", "VK_DYN_VERTEX", "VK_NO_FLOAT64",
+    "SWKBD_TEST", "TEST_PAD", "TEST_PREPARE_SHADERS", "TEX_ALIAS", "TEX_MEMO", "TEX_RECLAIM", "TEX_UNPACK_CHECK", "TEX_UNPACK_THREADS", "TEX_VRAM_PRESSURE", "TIMER_1MS", "TRACE", "LOGGING", "UBO_SNAPSHOT", "UPSCALER", "VALUE_SCAN", "VK_DYN_A2C", "VK_DYN_VERTEX", "VK_NO_FLOAT64",
     "VK_PRESENT", "VK_RECORDER", "VK_SSBO_ALIGN", "VK_SUBGROUP", "VK_SUBGROUP_PIN", "VK_VALIDATION", "VIEW_DIST", "VIEW_SRGB", "VOLUME", "VRAM_HEADROOM", "VS_OUTS",
     "WATCH_ADDR", "WATCH_READS", "WB_EXACT", "WB_ONESHOT", "WRITE_LOG", "WB_FENCE_LIMIT", "WINDOW_SIZE", "XFB", "XFB_SYNC", "XLATE", "XLATE_DEBUG", "XLATE_ID", "XLATE_PROCS", "ZSTD_CHECK", "ZSTD_NATIVE",
 };
@@ -62,7 +64,7 @@ static const struct { const char *key, *section; } sections[] = {
     {"FULLSCREEN", "display"}, {"WINDOW_SIZE", "display"}, {"PERF_OVERLAY", "display"}, {"VK_PRESENT", "display"},
     {"GPU_INDEX", "display"}, {"GPU_NAME", "display"}, {"OUTPUT_RES", "display"}, {"SVHOST_TEST", "display"},
     {"RENDER_SCALE", "display"}, {"UPSCALER", "display"}, {"DLAA", "display"}, {"DLSS_OUT", "display"},
-    {"DLAA_PRESET", "display"}, {"FSR2", "display"}, {"FSR2_OUT", "display"}, {"FRAMEGEN", "display"},
+    {"DLAA_PRESET", "display"}, {"FSR2", "display"}, {"FSR2_OUT", "display"}, {"FSR3", "display"}, {"FSR3_OUT", "display"}, {"FRAMEGEN", "display"},
     {"SHARPNESS", "display"}, {"ASPECT", "display"}, {"LOD", "display"}, {"LOD_BIAS", "display"}, {"ANISO", "display"}, {"FOV", "display"}, {"COLOR_PRESET", "display"}, {"SHADOW_RES", "display"}, {"LIGHTING_HALF", "display"},
     {"COLOR_BRIGHTNESS", "display"}, {"COLOR_CONTRAST", "display"}, {"COLOR_SATURATION", "display"},
     {"COLOR_GAMMA", "display"},
@@ -80,14 +82,15 @@ static const struct { const char *key, *section; } sections[] = {
     {"READBACK_GUARD", "performance"}, {"ACQUIRE_AHEAD", "performance"}, {"CORE_LAZY", "performance"},
     {"ASYNC_PREEMPT", "performance"}, {"REPLAY_ASYNC", "performance"}, {"DYN_DELTA", "performance"}, {"FREE_CORES", "performance"},
     {"RUN_AHEAD", "performance"}, {"TIMER_1MS", "performance"}, {"PIPE_WAIT", "performance"}, {"PIPE_SKIP", "performance"},
+    {"PROCESS_PRIORITY", "performance"}, {"LOCK_SPIN_US", "performance"},
     {"LIB_PREBUILD", "performance"}, {"LIB_PREBUILD_THREADS", "performance"}, {"PIPE_PREBUILD", "performance"},
     {"PREWARM_XLATE", "performance"}, {"GPL", "performance"}, {"ASTC", "performance"}, {"MEMORY", "performance"},
-    {"TEX_ALIAS", "performance"}, {"TEX_VRAM_PRESSURE", "performance"}, {"ASTC_BC", "performance"}, {"LOD_GUARD", "performance"}, {"FIX_C0", "performance"}, {"FIX_ZERO", "performance"},
+    {"TEX_ALIAS", "performance"}, {"TEX_VRAM_PRESSURE", "performance"}, {"TEX_UNPACK_THREADS", "performance"}, {"TEX_UNPACK_CHECK", "diagnostics"}, {"ASTC_BC", "performance"}, {"LOD_GUARD", "performance"}, {"FIX_C0", "performance"}, {"FIX_ZERO", "performance"},
     {"BIND_SKIP", "performance"}, {"SHADER_MEMO", "performance"}, {"PIPE_MEMO", "performance"}, {"TEX_MEMO", "performance"}, {"DESC_TEMPLATE", "performance"},
     {"PUSH_SKIP", "performance"}, {"SPLIT_DRAWS", "performance"}, {"SPLIT_US", "performance"}, {"VK_VALIDATION", "performance"},
     {"VK_DYN_VERTEX", "performance"}, {"VK_DYN_A2C", "performance"}, {"VK_SUBGROUP_PIN", "performance"},
     {"SUBMIT_DEFER", "compatibility"}, {"HOT_COOL", "compatibility"},
-    {"TRACE", "diagnostics"}, {"FLIGHT", "diagnostics"}, {"FLIGHT_SPIKE_MS", "diagnostics"},
+    {"LOGGING", "diagnostics"}, {"TRACE", "diagnostics"}, {"FLIGHT", "diagnostics"}, {"FLIGHT_SPIKE_MS", "diagnostics"},
     {"WB_FENCE_LIMIT", "diagnostics"}, {"WB_EXACT", "diagnostics"},
 };
 
@@ -104,7 +107,8 @@ static const CfgMeta metas[] = {
     {"OUTPUT_RES", "1920x1080", NULL, RESTART}, {"RENDER_SCALE", "game", "game|50|67|75|100|125|150|200", RESTART},
     {"UPSCALER", "fsr", "fsr|bilinear", LIVE}, {"SHARPNESS", "80", "0..100", LIVE},
     {"DLAA", "0", "0|1", RESTART}, {"DLSS_OUT", "game", NULL, LIVE}, {"DLAA_PRESET", "5", "0|5|10|11", RESTART},
-    {"FSR2", "0", "0|1", RESTART}, {"FSR2_OUT", "game", NULL, RESTART}, {"FRAMEGEN", "0", "0|1|2|3|4", RESTART},
+    {"FSR2", "0", "0|1", RESTART}, {"FSR2_OUT", "game", NULL, RESTART},
+    {"FSR3", "0", "0|1", RESTART}, {"FSR3_OUT", "game", NULL, RESTART}, {"FRAMEGEN", "0", "0|1|2|3|4", RESTART},
     {"AO", "0", "0|1|2|3", RESTART}, {"INDIRECT_LIGHT", "0", "0|1|2|3", RESTART},
     {"ASPECT", "fit", "fit|stretch", LIVE}, {"FOV", "100", "70..140", LIVE},
     {"SHADOW_RES", "0", "0|off|2048|3072|4096", RESTART}, {"LIGHTING_HALF", "0", "0|1", RESTART},   // resolution.c res_shadow_init; 0: the game's own (1024)
@@ -132,15 +136,24 @@ static const CfgMeta metas[] = {
     {"LUA_PRELUDE", "", NULL, RESTART},   // lua_mod.c: a Lua file run before each game main script (RomFS mods)
     {"MOD_PACK", "", NULL, RESTART},   // romfs.c: mods/<name>/ next to romfs-index.bin (romfs + prelude.lua), own saves; karpur.exe --mod NAME
     // Sound, Controls, Menu
-    {"VOLUME", "100", "0..100", LIVE}, {"AUDIO_DRIVER", "", NULL, RESTART},
+    {"VOLUME", "100", "0..100", LIVE},
+#ifdef __linux__
+    // issue #3: SDL's pipewire driver stays silent under Bazzite's PipeWire 1.6.11 while its pulseaudio driver
+    // works (pipewire-pulse ships with pipewire); SteamOS has sound either way. audio_driver = pipewire restores
+    // SDL's own pick.
+    {"AUDIO_DRIVER", "pulseaudio", "pipewire|pulseaudio|alsa", RESTART},
+#else
+    {"AUDIO_DRIVER", "", NULL, RESTART},
+#endif
     {"MOTION", "1", "0|1", LIVE}, {"RUMBLE_STRENGTH", "130", "0..300", LIVE}, {"RUMBLE_CURVE", "0.6", "0.2..1.5", LIVE},
     {"SAVE_SLOTS", "0", "0|1", RESTART},     // fs_host.c: up to 8 save slots, the Saves page (F1 menu)
     {"RUMBLE_TRIGGERS", "0", "0|1", LIVE}, {"PAD_LAYOUT", "auto", "auto|nintendo|xbox|xbox_prompts", LIVE},
     {"STICK_DEADZONE", "8", "0..50", LIVE}, {"MOUSE_SENS", "1", "0..10", LIVE},
     {"STICK_SWAP", "0", "0|1", LIVE}, {"CAMERA_INVERT_X", "0", "0|1", LIVE}, {"CAMERA_INVERT_Y", "0", "0|1", LIVE},
     {"MENU_LANG", "", "en|ru|de", LIVE},
-    // Launcher performance and compatibility options
-    {"ACQUIRE_AHEAD", "0", "0|1", RESTART}, {"CORE_LAZY", "0", "0|1", RESTART},
+    // Both stutter-reduction stages default on. RUN_AHEAD defaults to 1: within the measured clean band (1..2 with
+    // the parts off) the game no longer waits on its own submit->replay->GPU chain each frame.
+    {"ACQUIRE_AHEAD", "1", "0|1", RESTART}, {"CORE_LAZY", "1", "0|1", RESTART},
     {"SUBMIT_DEFER", "1", "0|1", RESTART}, {"HOT_COOL", "300", "0|300", RESTART},
     // Advanced: scheduling
 #ifdef _WIN32
@@ -153,15 +166,16 @@ static const CfgMeta metas[] = {
 #else
     {"ASYNC_PREEMPT", "1", "0|1|2", RESTART}, {"REPLAY_ASYNC", "0", "0|1", RESTART},
 #endif
-    {"RUN_AHEAD", "2", "0..3", RESTART},
+    {"RUN_AHEAD", "1", "0..3", RESTART},
     {"FREE_CORES", "0", "0|1", RESTART}, {"TIMER_1MS", "1", "0|1", RESTART},
+    {"PROCESS_PRIORITY", "above", "above|normal", RESTART}, {"LOCK_SPIN_US", "20", "0..1000", RESTART},
     // shaders and pipelines
     {"PIPE_WAIT", "default", "default|draw", RESTART}, {"PIPE_SKIP", "fullscreen", "strict|any|fullscreen", RESTART},
     {"LIB_PREBUILD", "1", "0|1", RESTART}, {"LIB_PREBUILD_THREADS", "", "1..64", RESTART},
     {"PIPE_PREBUILD", "1", "0|1", RESTART}, {"PREWARM_XLATE", "", "1..64", RESTART}, {"GPL", "", "0|1", RESTART},
     // textures and memory
     {"ASTC", "auto", "auto|gpu|native|cpu", RESTART}, {"MEMORY", "auto", "auto|import|mirror|verify", RESTART},
-    {"TEX_ALIAS", "1", "0|1", RESTART}, {"TEX_VRAM_PRESSURE", "90", "0..100", RESTART}, {"ASTC_BC", "0", "0|1", RESTART}, {"ZSTD_NATIVE", "1", "0|1", RESTART}, {"ZSTD_CHECK", "0", "0|1", RESTART},
+    {"TEX_ALIAS", "1", "0|1", RESTART}, {"TEX_VRAM_PRESSURE", "90", "0..100", RESTART}, {"TEX_UNPACK_THREADS", "0", "0..8", RESTART}, {"TEX_UNPACK_CHECK", "0", "0|1", RESTART}, {"ASTC_BC", "0", "0|1", RESTART}, {"ZSTD_NATIVE", "1", "0|1", RESTART}, {"ZSTD_CHECK", "0", "0|1", RESTART},
     // render fixes
     {"LOD_GUARD", "1", "0|1", RESTART}, {"FIX_C0", "1", "0|1", RESTART}, {"FIX_ZERO", "1", "0|1", RESTART},
     {"BIND_SKIP", "1", "0|1", RESTART}, {"SHADER_MEMO", "1", "0|1", RESTART}, {"PIPE_MEMO", "1", "0|1", RESTART}, {"TEX_MEMO", "1", "0|1", RESTART},
@@ -172,6 +186,7 @@ static const CfgMeta metas[] = {
     {"VK_VALIDATION", "0", "0|1", RESTART}, {"DYN_DELTA", "0", "0|1", LIVE}, {"VK_DYN_VERTEX", "", "0|1", RESTART},
     {"VK_DYN_A2C", "", "0|1", RESTART}, {"VK_SUBGROUP_PIN", "1", "0|1", RESTART},
     // diagnostics
+    {"LOGGING", "1", "0|1", LIVE},
     {"TRACE", "", NULL, RESTART}, {"FLIGHT", "0", "0|1", RESTART}, {"FLIGHT_SPIKE_MS", "100", "0..60000", RESTART},
     {"WB_FENCE_LIMIT", "65536", "0..1073741824", RESTART}, {"WB_EXACT", "1", "0|1", RESTART},
     {"INPUT_RECORD", "", NULL, RESTART},
@@ -254,8 +269,8 @@ int cfg_load(const char *path) {
 // fullscreen and vsync, as gamescope composes Game Mode; 40 fps, which divides 40 Hz (and 120 Hz on the OLED).
 // Starting points to replace with measured ones (docs/tester-guide.md, Steam Deck).
 static const struct { const char *key, *value; } DECK[] = {
-    {"FULLSCREEN", "1"}, {"WINDOW_SIZE", "1280x800"}, {"OUTPUT_RES", "1280x800"}, {"RENDER_SCALE", "game"},
-    {"VK_PRESENT", "fifo"}, {"FPS_LIMIT", "40"},
+    {"FULLSCREEN", "1"}, {"WINDOW_SIZE", "1280x720"}, {"OUTPUT_RES", "1280x720"}, {"RENDER_SCALE", "game"},
+    {"VK_PRESENT", "mailbox"}, {"FPS_LIMIT", "40"}, {"RUN_AHEAD", "1"},
 };
 static int profile = -1;   // 0 none, 1 Steam Deck
 

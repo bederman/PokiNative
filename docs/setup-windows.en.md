@@ -5,12 +5,14 @@ Deutsche Fassung: [setup-windows.md](setup-windows.md).
 This guide takes you from an empty PC to the running game, with no prior knowledge needed. You build everything yourself from your own game.
 
 **What you need:**
-- Either *Pokémon Violet* with update **4.0.0** as an XCI/NSP plus its separate update NSP, or an updated `.nup` package. You also need `prod.keys` and your console's firmware folder for NSP/NUP shared fonts. RecompLauncher setup accepts XCI only; NUP is supported by PokiNative's own launcher and manual setup. How to get these is not covered here. Scarlet and other versions are not tested.
+- Either *Pokémon Violet* with update **4.0.0** as an XCI/NSP plus its separate update NSP, or an updated `.nup` package. You also need `prod.keys`, except for a `.nup` alone (it is unencrypted; a DLC or firmware with it still needs them). For NSP/NUP your console's firmware (a folder of its system NCAs, or a `.zip` of one) is optional: it gives the console's own shared fonts; without it the game uses free fonts and the controller button icons in its text stay blank. How to get these is not covered here. Scarlet and other versions are not tested.
 - Windows and a graphics card with a current Vulkan driver.
 - About **30 GB of free space** during setup. About 12 GB stay in use afterwards.
 - About 1 to 2 hours, most of it waiting.
 
 **Important:** dumps, keys and the `game\` folder stay with you. Never share or upload them.
+
+The Windows launcher's **Pack NUP** tool uses the `prod.keys` selected on Setup and packs a base XCI/NSP, its update NSP and an optional DLC NSP. It creates a standard NUP with the base, merged update and individual DLC titles; **Compress with zstd** is optional. The dialog shows the current packing stage and elapsed time; scroll down to see the packing log. Packing needs substantial additional free space in the target folder and beside the output, and can take a long time. This rebuilt tool has not yet been tested with a real game; keep the original files and test the resulting NUP before relying on it. Linux also offers **Tools > Pack NUP**; see the [Linux launcher guide](./launcher-linux.md).
 
 ## 1. Open a terminal
 
@@ -122,9 +124,9 @@ copy config.example.toml config.local.toml
 notepad config.local.toml
 ```
 
-Enter the **paths** to the base game, the update and `prod.keys`, and save. For a NUP package, set `update = ''`; the package supplies the game update. For NSP/NUP, select your firmware folder in the launcher or pass it to the setup tools. If you have no separate DLC, write `dlc = []`. Git ignores this file, so it stays with you.
+Enter the **paths** to the base game, the update and `prod.keys`, and save. For a NUP package, set `update = ''`; the package supplies the game update. A NUP alone needs no `prod.keys`: you may set `prod = ''`. For NSP/NUP, the launcher's Setup page has separate **Folder…** and **ZIP…** buttons for optional firmware; you can also pass its folder or `.zip` path to the setup tools. If you have no separate DLC, write `dlc = []`. Git ignores this file, so it stays with you.
 
-For NUP or NSP manual setup, you need to supply your firmware folder when extracting the shared fonts. For an XCI, the system fonts come from the cartridge image and no firmware argument is needed.
+For NUP or NSP manual setup, supply your firmware folder or `.zip` when extracting the shared fonts, or skip that step to use the free fallback fonts (no button icons). For an XCI, the system fonts come from the cartridge image and no firmware argument is needed.
 
 ## 5. Unpack the game files
 
@@ -142,9 +144,9 @@ Get the system fonts (a few seconds):
 .venv\Scripts\python tools\extract_fonts.py --firmware "D:\Switch\Firmware\registered"
 ```
 
-Expected output: among others, six lines from `font 0 standard: ... bytes` to `font 5 nintendo-extension: ... bytes`.
+Expected output: among others, six lines from `font 0 standard: ... bytes` to `font 5 nintendo-extension: ... bytes`. A firmware `.zip` works the same way (`--firmware "D:\Switch\Firmware.zip"`). If the last line says `error: That folder has no system font files (titles 0100000000000810-814)`, the folder is not your console's firmware.
 
-If your base game is an XCI, run the command without `--firmware`:
+If your base game is an XCI, run the command without `--firmware`. For an NSP or NUP without firmware it prints that the game uses the free fallback fonts, and extracts nothing:
 
 ```
 .venv\Scripts\python tools\extract_fonts.py
@@ -216,7 +218,7 @@ Expected output at the end: `selftest: passed (0 failures)`
 
 **Good to know for the first start:**
 - The window opens behind your other windows, and its taskbar icon flashes. Click it.
-- The Vulkan shaders are built bit by bit as you first play, so it can stutter a little at the start.
+- Setup prepares about 36,000 known game shaders for your graphics driver. Later launches also prewarm previously learned Vulkan pipelines and read up to 512 MiB of RomFS ranges used in earlier sessions into the OS file cache, in the background. The first play session and the first visit to a new area can still stutter; Windows may also evict warmed file data when memory is needed elsewhere.
 - **F11** toggles fullscreen, **F10** the performance overlay, and **Esc** releases the mouse. A click in the window captures it again.
 
 Close the game with the **X** on the window.
@@ -253,18 +255,22 @@ Expected last line: `done: ...\game\ui_patch.txt`
 
 At the next normal start (step 8), **PC Settings** is in the main menu under Options:
 
-- **Picture:** fullscreen, window size, frame rate limit, frame sync, upscaling, sharpness, performance overlay.
+- **Picture:** fullscreen, window size, frame rate limit, frame sync, upscaling, sharpness, performance overlay. In
+  windowed mode, 800 × 450 and 854 × 480 are available for a smaller window while keeping the game's Render scale at
+  720p or higher; fullscreen uses the monitor size.
 - **Pokémon population**, meaning how many wild Pokémon roam at once: Switch (15, the default), Switch 2 (40), Enhanced (80) or Extreme (120, can lower the frame rate a lot). Takes effect after a restart.
 - **Controls:** left or right opens the page for key mapping, controller, rumble and mouse.
 
 Frame rate limits above 60 are experimental: effects may stutter. Restart after changing the limit so walking indoors stays smooth.
 
-**F1** opens the full in-game settings menu: Graphics, Settings, Controls, Advanced and Logs. The optional Saves page
+**F1** opens the full in-game settings menu: Graphics, Settings, Controls, Advanced, Developer and Logs. The optional Saves page
 still appears only when save slots are enabled. The game's **PC Settings** page under Options remains available too.
 Graphics includes the game resolution, scaling, DLAA / DLSS, FSR 2, frame generation, lighting and shadows. Settings
 includes population and model detail, game mode, performance compatibility options, volume and menu language. Advanced
-keeps the lower-level Vulkan and troubleshooting options. Rows that need a restart are marked in the menu. Logs shows
-the game log folder and can open it in Windows while the game is running.
+keeps the lower-level Vulkan and troubleshooting options. Developer contains runtime logging, performance tracing,
+the flight recorder, input recording and system-info tools. Runtime logging is on by default; turning it off suppresses
+routine messages while fatal and crash reports remain available. Rows that need a restart are marked in the menu. Logs
+shows the game log folder and can open it in Windows while the game is running.
 The line under the tabs shows the current tab and the switch keys: press **Q / E** on the keyboard or **L1 / R1** on a
 controller.
 

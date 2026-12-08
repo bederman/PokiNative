@@ -38,12 +38,17 @@ static bool g_disable_next;              // opt_disable_next: the next row is gr
 static UiTextId g_disable_note;
 
 // The description pane: this frame's hovered and selected rows, the page's first row, and the last one shown.
-struct Desc { char text[UI_DESC_BYTES]; };
+struct Desc {
+    char title[128];
+    char text[UI_DESC_BYTES];
+};
 static Desc g_hover, g_focus, g_first, g_shown;
 
 // disabled: the note of a row opt_disable_next greyed out, else NULL.
-static void desc_set(Desc &d, UiTextId desc, const char *key, const CfgMeta *m, const char *disabled) {
-    int n = snprintf(d.text, sizeof d.text, "%s", menu_text(desc));
+static void desc_set_text(Desc &d, const char *label, const char *desc, const char *key, const CfgMeta *m,
+                          const char *disabled) {
+    snprintf(d.title, sizeof d.title, "%s", label);
+    int n = snprintf(d.text, sizeof d.text, "%s", desc);
     if (n < 0 || n >= (int)sizeof d.text) return;
     if (disabled)
         snprintf(d.text + n, sizeof d.text - n, "\n\n%s", disabled);
@@ -51,6 +56,10 @@ static void desc_set(Desc &d, UiTextId desc, const char *key, const CfgMeta *m, 
         snprintf(d.text + n, sizeof d.text - n, "\n\n%s %s", menu_text(UI_MENU_SET_BY_ENV), key);
     else if (m && !m->live)
         snprintf(d.text + n, sizeof d.text - n, "\n\n%s", menu_text(UI_MENU_AFTER_RESTART));
+}
+
+static void desc_set(Desc &d, UiTextId label, UiTextId desc, const char *key, const CfgMeta *m, const char *disabled) {
+    desc_set_text(d, menu_text(label), menu_text(desc), key, m, disabled);
 }
 
 void opt_game_look(bool on) { g_game_look = on; }
@@ -71,6 +80,7 @@ void opt_begin(const char *id, float scale) {
     g_take_first = g_focus_req;
     g_focus_req = false;
     if (g_take_first) ImGui::NavMoveRequestCancel();   // this frame's move goes to the first row instead
+    g_hover.title[0] = g_focus.title[0] = g_first.title[0] = 0;
     g_hover.text[0] = g_focus.text[0] = g_first.text[0] = 0;
     ImVec2 avail = ImGui::GetContentRegionAvail();
     avail.y -= g_bottom;
@@ -99,9 +109,15 @@ void opt_end(void) {
                                             IM_COL32(236, 194, 84, 110), 1.0f);
     ImGui::SetCursorScreenPos(ImVec2(p.x + gap, p.y));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14 * g_scale, 6 * g_scale));
-    ImGui::BeginChild("##desc", ImVec2(0, avail.y), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoNav);
+    ImGui::BeginChild("##desc", ImVec2(0, avail.y),
+                      ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoNav);
     ImGui::PopStyleVar();
     ImGui::PushTextWrapPos(0);
+    if (g_shown.title[0]) {
+        ImGui::TextColored(ImVec4(0.95f, 0.82f, 0.5f, 1), "%s", g_shown.title);
+        ImGui::Separator();
+        ImGui::Spacing();
+    }
     ImGui::TextUnformatted(g_shown.text);
     ImGui::PopTextWrapPos();
     ImGui::EndChild();
@@ -155,13 +171,21 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
             ImGui::SetKeyOwner(k, ImGui::GetItemID());
         }
     }
-    if (foc) desc_set(g_focus, desc, key, m, disabled);
-    if (hov) desc_set(g_hover, desc, key, m, disabled);
-    if (!g_first.text[0]) desc_set(g_first, desc, key, m, disabled);
+    if (foc) desc_set(g_focus, label, desc, key, m, disabled);
+    if (hov) desc_set(g_hover, label, desc, key, m, disabled);
+    if (!g_first.text[0]) desc_set(g_first, label, desc, key, m, disabled);
 
     ImDrawList *dl = ImGui::GetWindowDrawList();
     ImFont *font = ImGui::GetFont();
     float r = 9 * g_scale, pad = 16 * g_scale, small = fs * 0.72f;
+    const char *note = disabled        ? disabled
+                     : off             ? menu_text(UI_MENU_SET_BY_ENV)
+                     : m && !m->live ? menu_text(UI_MENU_AFTER_RESTART)
+                                     : NULL;
+    float line_gap = fs * 0.05f;
+    bool has_subline = note || v.note || v.is_default;
+    float text_h = fs + (has_subline ? line_gap + small : 0);
+    float ty = p.y + (h - text_h) * 0.5f, ny = ty + fs + line_gap;
     bool lit = g_game_look && foc;   // the selected row in the game's look: yellow with dark writing
     if (g_game_look) {
         if (lit) dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), kSelect, r);
@@ -172,7 +196,6 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
                     hov || foc ? (off ? IM_COL32(236, 194, 84, 120) : kGold) : IM_COL32(255, 255, 255, off ? 18 : 38), r, 0,
                     hov || foc ? 2.0f : 1.0f);
     }
-    float ty = p.y + fs * 0.25f, ny = p.y + fs * 1.3f;   // the label line and the note line under it
     float right = p.x + w - pad;                         // the value's right edge
     float value_left = right;
     if (v.arrows && v.value[0]) {   // < value >, drawn (the font has no arrow glyphs); a click on one steps
@@ -205,10 +228,6 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
     ImVec4 clip(p.x, p.y, value_left - fs * 0.6f, p.y + h);
     dl->AddText(font, fs, ImVec2(p.x + pad, ty), lit ? kOnSelect : off ? kGrey : IM_COL32(240, 236, 224, 255),
                 menu_text(label), NULL, 0, &clip);
-    const char *note = disabled        ? disabled
-                     : off             ? menu_text(UI_MENU_SET_BY_ENV)
-                     : m && !m->live ? menu_text(UI_MENU_AFTER_RESTART)
-                                     : NULL;
     if (note) dl->AddText(font, small, ImVec2(p.x + pad, ny), lit ? kOnSelect : off ? IM_COL32(200, 150, 90, 255) : kDim, note);
     ImGui::PopID();
     return off ? 0 : step;
@@ -420,9 +439,9 @@ int opt_bind_row(const char *key, const char *label, UiTextId desc, const char *
     }
     char k[64];
     snprintf(k, sizeof k, "TOTK_%s", key);
-    if (row_foc) desc_set(g_focus, desc, k, NULL, NULL);
-    if (row_hov) desc_set(g_hover, desc, k, NULL, NULL);
-    if (!g_first.text[0]) desc_set(g_first, desc, k, NULL, NULL);
+    if (row_foc) desc_set_text(g_focus, label, menu_text(desc), k, NULL, NULL);
+    if (row_hov) desc_set_text(g_hover, label, menu_text(desc), k, NULL, NULL);
+    if (!g_first.text[0]) desc_set_text(g_first, label, menu_text(desc), k, NULL, NULL);
     if (note && (row_foc || row_hov)) {   // e.g. what moved here, after the description
         Desc &d = row_hov ? g_hover : g_focus;
         size_t n = strlen(d.text);

@@ -15,6 +15,7 @@
 // frame's reads (one queue, so the barrier covers earlier submissions).
 #include "vk.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "cfg.h"
@@ -23,6 +24,7 @@
 #include "host.h"
 
 #define SLOTS 8
+#define FSR1_SHADER_VERSION "1.20210629"
 
 static struct {
     int tried, ok;
@@ -38,6 +40,10 @@ static struct {
     VkImageView src_view[SLOTS];   // the source view each slot's last frame read
     int logged;
 } F;
+
+void vk_fsr_version(char *buf, size_t cap) {
+    if (buf && cap) snprintf(buf, cap, "%s", FSR1_SHADER_VERSION);
+}
 
 static VkPipeline make_pipeline(VkCtx *c, const uint32_t *code, size_t size) {
     VkShaderModuleCreateInfo mi = {.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = size, .pCode = code};
@@ -84,7 +90,7 @@ static int init(VkCtx *c) {
         rt_log("vk: FSR off: its pipelines could not be created; the present scales bilinearly");
         return 0;
     }
-    rt_log("vk: FSR 1 (EASU + RCAS) ready for the present");
+    rt_log("vk: AMD FSR 1 EASU/RCAS shader source v%s ready for the present", FSR1_SHADER_VERSION);
     return F.ok = 1;
 }
 
@@ -160,7 +166,17 @@ int vk_fsr_record(VkCommandBuffer cb, unsigned slot, VkImage src, VkFormat fmt, 
                   VkImage dst, const int out[4]) {
     int cw = crop[2], ch = crop[3];
     uint32_t dw = (uint32_t)out[2], dh = (uint32_t)out[3];
-    if (strcmp(cfg_value("TOTK_UPSCALER"), "fsr") || (dw <= (uint32_t)cw && dh <= (uint32_t)ch) || !fmt) return 0;
+    static int last_selection = -1;
+    int selected = !strcmp(cfg_value("TOTK_UPSCALER"), "fsr");
+    if (selected != last_selection) {
+        last_selection = selected;
+        F.logged = 0;
+        if (selected)
+            rt_log("vk: present scaler selected: AMD FSR 1 shader source v%s", FSR1_SHADER_VERSION);
+        else
+            rt_log("vk: present scaler selected: bilinear");
+    }
+    if (!selected || (dw <= (uint32_t)cw && dh <= (uint32_t)ch) || !fmt) return 0;
     VkCtx *c = vk_ctx();
     if (!F.tried) init(c);
     if (!F.ok || !ensure_images(c, dw, dh)) return 0;
@@ -180,7 +196,8 @@ int vk_fsr_record(VkCommandBuffer cb, unsigned slot, VkImage src, VkFormat fmt, 
     if (sharp > 100) sharp = 100;
     if (!F.logged) {
         F.logged = 1;
-        rt_log("vk: FSR upscales %dx%d to %ux%u (sharpness %d)", cw, ch, dw, dh, sharp);
+        rt_log("vk: AMD FSR 1 shader source v%s applied: upscales %dx%d to %ux%u (sharpness %d)",
+               FSR1_SHADER_VERSION, cw, ch, dw, dh, sharp);
     }
     const VkPipelineStageFlags2 CS = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, XF = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
     // the game's writes to the source become visible to the compute read; the earlier frame's reads of the

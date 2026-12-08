@@ -18,6 +18,7 @@
 #include "gfx.h"
 #include "layout.h"
 #include "nvn_api.h"
+#include "photo.h"
 #include "platform/platform.h"
 #include "vk.h"
 #include "platform/platform.h"
@@ -135,6 +136,7 @@ void rt_boot_event(const char *what, Cpu *c, const char *detail) {
         stats_line();
         fflush(stdout);
         fflush(stderr);
+        romfs_warmup_save();
         plat_exit(0);   // other guest threads are still running; nothing of theirs needs an orderly end
     }
     rt_fatal("boot: unknown boot event %s (%s) from %s", what, detail ? detail : "", at);
@@ -227,6 +229,43 @@ static void save_shot(const tex_t *t, const char *path) {
     rt_logf("boot: shot %s (%ux%u)\n", path, w, h);
 }
 
+// The game's photo album (photo.h): nn::album::SaveCurrentScreenshot (ov_offline.c) asks for the next presented
+// frame, which then goes to the photo folder as a full-size pokinative_YYYY-MM-DD_HH-MM-SS.png, named for the local
+// time of the save so the folder sorts chronologically. The folder is the system's picture folder, or photos in the
+// profile when there is none; TOTK_PHOTOS_DIR (the ini's PHOTOS_DIR) moves it.
+static volatile int32_t photo_pending;
+
+void rt_photo_request(void) { plat_xchg32(&photo_pending, 1); }
+
+int rt_photo_pending(void) { return plat_cas32(&photo_pending, 0, 1); }
+
+void rt_photo_dir(char *out, size_t n) {
+    const char *e = cfg_get("TOTK_PHOTOS_DIR");
+    if (e && *e) {
+        snprintf(out, n, "%s", e);
+        return;
+    }
+    if (plat_pictures_dir(out, n)) return;   // the machine's picture folder is where photos belong
+    const char *profile = rt_config()->profile;
+    if (profile && *profile) snprintf(out, n, "%s/photos", profile);
+    else snprintf(out, n, "photos");
+}
+
+void rt_photo_path(const char *dir, char *out, size_t n) {
+    plat_file_mkdir_p(dir);
+    struct tm now;
+    plat_local_time(&now);
+    snprintf(out, n, "%s/pokinative_%04d-%02d-%02d_%02d-%02d-%02d.png", dir, now.tm_year + 1900,
+        now.tm_mon + 1, now.tm_mday, now.tm_hour, now.tm_min, now.tm_sec);
+}
+
+static void save_photo(const tex_t *t) {
+    char dir[PLAT_PATH_MAX], path[PLAT_PATH_MAX];
+    rt_photo_dir(dir, sizeof dir);
+    rt_photo_path(dir, path, sizeof path);
+    save_shot(t, path);
+}
+
 // TOTK_SHOTS=lo-hi:step [TOTK_SHOTS_DIR=dir]: every step-th present in [lo, hi] saved as <dir>/f<n>.png (n the
 // present), box-filtered to 480x270; TOTK_SHOTS=w<lo>-<hi>:<step> takes them by world-clock seconds instead, the first
 // present at or after each step (full size with TOTK_SHOTS_FULL=1), for finding short glitches. Pipeline builds stay asynchronous, so the
@@ -292,6 +331,7 @@ static void series_shot(const tex_t *t, uint64_t n) {
 void rt_frame_presented(const tex_t *t, uint64_t n) {
     const RtConfig *cfg = rt_config();
     series_shot(t, n);
+    if (rt_photo_pending()) save_photo(t);
     int64_t w = cfg->seconds ? frame_step_world_us() : -1;
     if (w < 0 || (double)w < cfg->seconds * 1e6) return;
     if (cfg->shot) save_shot(t, cfg->shot);
@@ -305,6 +345,7 @@ void rt_frame_presented(const tex_t *t, uint64_t n) {
     fflush(stdout);
     fflush(stderr);
     fs_save_flush();
+    romfs_warmup_save();
     vk_pipeline_save();   // no-op without the Vulkan back end
     prof_write();
     fflush(stderr);

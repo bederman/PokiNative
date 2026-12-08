@@ -86,10 +86,13 @@ def load_config(path):
     game, keys = config.get('game', {}), config.get('keys', {})
     if not game.get('base'):
         raise GameFileError(f'{path.name}: [game] base is missing')
-    if not keys.get('prod'):
-        raise GameFileError(f'{path.name}: [keys] prod is missing')
+    dlc = [Path(p) for p in game.get('dlc', [])]
+    # A NUP is unencrypted: a NUP without DLC files needs no prod.keys, and the keys path is then None.
+    nup_alone = Path(game['base']).suffix.lower() == '.nup' and not dlc
+    if not keys.get('prod') and not nup_alone:
+        raise GameFileError(f'{path.name}: [keys] prod is missing (needed for an XCI or NSP and for a DLC)')
     return (Path(game['base']), Path(game['update']) if game.get('update') else None,
-            [Path(p) for p in game.get('dlc', [])], Path(keys['prod']))
+            dlc, Path(keys['prod']) if keys.get('prod') else None)
 
 
 def inventory(report, label, path, kind, ncas):
@@ -142,7 +145,7 @@ def main():
     args = parser.parse_args()
 
     base_path, update_path, dlc_paths, keys_path = load_config(args.config)
-    keys = load_keys(keys_path)
+    keys = load_keys(keys_path) if keys_path else None   # None only for a NUP without DLC files (load_config)
     report = Report()
     report('=' * 26 + ' KarPur M1 report ' + '=' * 26)
 

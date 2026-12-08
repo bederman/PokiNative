@@ -7,6 +7,7 @@
 //     --probe-dpi       the process DPI awareness (per-monitor v2) and the primary monitor's size; no game files
 //     --probe-gfx-abi   NVN object layouts against nvn.h's reserved sizes; needs no game files
 //     --probe-nvn, --probe-nvn-tex, --probe-window, --probe-shader, --probe-vkmem, --probe-vkexec    graphics probes
+//     --probe-racesnap  the run-ahead race-refresh scenario (shadow storage; skips without TOTK_SHADOW)
 //     --probe-astc      the compute ASTC decoder against astc_decode_ldr; needs no game files
 //     --probe-movie     host VP9 movie::Decoder on one RomFS movie; skips without game data
 //     --boot            run the game to the first NVN call
@@ -25,6 +26,7 @@
 
 #include "cfg.h"
 #include "host.h"
+#include "photo.h"
 #include "platform/platform.h"
 #include "sha256.h"
 
@@ -33,11 +35,10 @@
 // ---- logging, tracing, hashing
 unsigned rt_trace;
 
-// Log file. A game run whose stderr is not a file already (started from Explorer, a shortcut or a console) also
-// writes its log to logs\totk.log next to karpur.exe, so a player has one to attach to a report; run_game.py and
-// `2> file` keep their own file. Each start moves the earlier logs to totk.1.log .. totk.4.log. A file stops at 64 MiB
-// (TOTK_TRACE can write that much). Lines from before log_open wait in a static buffer: mem_init runs first so that
-// nothing else lands in the guest address space, and an earlier open would put the CRT's heap there.
+// When enabled, a game run whose stderr is not a file also writes logs\totk.log next to karpur.exe; run_game.py and
+// `2> file` keep their own file. Each logging-enabled start moves earlier logs to totk.1.log .. totk.4.log. A file stops
+// at 64 MiB (TOTK_TRACE can write that much). Lines from before log_open wait in a static buffer: mem_init runs first
+// so that nothing else lands in the guest address space, and an earlier open would put the CRT's heap there.
 #define LOG_KEEP 5
 #define LOG_CAP (64ull << 20)
 enum { LOG_EARLY, LOG_FILE, LOG_OFF };
@@ -47,6 +48,48 @@ static char g_log_path[PLAT_PATH_MAX * 3];
 static char g_log_early[32768];
 static size_t g_log_early_n;
 static uint64_t g_log_bytes;
+static PlatMutex g_log_open_lock = PLAT_MUTEX_INIT;
+static int g_log_open_ready, g_log_open_attempted;
+static int g_log_cfg_ready, g_log_cfg_enabled = 1;
+static unsigned g_log_cfg_version;
+
+static int log_enabled(void) {
+    if (!__atomic_load_n(&g_log_cfg_ready, __ATOMIC_ACQUIRE)) return cfg_bool("TOTK_LOGGING");
+    unsigned version = cfg_version();
+    if (version != __atomic_load_n(&g_log_cfg_version, __ATOMIC_ACQUIRE)) {
+        int enabled;
+        unsigned after;
+        do {
+            version = cfg_version();
+            enabled = cfg_bool("TOTK_LOGGING");
+            after = cfg_version();
+        } while (version != after);
+        __atomic_store_n(&g_log_cfg_enabled, enabled, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_log_cfg_version, version, __ATOMIC_RELEASE);
+    }
+    return __atomic_load_n(&g_log_cfg_enabled, __ATOMIC_ACQUIRE);
+}
+
+static void log_config_init(void) {
+    unsigned version;
+    int enabled;
+    do {
+        version = cfg_version();
+        enabled = cfg_bool("TOTK_LOGGING");
+    } while (version != cfg_version());
+    __atomic_store_n(&g_log_cfg_enabled, enabled, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_log_cfg_version, version, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_log_cfg_ready, 1, __ATOMIC_RELEASE);
+}
+
+static void log_open(int game);
+
+static void log_ensure_file(void) {
+    if (__atomic_load_n(&g_log_open_ready, __ATOMIC_ACQUIRE) &&
+        __atomic_load_n(&g_log_state, __ATOMIC_ACQUIRE) == LOG_OFF &&
+        !__atomic_load_n(&g_log_open_attempted, __ATOMIC_ACQUIRE) && log_enabled())
+        log_open(1);
+}
 
 void rt_log_raw(const char *p, size_t n) {
     fwrite(p, 1, n, stderr);
@@ -72,33 +115,69 @@ void rt_vlogf(const char *fmt, va_list ap) {
 }
 
 void rt_logf(const char *fmt, ...) {
+    if (!log_enabled()) return;
+    log_ensure_file();
     va_list ap;
     va_start(ap, fmt);
     rt_vlogf(fmt, ap);
     va_end(ap);
 }
 
-void rt_log(const char *fmt, ...) {
-    char buf[2048];
-    int n = snprintf(buf, sizeof buf, "[host] ");
+void rt_logf_force(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    int k = vsnprintf(buf + n, sizeof buf - n - 1, fmt, ap);
+    rt_vlogf(fmt, ap);
     va_end(ap);
+}
+
+static void rt_logv(const char *fmt, va_list ap, int force) {
+    if (!force && !log_enabled()) return;
+    if (!force) log_ensure_file();
+    char buf[2048];
+    int n = snprintf(buf, sizeof buf, "[host] ");
+    int k = vsnprintf(buf + n, sizeof buf - n - 1, fmt, ap);
     n = k < 0 ? n : n + k < (int)sizeof buf - 1 ? n + k : (int)sizeof buf - 2;
     buf[n++] = '\n';
     rt_log_raw(buf, n);
+}
+
+void rt_log(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    rt_logv(fmt, ap, 0);
+    va_end(ap);
+}
+
+void rt_log_force(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    rt_logv(fmt, ap, 1);
+    va_end(ap);
 }
 
 const char *rt_log_path(void) {
     return __atomic_load_n(&g_log_state, __ATOMIC_ACQUIRE) == LOG_FILE ? g_log_path : NULL;
 }
 
-// Opens the log file for a game run (game = 1) and writes the buffered lines to it; anything else drops them. Runs on
-// the main thread before the boot starts other threads.
+// Opens the log file once. If logging is off, drops the early buffer and can open lazily if the player enables it later.
 static void log_open(int game) {
     char dir[PLAT_PATH_MAX * 3], from[PLAT_PATH_MAX * 3 + 16], to[PLAT_PATH_MAX * 3 + 16];
     char *cut = NULL;
+    plat_mutex_lock(&g_log_open_lock);
+    __atomic_store_n(&g_log_open_ready, 1, __ATOMIC_RELEASE);
+    if (__atomic_load_n(&g_log_state, __ATOMIC_ACQUIRE) == LOG_FILE ||
+        __atomic_load_n(&g_log_open_attempted, __ATOMIC_ACQUIRE)) {
+        plat_mutex_unlock(&g_log_open_lock);
+        return;
+    }
+    if (!game || !log_enabled()) {
+        g_log_early_n = 0;
+        __atomic_store_n(&g_log_state, LOG_OFF, __ATOMIC_RELEASE);
+        if (!game) __atomic_store_n(&g_log_open_attempted, 1, __ATOMIC_RELEASE);
+        plat_mutex_unlock(&g_log_open_lock);
+        return;
+    }
+    __atomic_store_n(&g_log_open_attempted, 1, __ATOMIC_RELEASE);
     if (game && !plat_stderr_path(dir, sizeof dir) && plat_exe_path(dir, sizeof dir)) {
         cut = plat_last_sep(dir);
         char *f = strrchr(dir, '/');
@@ -118,6 +197,8 @@ static void log_open(int game) {
     }
     if (!g_log_file) {
         __atomic_store_n(&g_log_state, LOG_OFF, __ATOMIC_RELEASE);
+        plat_mutex_unlock(&g_log_open_lock);
+        if (cut) fprintf(stderr, "[host] log: could not open %s; continuing on stderr\n", g_log_path);
         return;
     }
     size_t n = __atomic_load_n(&g_log_early_n, __ATOMIC_RELAXED);
@@ -125,7 +206,24 @@ static void log_open(int game) {
     plat_append_write(g_log_file, g_log_early, n);
     g_log_bytes = n;
     __atomic_store_n(&g_log_state, LOG_FILE, __ATOMIC_RELEASE);
-    rt_log("log: %s", g_log_path);
+    plat_mutex_unlock(&g_log_open_lock);
+    if (log_enabled()) rt_log("log: %s", g_log_path);
+}
+
+// TOTK_PROCESS_PRIORITY=above (default) | normal: the game's Windows priority class. At normal, every background
+// program (builds, browsers, capture tools) gets the same share of the CPU as the game's threads, and the 1% low
+// frame rate falls. Above normal lets the game's threads run first, still below the system's own work.
+// normal sets the Normal class (the old behavior, whatever class the game was started with). No effect on Linux.
+static void apply_priority(void) {
+    const char *e = cfg_get("TOTK_PROCESS_PRIORITY");
+    int above = !e || !*e || !strcmp(e, "above") || !strcmp(e, "1");
+    if (!above && strcmp(e, "normal") && strcmp(e, "0")) {
+        rt_log("process priority: %s is not above or normal; left alone", e);
+        return;
+    }
+    int r = plat_process_priority(above);
+    rt_log("process priority: %s%s (TOTK_PROCESS_PRIORITY=normal turns it off)", above ? "above normal" : "normal",
+           r ? ", refused by the system" : "");
 }
 
 static void parse_trace(void) {
@@ -218,34 +316,66 @@ static void crash_handler(const PlatCrash *x) {
     if (plat_xchg32(&busy, 1)) plat_exit(71);
     char d[160];
     uintptr_t rip = x->rip;
-    rt_logf("FATAL: %s (%#x) at host %p (karpur+%#llx)", x->what, x->code, (void *)rip, (unsigned long long)x->offset);
+    rt_logf_force("FATAL: %s (%#x) at host %p (karpur+%#llx)", x->what, x->code, (void *)rip,
+                  (unsigned long long)x->offset);
     if (x->access >= 0)
-        rt_logf(", %s address %#llx", x->access == 1 ? "writing" : x->access == 8 ? "executing" : "reading",
-                (unsigned long long)x->addr);
+        rt_logf_force(", %s address %#llx", x->access == 1 ? "writing" : x->access == 8 ? "executing" : "reading",
+                      (unsigned long long)x->addr);
     rt_log_raw("\n", 1);
     uint64_t f = lifted_function(rip);
-    if (f) rt_logf("  in lifted function f_%llx = %s\n", (unsigned long long)f, ldr_describe(f, d, sizeof d));
+    if (f) rt_logf_force("  in lifted function f_%llx = %s\n", (unsigned long long)f,
+                         ldr_describe(f, d, sizeof d));
     for (int i = 0; i < x->nframes; i++) {   // abort and invalid parameter: where the host code called it
         uint64_t g = lifted_function(x->frames[i]);
-        rt_logf("  host frame %2d: karpur+%#llx", i, (unsigned long long)(x->frames[i] - (rip - x->offset)));
-        if (g) rt_logf(" in lifted function f_%llx", (unsigned long long)g);
+        rt_logf_force("  host frame %2d: karpur+%#llx", i, (unsigned long long)(x->frames[i] - (rip - x->offset)));
+        if (g) rt_logf_force(" in lifted function f_%llx", (unsigned long long)g);
         rt_log_raw("\n", 1);
     }
     Cpu *c = kern_cpu();
     if (c) {
         for (int i = 0; i < 31; i++)
-            rt_logf("  x%-2d %016llx%s", i, (unsigned long long)c->x[i], i % 4 == 3 ? "\n" : "");
-        rt_logf("  sp  %016llx\n  pc  %016llx  lr %s\n", (unsigned long long)c->sp, (unsigned long long)c->pc,
-                ldr_describe(c->x[30], d, sizeof d));
+            rt_logf_force("  x%-2d %016llx%s", i, (unsigned long long)c->x[i], i % 4 == 3 ? "\n" : "");
+        rt_logf_force("  sp  %016llx\n  pc  %016llx  lr %s\n", (unsigned long long)c->sp,
+                      (unsigned long long)c->pc, ldr_describe(c->x[30], d, sizeof d));
         uint64_t fp = c->x[29];
         for (int n = 0; n < 32 && fp && !(fp & 7) && readable(fp, 16); n++) {
             uint64_t next = LD64(fp), lr = LD64(fp + 8);
-            rt_logf("  guest frame %2d: %s\n", n, ldr_describe(lr, d, sizeof d));
+            rt_logf_force("  guest frame %2d: %s\n", n, ldr_describe(lr, d, sizeof d));
             if (next <= fp || next - fp > (64u << 20)) break;
             fp = next;
         }
+        // The fault address's memory state: RESERVED-but-uncommitted names our commit gap, FREE names a
+        // pointer the game computed past its reservations; committed states name a stale mapping.
+        if (x->addr) {
+            uint64_t end = 0;
+            int st = plat_mem_state(x->addr, x->addr + (1ull << 32), &end);
+            const char *names[] = { "free (not reserved by us)", "reserved (uncommitted)", "none (guard)",
+                                    "read-only", "read-write" };
+            rt_logf("  fault address %#llx: %s through %#llx\n", (unsigned long long)x->addr, names[st + 2],
+                    (unsigned long long)end);
+            mem_alias_fault_info(x->addr);
+            const RtGuestLayout *lay = mem_layout();
+            rt_logf("  guest memory: heap %#llx+%#llx, alias %#llx+%#llx, pool %#llx\n",
+                    (unsigned long long)lay->heap.base, (unsigned long long)lay->heap.size,
+                    (unsigned long long)lay->alias.base, (unsigned long long)lay->alias.size,
+                    (unsigned long long)lay->pool);
+            for (int r = 0; r < 2; r++) {   // the allocator object lives in a register; dump what reads
+                uint64_t a = c->x[r ? 19 : 0];
+                if (!a || !readable(a, 32)) continue;
+                const uint8_t *p = (const uint8_t *)(uintptr_t)a;
+                char hex[80];
+                int o = 0;
+                for (int i = 0; i < 32; i++) o += snprintf(hex + o, sizeof hex - (size_t)o, "%s%02x", i % 8 ? "" : " ", p[i]);
+                rt_logf("  object at x%d %#llx: %s\n", r ? 19 : 0, (unsigned long long)a, hex);
+            }
+        }
+        // The pc sampler's histograms at the moment of the crash: what every sampled thread was running
+        // when the guest died, with the frame chains. Lock-free (see kern_pc_report_crash), and it logs
+        // through the same channel as everything above.
+        kern_pc_report_crash();
+        if (rt_trace & RT_TRACE_HOSTCALL) hostfn_report();
     } else {
-        rt_logf("  not on a guest thread\n");
+        rt_logf_force("  not on a guest thread\n");
     }
     fflush(stderr);
     plat_exit(71);
@@ -421,6 +551,19 @@ static void check_memory(void) {
     printf("memory: heap, physical memory, stack move, QueryMemory, GetInfo: %s\n", failures > before ? "FAIL" : "ok");
 }
 
+// The photo file name (photo.h): pokinative_YYYY-MM-DD_HH-MM-SS.png, a digit at every X.
+static int photo_name_ok(const char *path) {
+    const char *name = strrchr(path, '/');
+    name = name ? name + 1 : path;
+    if (strncmp(name, "pokinative_", 11)) return 0;
+    static const char shape[] = "XXXX-XX-XX_XX-XX-XX.png";
+    const char *s = name + 11;
+    if (strlen(s) != sizeof shape - 1) return 0;
+    for (size_t i = 0; shape[i]; i++)
+        if (shape[i] == 'X' ? (s[i] < '0' || s[i] > '9') : s[i] != shape[i]) return 0;
+    return 1;
+}
+
 static int selftest(void) {
     static RtModule mods[MAX_MODULES];
     int n = rt_linked_modules(mods, MAX_MODULES);
@@ -446,6 +589,7 @@ static int selftest(void) {
     CHECK(!rt_dispatch_lookup(probe + 16), "an unregistered host-function address dispatches");
     CHECK(rt_dispatch_lookup(RT_RET_HOST), "the rt_call return sentinel is not registered");
     plat_aligned_free(c);
+    CHECK(data_patch_script_step_selftest() == 0, "SCRIPT_STEP does not patch overlay constants across read boundaries");
     bench(mods, n);
 
     void *k1 = mem_kernel_alloc(0x200, 16), *k2 = mem_kernel_alloc(0x2000, 0x1000);
@@ -454,6 +598,32 @@ static int selftest(void) {
     mem_kernel_free(k1, 0x200);
     CHECK(mem_kernel_alloc(0x200, 16) == k1, "a freed kernel-region block is not reused");
     check_memory();
+
+    // The photo album (photo.h): one present consumes the request, and the file name is the local time of the save,
+    // so two photos in the same second share a name and the latest one wins. The folder here is a scratch one in
+    // the system's temporary directory; the file the test writes stands for the photo a present saves.
+    CHECK(!rt_photo_pending(), "no photo is pending without a request");
+    rt_photo_request();
+    CHECK(rt_photo_pending() && !rt_photo_pending(), "one present consumes the photo request");
+    char pdir[PLAT_PATH_MAX], pdir_got[PLAT_PATH_MAX], p1[PLAT_PATH_MAX], p2[PLAT_PATH_MAX];
+    if (plat_temp_dir(pdir, sizeof pdir)) {
+        strncat(pdir, "/karpur-photo-selftest", sizeof pdir - strlen(pdir) - 1);
+        plat_setenv("TOTK_PHOTOS_DIR", pdir);
+        rt_photo_dir(pdir_got, sizeof pdir_got);
+        CHECK(!strcmp(pdir_got, pdir), "TOTK_PHOTOS_DIR chooses the photo folder");
+        rt_photo_path(pdir, p1, sizeof p1);
+        CHECK(photo_name_ok(p1), "a photo file is named pokinative_YYYY-MM-DD_HH-MM-SS.png for the local time");
+        plat_file_write(p1, "", 1);   // the present wrote its photo
+        rt_photo_path(pdir, p2, sizeof p2);
+        CHECK(!strcmp(p1, p2), "a photo in the same second takes the same name: the latest one wins");
+        plat_fs_unlink(p1);
+        plat_setenv("TOTK_PHOTOS_DIR", NULL);
+    }
+    char pics[PLAT_PATH_MAX];
+    int have_pics = plat_pictures_dir(pics, sizeof pics);
+    rt_photo_dir(pdir_got, sizeof pdir_got);
+    if (have_pics) CHECK(!strcmp(pdir_got, pics), "the photo folder default is the system's picture folder");
+    else CHECK(strstr(pdir_got, "photos"), "without a system picture folder the photos go beside the saves");
 
     float used, total, proc;
     plat_mem_info(&used, &total, &proc);
@@ -466,17 +636,19 @@ static int usage(const char *argv0) {
     fprintf(stderr, "usage: %s [--exefs DIR] [--romfs DIR] [--profile DIR] [--mod NAME] [--selftest | --probe-loader | "
                     "--probe-cfg | --probe-settings | --probe-audio | --probe-dpi | --probe-kernel | --probe-ipc | --probe-services | --probe-fs | --probe-gfx-abi | "
                     "--probe-nvn | --probe-nvn-tex | --probe-window | --probe-shader | --probe-vkmem | "
-                    "--probe-vkexec | --probe-astc | --probe-movie | --prepare-shaders | --warm-shaders | --boot |--seconds S [--shot PNG]]\n", argv0);
+                    "--probe-vkexec | --probe-astc | --probe-texup | --probe-hostfn | --probe-racesnap | --probe-movie | --prepare-shaders | --warm-shaders | --boot |--seconds S [--shot PNG]]\n", argv0);
     return 2;
 }
 
 // Paths for a copied folder (tools/package_build.py). Per path: TOTK_EXEFS, TOTK_ROMFS, TOTK_PROFILE_DIR, else the
 // folder next to karpur.exe (exefs with main.npdm, romfs with romfs.bin, any profile folder) if it is there, else the
-// path baked in at build time. A relative value is relative to karpur.exe's folder.
+// build's own layout seen from karpur.exe (game and profile above build/game: a moved folder keeps working when the
+// game is started directly, without a launcher to pass the paths), else the path baked in at build time. A relative
+// value is relative to karpur.exe's folder.
 static char pp_exefs[PLAT_PATH_MAX * 2], pp_romfs[PLAT_PATH_MAX * 2], pp_profile[PLAT_PATH_MAX * 2];
 
-static const char *portable_path(const char *dir, const char *var, const char *sub, const char *must, char *out, size_t cap,
-                                 const char *fallback) {
+static const char *portable_path(const char *dir, const char *var, const char *sub, const char *must,
+                                 const char *source_sub, char *out, size_t cap, const char *fallback) {
     const char *e = cfg_get(var);
     if (e && *e) {
         int abs_path = e[0] == '\\' || e[0] == '/' || e[1] == ':';
@@ -485,10 +657,17 @@ static const char *portable_path(const char *dir, const char *var, const char *s
         return out;
     }
     char probe[PLAT_PATH_MAX * 3];
-    snprintf(out, cap, "%s/%s", dir, sub);
-    if (!must) return plat_dir_exists(out) ? out : fallback;   // the folder itself is the sign
-    snprintf(probe, sizeof probe, "%s/%s", out, must);
-    return plat_file_exists(probe) ? out : fallback;
+    const char *subs[2] = {sub, source_sub};
+    for (int i = 0; i < 2; i++) {
+        snprintf(out, cap, "%s/%s", dir, subs[i]);
+        if (!must) {
+            if (plat_dir_exists(out)) return out;   // the folder itself is the sign
+            continue;
+        }
+        snprintf(probe, sizeof probe, "%s/%s", out, must);
+        if (plat_file_exists(probe)) return out;
+    }
+    return fallback;
 }
 
 static void portable_paths(RtConfig *c) {
@@ -497,17 +676,22 @@ static void portable_paths(RtConfig *c) {
     char *cut = n && n < sizeof exe ? plat_last_sep(exe) : NULL;
     if (!cut) return;
     *cut = 0;
-    c->exefs = portable_path(exe, "TOTK_EXEFS", "exefs", "main.npdm", pp_exefs, sizeof pp_exefs, c->exefs);
-    c->romfs = portable_path(exe, "TOTK_ROMFS", "romfs", "romfs.bin", pp_romfs, sizeof pp_romfs, c->romfs);
-    c->profile = portable_path(exe, "TOTK_PROFILE_DIR", "profile", NULL, pp_profile, sizeof pp_profile, c->profile);
+    c->exefs = portable_path(exe, "TOTK_EXEFS", "exefs", "main.npdm", "../../game/extracted/update/exefs",
+                             pp_exefs, sizeof pp_exefs, c->exefs);
+    c->romfs = portable_path(exe, "TOTK_ROMFS", "romfs", "romfs.bin", "../../game/romfs",
+                             pp_romfs, sizeof pp_romfs, c->romfs);
+    c->profile = portable_path(exe, "TOTK_PROFILE_DIR", "profile", NULL, "../profile",
+                               pp_profile, sizeof pp_profile, c->profile);
 }
 
 int main(int argc, char **argv) {
     mem_init();   // first: claim the guest address space before anything else can land there; reads totk.ini
+    log_config_init();
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
     plat_crash_hook(crash_handler);
     parse_trace();
+    apply_priority();
     prof_start();
     // Timed guest waits (kernel.c block_inner) sleep in whole milliseconds; at the default 15.6 ms tick a 1 ms wait
     // costs a full tick. TOTK_TIMER_1MS=0 keeps the default for comparison.
@@ -573,6 +757,9 @@ int main(int argc, char **argv) {
     if (!strcmp(mode, "--probe-vkexec")) return probe_vkexec();
     if (!strcmp(mode, "--probe-astc")) return probe_astc();
     if (!strcmp(mode, "--probe-vkdevice")) return probe_vkdevice();
+    if (!strcmp(mode, "--probe-texup")) return probe_texup();
+    if (!strcmp(mode, "--probe-hostfn")) return probe_hostfn();
+    if (!strcmp(mode, "--probe-racesnap")) return probe_racesnap();
     if (!strcmp(mode, "--probe-movie")) return probe_movie();
     if ((!strcmp(mode, "--prepare-shaders") || !strcmp(mode, "--warm-shaders")) && !getenv("TOTK_WARM_CHILD")) {
         // A driver can crash compiling one shader. The work runs in a child process; after a crash the child is started

@@ -34,7 +34,7 @@ PUBLIC_DATA = 5
 
 def main():
     base_path, _, dlc_paths, keys_path = load_config(ROOT / 'config.local.toml')
-    keys = load_keys(keys_path)
+    keys = load_keys(keys_path) if keys_path else None   # None only for a NUP without DLC files (load_config)
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)

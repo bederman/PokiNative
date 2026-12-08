@@ -67,17 +67,23 @@ def on_path(name):
 CLANG = UCRT / 'clang.exe' if WIN else on_path('clang')
 NINJA = UCRT / 'ninja.exe' if WIN else on_path('ninja')
 SDL3_DLLS = [UCRT / 'SDL3.dll', UCRT / 'libiconv-2.dll', UCRT / 'libopus-0.dll'] if WIN else []
+WINDOWS_TARGET = '--target=x86_64-w64-windows-gnu'
 
 # Flags for generated code as LAS Recomp builds it (Makefile GENFLAGS, Windows), plus -march for the FP/SIMD lowering.
 GEN_FLAGS = ['-O1', '-fno-strict-aliasing', '-w', '-fvisibility=hidden',
              '-march=x86-64-v3']
 RT_FLAGS = ['-O2', '-g', '-Wall', '-fno-strict-aliasing', '-march=x86-64-v3']
+RT_FLAGS += ['-DFFX_FSR3UPSCALER', '-DFFX_FI']
 if WIN:
+    # Select the Windows GNU target explicitly so the compiler and UCRT headers agree on Windows predefined macros.
+    GEN_FLAGS.insert(0, WINDOWS_TARGET)
+    RT_FLAGS.insert(0, WINDOWS_TARGET)
     # _WIN32_WINNT: Windows 10, the port's minimum. MSYS2's headers default to it, llvm-mingw's (the release toolchain)
     # to Windows 7, which hides the per-monitor DPI functions gfx_window_win.c and dpi_probe_win.c call.
     RT_FLAGS.append('-D_WIN32_WINNT=0x0A00')
     # -Xlinker passes the map path as one argument; -Wl, would split it at any comma in the build dir path
-    LINK_FLAGS = ['-fuse-ld=lld', '-Wl,--stack,16777216', '-Xlinker', '"--Map=$builddir/karpur.map"']   # the map feeds tools/prof_report.py
+    LINK_FLAGS = [WINDOWS_TARGET, '-fuse-ld=lld', '-Wl,--stack,16777216', '-Xlinker',
+                  '"--Map=$builddir/karpur.map"']   # the map feeds tools/prof_report.py
     LINK_LIBS = ['-lpsapi', '-lbcrypt', '-lvulkan-1', '-luser32', '-lgdi32', '-ldwmapi', '-limm32', '-lwinmm', '-lSDL3', '-lopus', '-l:libvpx.a', '-l:libzstd.a', '-l:libstdc++.a', '-l:libwinpthread.a']   # Vulkan back end; libvpx static (movies); libzstd static (resolution.c)
     VMA_INCLUDE = UCRT.parent / 'include' / 'vma'   # vk_mem_alloc.h; MSYS2 package vulkan-memory-allocator
 else:
@@ -223,6 +229,25 @@ def copy_romfs_patches(version, out):
         print(f'romfs patches: copied {name} from {src}')
 
 
+def copy_fallback_fonts(exe_dir):
+    """runtime/fonts (free fonts under the SIL Open Font License, with their license texts) into fallback-fonts next to
+    karpur.exe: runtime/font_fallback.c loads one when a shared font of the console is missing, as for a base game as NSP
+    or NUP set up without firmware. Copies a file only when its size or date differs, and removes files no longer there."""
+    src, dst = RUNTIME / 'fonts', exe_dir / 'fallback-fonts'
+    if not src.is_dir():
+        return
+    dst.mkdir(exist_ok=True)
+    wanted = {f.name: f for f in src.iterdir() if f.is_file() and f.suffix.lower() in ('.ttf', '.otf', '.txt')}
+    for name, f in wanted.items():
+        target = dst / name
+        st = f.stat()
+        if not target.is_file() or target.stat().st_size != st.st_size or target.stat().st_mtime_ns != st.st_mtime_ns:
+            shutil.copy2(f, target)
+    for old in dst.iterdir():
+        if old.is_file() and old.name not in wanted:
+            old.unlink()
+
+
 def c_string(s):
     return '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
@@ -247,7 +272,21 @@ def runtime_sources(skip=()):
     sources = [p for pat in pats for p in RUNTIME.glob(pat) if p.name not in skip and not other_os(p.name)]
     # AMD FSR 2.2's MIT core and Vulkan backend. Its shaders are embedded as precompiled SPIR-V.
     fsr2 = RUNTIME / 'third_party' / 'fsr2'
-    sources += [fsr2 / 'ffx_fsr2.cpp', fsr2 / 'ffx_assert.cpp', fsr2 / 'vk' / 'ffx_fsr2_vk.cpp']
+    sources += [fsr2 / 'ffx_fsr2.cpp', fsr2 / 'vk' / 'ffx_fsr2_vk.cpp']
+    # AMD FSR 3.1.4 upscaler and frame-interpolation effects, their Vulkan backend and generated SPIR-V accessors.
+    fsr3 = RUNTIME / 'third_party' / 'fsr3'
+    sources += [
+        fsr3 / 'src' / 'shared' / 'ffx_assert.cpp',
+        fsr3 / 'src' / 'shared' / 'ffx_breadcrumbs_list.cpp',
+        fsr3 / 'src' / 'shared' / 'ffx_message.cpp',
+        fsr3 / 'src' / 'shared' / 'ffx_object_management.cpp',
+        fsr3 / 'src' / 'backends' / 'shared' / 'ffx_shader_blobs.cpp',
+        fsr3 / 'src' / 'backends' / 'shared' / 'blob_accessors' / 'ffx_fsr3upscaler_shaderblobs.cpp',
+        fsr3 / 'src' / 'backends' / 'shared' / 'blob_accessors' / 'ffx_frameinterpolation_shaderblobs.cpp',
+        fsr3 / 'src' / 'backends' / 'vk' / 'ffx_vk.cpp',
+        fsr3 / 'src' / 'components' / 'fsr3upscaler' / 'ffx_fsr3upscaler.cpp',
+        fsr3 / 'src' / 'components' / 'frameinterpolation' / 'ffx_frameinterpolation.cpp',
+    ]
     return sorted(sources)
 
 
@@ -348,7 +387,11 @@ def ninja_file(gen, out, mods, pool_depth, skip=(), prebuilt=False, runtime_lib=
     inc = f'-I {cmd_path(RUNTIME)} -I {cmd_path(gen)}'
     vma = f'{cmd_path(DEPS / "include")} -I {cmd_path(DEPS / "include" / "vma")}' if DEPS else cmd_path(vma_include())
     imgui = cmd_path(RUNTIME / 'third_party' / 'imgui')
-    rt_inc = f'{inc} -I {cmd_path(out)} -I {vma} -I {imgui}'   # romfs_config.h, vk_mem_alloc.h (+ deps headers), imgui.h
+    fsr3 = RUNTIME / 'third_party' / 'fsr3'
+    fsr3_inc = ' '.join(f'-I {cmd_path(fsr3 / p)}' for p in (
+        'include', 'src/shared', 'src/backends/shared', 'src/backends/shared/blob_accessors',
+        'src/components', 'generated'))
+    rt_inc = f'{inc} -I {cmd_path(out)} -I {vma} -I {imgui} {fsr3_inc}'   # runtime and AMD FSR headers
     libs = [f'-L {cmd_path(DEPS / "lib")}'] + (LLVM_LINK_LIBS if WIN else LINK_LIBS) if DEPS else LINK_LIBS
     # A compiler cache (sccache) may front clang: every lift rewrites the generated chunks with the same contents, so
     # the cached objects save the compile step on the next build.
@@ -925,6 +968,7 @@ def main():
         return
     for dll in dlls:   # dynamic SDL3 (zlib) and its libiconv (LGPL, unmodified DLL), found next to karpur.exe
         shutil.copy2(dll, exe.parent / dll.name)
+    copy_fallback_fonts(exe.parent)
     sections, image = pe_sections(exe) if WIN else elf_sections(exe)
     print(f'{below_root(exe)}: file {mib(exe.stat().st_size)}, '
           f'image {mib(image)}; ' + ', '.join(f'{k} {mib(v)}' for k, v in sections.items() if k.startswith('.') and v))

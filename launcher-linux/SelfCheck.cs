@@ -18,6 +18,23 @@ static class SelfCheck
         }
         try
         {
+            PerformancePresetSettings balanced = PerformancePresets.Get("Balanced");
+            PerformancePresetSettings performance = PerformancePresets.Get("Performance");
+            PerformancePresetSettings quality = PerformancePresets.Get("Quality");
+            Check(balanced.ShadowResolution == "0" && balanced.AmbientOcclusion == "1" &&
+                balanced.IndirectLight == "1" && balanced.Population == "switch" &&
+                balanced.PeopleShown == "12" && balanced.PeopleDetail == "2" && balanced.PokemonDetail == "2" &&
+                balanced.StutterReduction == "aggressive" && balanced.RunAhead == "1" &&
+                performance.ShadowResolution == "off" && performance.AmbientOcclusion == "0" &&
+                performance.IndirectLight == "0" && performance.Population == "switch" &&
+                performance.PeopleShown == "12" && performance.PeopleDetail == "1" && performance.PokemonDetail == "1" &&
+                performance.RunAhead == "1" &&
+                quality.ShadowResolution == "3072" && quality.AmbientOcclusion == "3" &&
+                quality.IndirectLight == "3" && quality.Population == "enhanced" &&
+                quality.PeopleShown == "24" && quality.PeopleDetail == "8" && quality.PokemonDetail == "6" &&
+                quality.RunAhead == "1",
+                "Balanced, Performance and Quality preset values");
+
             string? payload = null;
             try { payload = BundledFiles.Payload(); }
             catch (FileNotFoundException) { if (requirePayload) throw; }
@@ -26,6 +43,8 @@ static class SelfCheck
                 using var archive = ZipFile.OpenRead(payload);
                 Check(archive.GetEntry("tools/setup_build.py") != null && archive.GetEntry("runtime/platform/linux.c") != null,
                     "packaged Linux build sources");
+                Check(new[] { "tools/pack_nup.py", "tools/nup_writer.py" }.All(name => archive.GetEntry(name) != null),
+                    "NUP packing sources in Linux payload");
                 foreach (string helper in new[] { "toolchain/python/bin/python3", "toolchain/hactool/hactool", "build/xlate/totk_xlate",
                     "toolchain/zig/zig", "toolchain/portable/bin/ninja" })
                 {
@@ -80,9 +99,54 @@ static class SelfCheck
             Check(Program.DisplayVersion == (string.IsNullOrWhiteSpace(buildLabel)
                     ? Program.Version : $"{Program.Version} ({buildLabel})"),
                 "Linux launcher displays its build label separately from its numeric version");
-            Check(MainWindow.IssuesUrl == "https://github.com/privacymatters42069-del/PokiNative/issues/new" &&
+            Check(MainWindow.RequirementsUrl == "https://github.com/privacymatters42069-del/PokiNative#requirements" &&
+                MainWindow.TroubleshootingUrl == "https://github.com/privacymatters42069-del/PokiNative#troubleshooting" &&
+                MainWindow.IssuesListUrl == "https://github.com/privacymatters42069-del/PokiNative/issues" &&
                 MainWindow.PullRequestsUrl == "https://github.com/privacymatters42069-del/PokiNative/pulls",
-                "Linux launcher GitHub links target PokiNative");
+                "Linux Home help links target PokiNative");
+            Check(MainWindow.MatchChoice(["1920x1080"], "1920 x 1080") == "1920x1080" &&
+                MainWindow.MatchChoice(["1920x1080"], "1920 × 1080") == "1920x1080" &&
+                MainWindow.MatchChoice(["DOCKED"], "docked") == "DOCKED" &&
+                MainWindow.MatchChoice(["1920x1080"], "unsupported") == null,
+                "Linux settings reuse normalized choices without duplicate formatted values");
+            Check(MainWindow.FormatElapsed(new TimeSpan(27, 4, 5)) == "27:04:05",
+                "Linux build elapsed time formats runs longer than a day");
+            string nupRoot = Path.Combine(root, "nup tools");
+            Directory.CreateDirectory(nupRoot);
+            string baseFile = Path.Combine(nupRoot, "base file.xci");
+            string updateFile = Path.Combine(nupRoot, "update file.nsp");
+            string dlcFile = Path.Combine(nupRoot, "DLC file.nsp");
+            string keysFile = Path.Combine(nupRoot, "prod.keys");
+            string outputFile = Path.Combine(nupRoot, "output file.nup");
+            foreach (string file in new[] { baseFile, updateFile, dlcFile, keysFile }) File.WriteAllText(file, "");
+            Check(NupPacking.Validate(nupRoot, baseFile, updateFile, "", keysFile, outputFile)?.Contains("packing tools") == true &&
+                NupPacking.Validate(nupRoot, baseFile, updateFile, "missing", keysFile, outputFile)?.Contains("DLC") == true &&
+                NupPacking.Validate(nupRoot, baseFile, updateFile, "", "", outputFile)?.Contains("prod.keys") == true,
+                "Linux NUP packing reports missing tools, DLC and keys");
+            foreach (string file in new[] { Install.Python(nupRoot), Path.Combine(nupRoot, "tools", "pack_nup.py"),
+                Path.Combine(nupRoot, "toolchain", "hactool", "hactool") })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.WriteAllText(file, "");
+            }
+            Check(NupPacking.Validate(nupRoot, baseFile, updateFile, dlcFile, keysFile, outputFile) == null &&
+                NupPacking.Arguments(outputFile, baseFile, updateFile, dlcFile, keysFile, true).SequenceEqual(
+                    new[] { Path.Combine("tools", "pack_nup.py"), outputFile, "--base", baseFile, "--update", updateFile,
+                        "--keys", keysFile, "--dlc", dlcFile, "--compress" }) &&
+                !NupPacking.Arguments(outputFile, baseFile, updateFile, "", keysFile, false)
+                    .Any(arg => arg is "--dlc" or "--compress"),
+                "Linux NUP packing preserves paths and optional arguments");
+            string[] nupStages = ["Reading base game and update...", "Extracting the base RomFS...",
+                "Merging the update RomFS...", "Extracting the merged update RomFS...", "Reading DLC 1...",
+                "Writing 3 NUP titles...", "Cleaning up temporary files..."];
+            Check(nupStages.All(stage => NupPacking.Stage("[14:16:50] " + stage) == stage) &&
+                NupPacking.Stage("[14:16:50] Extracting a file") == null,
+                "Linux NUP packing displays stages rather than ordinary log lines");
+            var timingLines = new List<string>();
+            Install.WriteTiming(root, "self_check", 1234, "completed", timingLines.Add);
+            Check(timingLines.SequenceEqual(["TIMING phase=self_check duration_ms=1234 outcome=completed"]) &&
+                File.ReadAllText(Path.Combine(root, "launcher-linux.log")).Contains(timingLines[0]),
+                "Linux launcher timing entries are written to the install log");
             if (OperatingSystem.IsLinux() && requirePayload)
                 Check(File.Exists(Path.Combine(AppContext.BaseDirectory, "libSDL3.so")) &&
                     File.Exists(Path.Combine(AppContext.BaseDirectory, "libSDL3.so.0")),
@@ -197,15 +261,48 @@ static class SelfCheck
                     !File.ReadAllText(stateFile).Contains("DeckCullingSafe") &&
                     !File.ReadAllText(stateFile).Contains("DeckGpuSync"),
                     "removed experiment values disappear from saved launcher settings");
+
+                string freshLauncher = Path.Combine(root, "fresh", "KarPur-Linux-Launcher.AppImage");
+                Directory.CreateDirectory(Path.GetDirectoryName(freshLauncher)!);
+                Environment.SetEnvironmentVariable("APPIMAGE", freshLauncher);
+                Check(UserState.NeedsSettingsChoice, "a launcher copy detects the existing shared settings");
+                string freshSettingsFile = UserState.SelectSettings(useLegacy: false);
+                Check(freshSettingsFile == Path.Combine(Path.GetDirectoryName(freshLauncher)!, "launcher.json"),
+                    "No selects a launcher-local settings file");
+                var freshState = UserState.Load();
+                Check(freshState.Target != oldState.Target, "a fresh profile gets a separate default game folder");
+                freshState.Base = "fresh-profile-only";
+                freshState.Save();
+                Check(File.ReadAllText(freshSettingsFile).Contains("fresh-profile-only") &&
+                    !File.ReadAllText(stateFile).Contains("fresh-profile-only"),
+                    "a fresh profile does not overwrite the shared settings");
+                Check(!UserState.NeedsSettingsChoice, "the fresh-settings choice is remembered for this launcher copy");
+
+                string sharedLauncher = Path.Combine(root, "shared", "KarPur-Linux-Launcher.AppImage");
+                Directory.CreateDirectory(Path.GetDirectoryName(sharedLauncher)!);
+                Environment.SetEnvironmentVariable("APPIMAGE", sharedLauncher);
+                Check(UserState.NeedsSettingsChoice, "a second launcher copy gets its own settings choice");
+                Check(UserState.SelectSettings(useLegacy: true) == stateFile,
+                    "Yes keeps using the old shared settings file");
+                Environment.SetEnvironmentVariable("APPIMAGE", source);
+
                 Directory.CreateDirectory(Path.GetDirectoryName(Install.Game(root))!);
                 File.WriteAllText(Install.Game(root), "synthetic executable");
                 Check(UserState.Load().Target == root, "launcher detects a ready game beside the AppImage");
                 File.WriteAllText(source, "synthetic AppImage");
-                string pinned = Path.Combine(root, "pinned launcher");
+                string pinned = Path.Combine(root, "pinned install with spaces");
+                Directory.CreateDirectory(Path.GetDirectoryName(Install.Game(pinned))!);
+                File.WriteAllText(Install.Game(pinned), "synthetic executable");
                 string installed = Install.PinLauncher(pinned, [1, 2, 3])!;
+                string directEntryPath = Path.Combine(root, "data", "applications", "PokiNative.desktop");
+                string directEntry = File.ReadAllText(directEntryPath);
                 Check(File.ReadAllText(installed) == "synthetic AppImage" &&
                     File.Exists(Path.Combine(root, "data", "applications", "KarPur-Linux-Launcher.desktop")),
                     "installed launcher and desktop entry created");
+                Check(directEntry.Contains("Name=PokiNative (Direct)") &&
+                    directEntry.Contains("Exec=" + Install.DesktopExecArgument(installed) + " --play --target " +
+                        Install.DesktopExecArgument(pinned)),
+                    "direct game shortcut launches the built game without opening the launcher window");
                 File.WriteAllText(installed, "obsolete 0.3.8.10 launcher");
                 File.WriteAllText(Path.Combine(pinned, ".karpur-linux-launcher-version"), "0.3.8.10");
                 Install.PinLauncher(pinned, [1, 2, 3]);
@@ -258,21 +355,30 @@ static class SelfCheck
                 ini.Get("perf_overlay") == "fps" && ini.Get("gpu_name") == "Synthetic GPU" &&
                 ini.Get("submit_defer") == "0" && ini.Get("hot_cool") == "0" &&
                 ini.Get("readback_guard") == null && ini.Get("fps_limit") == null &&
+                ini.Get("acquire_ahead") == null && ini.Get("core_lazy") == null &&
                 ini.Get("output_res") == "800x450" && ini.Get("svhost_test") == "1" && ini.Get("volume") == "75" &&
                 File.ReadAllText(iniPath).Contains("# keep this"),
-                "settings preserve existing values and comments, and a default stays out of the file");
+                "settings preserve values and comments, while aggressive stutter and other defaults stay out of the file");
             Install.SaveSettings(install, "60", "1280x800", true, "fsr", "fifo", "fps",
-                gpu: "Synthetic GPU", safeSubmit: true, keepHotMemory: false, runAhead: "1", replayAsync: true);
+                gpu: "Synthetic GPU", safeSubmit: true, keepHotMemory: false, stutter: "off",
+                runAhead: "1", replayAsync: true);
             var optOut = new Ini(iniPath);
             optOut.Set("performance", "readback_guard", "0");
             optOut.Save();
             Install.SaveSettings(install, "60", "1280x800", true, "fsr", "fifo", "fps",
-                gpu: "Synthetic GPU", safeSubmit: true, keepHotMemory: false, runAhead: "1", replayAsync: true);
+                gpu: "Synthetic GPU", safeSubmit: true, keepHotMemory: false, stutter: "off",
+                runAhead: "1", replayAsync: true);
             var saved = new Ini(iniPath);
             Check(saved.Get("hot_cool") == "300" && saved.Get("readback_guard") == "0" &&
                 saved.Get("run_ahead") == "1" && saved.Get("replay_async") == "1" &&
+                saved.Get("acquire_ahead") == "0" && saved.Get("core_lazy") == "0" &&
                 saved.Get("fps_limit") == null,
-                "hot memory reset, readback guard opt-out and the run-ahead rows are preserved");
+                "saved stutter Off and run-ahead values, hot memory reset and readback guard opt-out are preserved");
+            File.WriteAllText(iniPath, "# keep this\n[display]\nvolume = 75\n");
+            Install.SaveSettings(install, "60", "1280x800", true, "fsr", "fifo", "fps", gpu: "Synthetic GPU");
+            var pinnedOutput = new Ini(iniPath);
+            Check(pinnedOutput.Get("output_res") == "1920x1080" && pinnedOutput.Get("svhost_test") == "1",
+                "svhost pins output_res even at the default size so a profile value cannot win");
             string profile = Install.Profile(install);
             Directory.CreateDirectory(profile);
             File.WriteAllBytes(Path.Combine(profile, "account.uid"), Enumerable.Range(0, 16).Select(i => (byte)i).ToArray());

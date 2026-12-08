@@ -16,7 +16,7 @@ Wichtigste Regel aus allem, was bisher schiefgegangen ist:
 cd C:\KarPur\repo; .venv\Scripts\python tools\check_launcher.py --payload
 ```
 
-Sechs statische Prüfungen und mit `--payload` ein zusätzlicher Ausführungstest (benötigt das .NET-10-SDK).
+Sieben statische Prüfungen und mit `--payload` ein zusätzlicher Ausführungstest (benötigt das .NET-10-SDK).
 Jede steht für einen Fehler, der wirklich passiert ist:
 
 | Prüfung | Was sie prüft | Warum |
@@ -27,6 +27,7 @@ Jede steht für einen Fehler, der wirklich passiert ist:
 | `toolchain` | Die Programme, die der Build aufruft, sind die, nach denen `toolchain_msys2.TOOLS` nach dem Entpacken sucht. | Issue #62: ein abgebrochener Toolchain-Download wurde als fertig verbucht, weil nur `clang.exe` geprüft wurde — und clang ist Paket 1 von 31. Jeder weitere Build scheiterte danach mit „ninja not found", ohne Ausweg. |
 | `payload` | Die Dateien, die ein Build auf dem PC des Spielers braucht, werden von `tools/make_launcher.py` auch mitgeliefert (sind also nicht von git ignoriert). | Eine ignorierte Datei fehlt im Release und niemand merkt es beim Entwickeln, weil sie lokal ja da ist. |
 | `project` | Die Bauoptionen des Launchers: `SelfContained` an, `InvariantGlobalization` **aus**. | 14.11.: mit `InvariantGlobalization` an wirft WinForms eine unbehandelte Ausnahme, sobald man die Tastaturbelegung wechselt, während ein Textfeld den Fokus hat — es fragt dann das System nach der Kultur der Belegung, und die gibt es im invarianten Modus nicht. 0x0407 ist Deutsch. |
+| `game paths` | Beide Launcher starten das Spiel mit `--exefs`, `--romfs` und `--profile` und den Pfaden, die der Launcher selbst auflöst. | Issue #62: der Windows-Launcher startete ohne diese Argumente; das Spiel nahm die beim Bauen eingebrannten Pfade und beendete sich sofort, sobald der Ordner umgezogen war — „Play" flackerte nur kurz im cmd-Fenster. |
 
 | `payload_dates` | Der echte Entpacker mit einem Testarchiv: neue und geänderte Quellen sind neuer als alte Objektdateien; nach einem Versionswechsel gilt das auch für identische Quellen. Ein weiterer Build derselben Version behält die Zeitstempel. | Issue #66: das Archiv lieferte alte Zeitstempel, Ninja behielt alte Objektdateien und der Linker fand die neuen `res_shadow_*`-Funktionen nicht. |
 

@@ -45,6 +45,7 @@ typedef struct { uint64_t addr, fence, guest, host, done, synced, us; int inside
 
 static int on = -1, guard;
 static int ready;
+static int asked;   // init_once: the player explicitly asked for the watch (TOTK_READBACK_WATCH or _GUARD set)
 static Arm arms[ARM_SLOTS];
 static uint64_t done_max, synced_max, last_registered;
 static PlatMutex rd_lock = PLAT_MUTEX_INIT;   // readers, events, counters below; taken in the fault handler
@@ -100,7 +101,16 @@ static int access_fault(uint64_t a, uintptr_t rip, int write) {
     uint64_t us = t && now > t ? (now - t) / 1000 : 0;
     uint64_t waited = 0;
     int wait_ok = 1;
-    if (guard && inside && fence > done && !host && kern_cpu()) {   // a game read of results the GPU has not written yet
+    // The GPU -> guest copy differs by mode: the mirror writes guest memory inside the fence, so a guarded write
+    // waits correctly there; shadow mode copies on the CPU after the fence and its merge takes the GPU's word over
+    // one the game wrote meanwhile - a guarded write would delay the game and then be overwritten. In shadow mode
+    // only reads wait (the read class of the run-ahead race).
+    int shadow = vk_mem_shadow_active();
+    // Host touches do not wait by default (the runtime's own accesses, drivers). The logs98 watch run named the
+    // dominant early reader as guest code calling the host memcpy (295,318 touches, ~100% before the GPU finished)
+    // - with the watch explicitly asked, those copies wait too, so the diagnostic can answer whether holding the
+    // game back at its own reads removes the artifacts.
+    if (guard && inside && fence > done && kern_cpu() && (shadow ? !write : 1) && (!host || asked)) {
         int away = kern_core_away();
         wait_ok = gfx_backend()->fence_wait(fence, GUARD_TIMEOUT_NS);
         kern_core_back(&away);
@@ -135,6 +145,7 @@ static int access_fault(uint64_t a, uintptr_t rip, int write) {
 
 static void init_once(void) {
     if (ready) return;
+    asked = cfg_is_set("TOTK_READBACK_WATCH") || cfg_is_set("TOTK_READBACK_GUARD");
     ready = 1;
     if (!mem_rbw_init()) {
         rt_log("readback: out of memory for the page bits; the watch is off");

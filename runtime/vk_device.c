@@ -11,6 +11,7 @@
 #include "vk.h"
 #include "vk_dlaa.h"
 #include "vk_fsr2.h"
+#include "vk_fsr3.h"
 #include "vk_slfg.h"
 #include "platform/platform.h"
 
@@ -410,6 +411,19 @@ static int create_device(void) {
 // are spelled out with their registry values so older Vulkan headers build it too.
 typedef struct { VkStructureType sType; void *pNext; VkBool32 placed, range_placed, unmap_reserve; } KpPlacedFeatures;
 typedef struct { VkStructureType sType; void *pNext; VkDeviceSize min_align; } KpPlacedProps;
+int vk_memory_unified(void) {   // 1 when no device-local heap is private: unified memory, the GPU has no own memory
+    VkPhysicalDeviceMemoryProperties mp;
+    vkGetPhysicalDeviceMemoryProperties(g_vk.phys, &mp);
+    for (uint32_t i = 0; i < mp.memoryTypeCount; i++) {
+        if (!(mp.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) continue;
+        int visible = 0;
+        for (uint32_t j = 0; j < mp.memoryTypeCount && !visible; j++)
+            visible = mp.memoryTypes[j].heapIndex == mp.memoryTypes[i].heapIndex &&
+                      (mp.memoryTypes[j].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0;
+        if (!visible) return 0;   // private VRAM exists (discrete, BAR or not): the copy's PCIe premise holds
+    }
+    return 1;   // no device-local type at all counts too: nothing for a copy to reach faster
+}
 static void rebar_report(int has_placed) {
     VkPhysicalDeviceMemoryProperties mp;
     vkGetPhysicalDeviceMemoryProperties(g_vk.phys, &mp);
@@ -452,6 +466,7 @@ static void destroy_all(void) {
     if (g_vk.timeline) vkDestroySemaphore(g_vk.device, g_vk.timeline, NULL);
     vk_headroom_stop();
     if (g_vk.device) vk_fsr2_destroy(g_vk.device);
+    if (g_vk.device) vk_fsr3_destroy(g_vk.device);
     if (g_vk.device) vk_dlaa_shutdown(g_vk.device);   // before the device goes: NGX keeps CUDA state on it
     if (g_vk.vma) vmaDestroyAllocator(g_vk.vma);
     slfg_shutdown();   // Streamline before the device and instance go

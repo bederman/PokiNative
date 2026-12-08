@@ -269,7 +269,7 @@ void loadVKFunctions(BackendContext_VK* backendContext, PFN_vkGetDeviceProcAddr 
     backendContext->vkFunctionTable.vkCmdClearColorImage = (PFN_vkCmdClearColorImage)getDeviceProcAddr(backendContext->device, "vkCmdClearColorImage");
 }
 
-void setVKObjectName(BackendContext_VK::VKFunctionTable& vkFunctionTable, VkDevice device, VkObjectType objectType, uint64_t object, char* name)
+static void setVKObjectName(BackendContext_VK::VKFunctionTable& vkFunctionTable, VkDevice device, VkObjectType objectType, uint64_t object, char* name)
 {
     VkDebugUtilsObjectNameInfoEXT s{ VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT, nullptr, objectType, object, name };
 
@@ -324,7 +324,7 @@ VkFormat getVKFormatFromSurfaceFormat(FfxSurfaceFormat fmt)
     }
 }
 
-VkImageUsageFlags getVKImageUsageFlagsFromResourceUsage(FfxResourceUsage flags)
+static VkImageUsageFlags getVKImageUsageFlagsFromResourceUsage(FfxResourceUsage flags)
 {
     VkImageUsageFlags ret = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     if (flags & FFX_RESOURCE_USAGE_RENDERTARGET) ret |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
@@ -354,7 +354,7 @@ VkImageType getVKImageTypeFromResourceType(FfxResourceType type)
     }
 }
 
-VkImageLayout getVKImageLayoutFromResourceState(FfxResourceStates state)
+static VkImageLayout getVKImageLayoutFromResourceState(FfxResourceStates state)
 {
     switch (state) {
 
@@ -373,7 +373,7 @@ VkImageLayout getVKImageLayoutFromResourceState(FfxResourceStates state)
     }
 }
 
-VkPipelineStageFlags getVKPipelineStageFlagsFromResourceState(FfxResourceStates state)
+static VkPipelineStageFlags getVKPipelineStageFlagsFromResourceState(FfxResourceStates state)
 {
     switch (state) {
 
@@ -389,7 +389,7 @@ VkPipelineStageFlags getVKPipelineStageFlagsFromResourceState(FfxResourceStates 
     }
 }
 
-VkAccessFlags getVKAccessFlagsFromResourceState(FfxResourceStates state)
+static VkAccessFlags getVKAccessFlagsFromResourceState(FfxResourceStates state)
 {
     switch (state) {
 
@@ -449,7 +449,7 @@ FfxSurfaceFormat ffxGetSurfaceFormatVK(VkFormat fmt)
     }
 }
 
-uint32_t findMemoryTypeIndex(VkPhysicalDevice physicalDevice, VkMemoryRequirements memRequirements, VkMemoryPropertyFlags requestedProperties, VkMemoryPropertyFlags& outProperties)
+static uint32_t findMemoryTypeIndex(VkPhysicalDevice physicalDevice, VkMemoryRequirements memRequirements, VkMemoryPropertyFlags requestedProperties, VkMemoryPropertyFlags& outProperties)
 {
     FFX_ASSERT(NULL != physicalDevice);
 
@@ -532,13 +532,13 @@ static uint32_t getDefaultSubgroupSize(const BackendContext_VK* backendContext)
 }
 
 // Create a FfxFsr2Device from a VkDevice
-FfxDevice ffxGetDeviceVK(VkDevice vkDevice)
+FfxDevice ffxFsr2GetDeviceVK(VkDevice vkDevice)
 {
     FFX_ASSERT(NULL != vkDevice);
     return reinterpret_cast<FfxDevice>(vkDevice);
 }
 
-FfxCommandList ffxGetCommandListVK(VkCommandBuffer cmdBuf)
+FfxCommandList ffxFsr2GetCommandListVK(VkCommandBuffer cmdBuf)
 {
     FFX_ASSERT(NULL != cmdBuf);
     return reinterpret_cast<FfxCommandList>(cmdBuf);
@@ -1279,7 +1279,7 @@ FfxErrorCode CreatePipelineVK(FfxFsr2Interface* backendInterface, FfxFsr2Pass pa
     // query device capabilities 
     FfxDeviceCapabilities deviceCapabilities;
 
-    GetDeviceCapabilitiesVK(backendInterface, &deviceCapabilities, ffxGetDeviceVK(backendContext->device));
+    GetDeviceCapabilitiesVK(backendInterface, &deviceCapabilities, ffxFsr2GetDeviceVK(backendContext->device));
     const uint32_t defaultSubgroupSize = getDefaultSubgroupSize(backendContext);
 
     // check if we can force wave64
@@ -1497,7 +1497,7 @@ FfxErrorCode ScheduleGpuJobVK(FfxFsr2Interface* backendInterface, const FfxGpuJo
     return FFX_OK;
 }
 
-void addBarrier(BackendContext_VK* backendContext, FfxResourceInternal* resource, FfxResourceStates newState)
+static void addBarrier(BackendContext_VK* backendContext, FfxResourceInternal* resource, FfxResourceStates newState)
 {
     FFX_ASSERT(NULL != backendContext);
     FFX_ASSERT(NULL != resource);
@@ -1565,7 +1565,7 @@ void addBarrier(BackendContext_VK* backendContext, FfxResourceInternal* resource
         ffxResource.undefined = false;
 }
 
-void flushBarriers(BackendContext_VK* backendContext, VkCommandBuffer vkCommandBuffer)
+static void flushBarriers(BackendContext_VK* backendContext, VkCommandBuffer vkCommandBuffer)
 {
     FFX_ASSERT(NULL != backendContext);
     FFX_ASSERT(NULL != vkCommandBuffer);

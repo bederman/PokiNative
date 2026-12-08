@@ -1,40 +1,60 @@
-# KarPur
+# KarPur / PokiNative — Claude AI Agent Rules
 
-Static recompilation of *Pokémon Scarlet & Violet* (Nintendo Switch, ARM64) into a native Windows x86-64 executable with a Vulkan renderer. Roadmap: [docs/roadmap.md](docs/roadmap.md). Current state and next steps: [docs/progress.md](docs/progress.md). Read both at the start of every session.
+Follow the **unified agent rules** in [.github/AGENT-RULES.md](.github/AGENT-RULES.md). This is the canonical source for all AI agents (Copilot, Claude, and others) on this repository.
 
-## How this project works
+**At the start of every session, read:**
+1. [docs/roadmap.md](docs/roadmap.md) — project goals and direction
+2. The recent entries at the top of [docs/progress.md](docs/progress.md) — current status, decisions, and next steps
 
-- The maintainer owns the game and a console, runs everything on a Windows PC (Ryzen 7 7800X3D, RX 9070, 32 GB RAM or Ryzen 5 5600X3D, RTX 3080, 16GB RAM) and is a beginner at programming. Explain steps to them in English, one command per code block, with the expected output, and assume nothing is installed that `docs/setup-windows.md` does not set up.
-- Agents never see game files. Tools we write run on the maintainer's PC and print **reports** (versions, hashes, sizes, counts, addresses, symbol names, error messages) that the maintainer pastes back. Design every tool so that its output is useful as such a report and contains no game bytes or key values.
-- Agent sessions start without memory. Record decisions, findings and the next steps in `docs/progress.md` before ending a piece of work.
-- Document every change thoroughly: list the files changed, the behavior or rule changed, verification performed, any remaining limitation or follow-up, and the exact next step. Do not use vague summaries such as "fixed" or "updated" without evidence.
-- When work is ready for GitHub Desktop, always finish by providing a **GitHub Desktop Summary** and a **GitHub Desktop Description**. Include the changed files and a concise description of the behavior or rule changed, the verification performed, and the remaining limitation or next step when applicable.
+Older entries are in [docs/progress-archive.md](docs/progress-archive.md). Search the archive only when a specific historical topic is relevant; never read it in full.
 
-## Game content boundary
+---
 
-This repository is public. Nothing from the game may enter it.
+## Key Rules Summary
 
-- The maintainer's game and key paths are in `config.local.toml` (ignored). Tools read the keys file themselves; key values never appear in output, logs, commands or files.
-- Everything extracted or generated goes under `game/`, `build/` or `generated/`, all ignored.
-- Every file the code generator emits carries the marker `GENERATED_MARKER` from `tools/check_content.py`.
-- Run `python tools/check_content.py --staged` before every commit. CI runs the same check.
-- Before a launcher release, run `python tools/check_launcher.py` and work through `docs/launcher-checks.md`.
-  Every check there stands for a bug a player found instead of us; a failing one is not released.
+### Critical Boundaries
+- **Game content:** Public repo. Never include game files, keys, or extracted content. Keys in `config.local.toml` only. Never print key values.
+- **Generated code:** Never edit by hand; change the generator.
+- **Code changes:** Precise, focused, complete. Preserve existing behavior. Don't change anything beyond what's requested.
 
-## Reusing code
+### Before Committing
+```bash
+python tools/check_content.py --staged
+```
 
-- Planned base: TotK Recomp (MIT) for the lifter, kernel model, host services and NVN to Vulkan back end; LAS Recomp (MIT); the Ryujinx shader translator (MIT).
-- Copy only MIT, BSD, ISC, zlib or Apache-2.0 code. Keep its header and add a row to `THIRD_PARTY_NOTICES.md` with the upstream commit.
-- GPL code (yuzu, suyu and others): read for behaviour, write our own.
-- Upstream checkouts for reference go in `refs/` (ignored), never committed.
+### Before Launcher Release
+```bash
+python tools/check_launcher.py
+# Then complete docs/launcher-checks.md
+```
 
-## Code
+### Documentation and Progress
+- **Always update** `docs/progress.md` with:
+  - Files changed
+  - Behavior changed
+  - How changes were verified
+  - Any limitations
+  - Exact next step
+- Provide GitHub Desktop Summary and Description when work is ready
+- Write clear, specific completion notes (never vague like "fixed" or "updated")
 
-- Generated C is never edited by hand: change the generator.
-- Generated C needs Clang (GNU extensions such as `__int128` and `musttail`); MSVC `cl.exe` cannot build it.
-- Python 3.14 or newer (the maintainer has 3.14.7). Use `compression.zstd` from the standard library; avoid third-party packages where the standard library suffices.
-- Comments say what the code does and why.
+### Code Standards
+- Python 3.14+ required
+- Prefer `compression.zstd` over third-party packages
+- Follow existing formatting and naming
+- Reuse only MIT, BSD, ISC, zlib, Apache-2.0 licensed code
+- Comment only for non-obvious behavior
+- Use `python tools/check_compile.py` for syntax validation
 
-## Writing
+### Launcher Changes
+- Review and apply changes to **both** Windows and Linux launchers when applicable
+- Note if platform-specific and why
 
-Code, comments, commit messages and `CLAUDE.md` are in English. `README.md`, `docs/roadmap.md` and `docs/progress.md` are in English (the German log up to 2026-11-08 stays in `docs/progress-archive-de.md`). All guides the maintainer reads, including `docs/setup-windows.md`, `docs/launcher.md`, and `docs/launcher-checks.md`, are in English. Commit messages are plain sentences without type prefixes.
+### Communication
+- Respond in English; concise and actionable
+- Explain commands one at a time
+- For ambiguous requirements, use `ask_user` to gather clarification
+
+---
+
+**Full rules:** [.github/AGENT-RULES.md](.github/AGENT-RULES.md)

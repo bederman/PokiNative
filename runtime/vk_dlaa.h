@@ -24,6 +24,7 @@ void vk_dlaa_device_exts(const VkExtensionProperties *have, uint32_t nhave, cons
 // After the device is made: NGX brought up on it (logged)
 void vk_dlaa_init(VkInstance inst, VkPhysicalDevice phys, VkDevice dev);
 int vk_dlaa_available(void);             // NGX is up and DLSS can run on this GPU
+const char *vk_dlaa_version(void);       // nvngx_dlss.dll's file version, or "unknown"/"unavailable"
 // Records DLAA into cmd: f->color resolved with its history into f->out. 0: not done (logged)
 int vk_dlaa_record(VkDevice dev, VkCommandBuffer cmd, const VkTaaFrame *f);
 // Releases the feature and shuts NGX down on dev (before vkDestroyDevice; the driver faulted at exit without it)

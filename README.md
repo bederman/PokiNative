@@ -5,15 +5,11 @@
 
 **Pokémon Scarlet & Violet, recompiled into a native PC game.**
 
-*Native Windows and experimental Linux x86-64 builds with a Vulkan renderer, built on your own PC from your own copy of the game. Not an emulator.*
+*Native Windows and Linux x86-64 builds with a Vulkan renderer, built on your own PC from your own copy of the game. Not an emulator.*
 
-**Quick start:** Use your own `.XCI`,`.NSP` or `.NUP`(Exerimental!), the 4.0.0 update only (no other update works), and `prod.keys`; build with PokiNative's launcher or RecompLauncher.
+**Quick start:** Use your own `.XCI`,`.NSP` or `.NUP`, the 4.0.0 update only (no other update works), and `prod.keys`; build with PokiNative's launcher or RecompLauncher.
 
-[Download the launcher](https://github.com/privacymatters42069-del/PokiNative/releases) · [0.4.6.9 release notes](docs/releases/0.4.6.9.md) · [Requirements](#requirements) · [Getting started](#getting-started) · [Troubleshooting](#troubleshooting) · [Roadmap](docs/roadmap.md)
-
-<a href="https://recomplauncher.com/game/pokinative"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a> [![Verified developer on RecompStore](https://recompstore.com/assets/press/verified-dark.svg)](https://recomplauncher.com/dev/privacymatters42069-del)
-
-# Thank you all for over 7000 downloads on Github!!! Its so exciting and so fulfilling to know we all are enjoying Paldea, hopefully soon we can all enjoy it together! :) 
+# Thank you all for over 12,000 downloads on Github, over 100 player reports on recomplauncher and 2k saves, Its so exciting and so fulfilling to know we all are enjoying Paldea, hopefully soon we can all enjoy it together! :) 
 
 </div>
 
@@ -25,9 +21,8 @@
 > Everything is built from your files, on your PC, for your own use. Do not share it.
 
 > [!IMPORTANT]
-if you want to use framegen you need files from a game with DLSS framegen ,the launcher doesnt provide them
->
-> "Missing next to karpur.exe: sl.interposer.dll, sl.common.dll, sl.dlss_g.dll, sl.reflex.dll, sl.pcl.dll, nvngx_dlssg.dll. Add them with the button (a game with DLSS Frame Generation has them; PokiNative does not include them). Turn on Windows' hardware-accelerated GPU scheduling (Settings > System > Display > Graphics) and restart the PC."
+> **if you want to use framegen DLSS Frame Generation in PokiNative requires an RTX 40-series or newer GPU. RTX 50-series is required for 3×/4× modes.**
+> A DLSS DLL Download was added to the launcher for convenience,Turn on Windows' hardware-accelerated GPU scheduling (Settings > System > Display > Graphics) and restart the PC."
 
 > [!IMPORTANT]
 > **For a new game, keep Render scale at 1920×1080 until character creation is complete.** The character preview and ID photo can be misplaced or missing at other internal resolutions. After finishing character creation, change Render scale to your preferred size and restart the game. This is a temporary workaround while the capture and layout are fixed.
@@ -36,7 +31,7 @@ if you want to use framegen you need files from a game with DLSS framegen ,the l
 > **If the game crashes, try the two independent Compatibility switches in Settings.** The original mode changes GPU submission timing; **Keep hot memory active** sets `hot_cool = 0` and can be turned off again. On supported desktop PCs, enabling Resizable BAR may also improve performance; see the [launcher guide](docs/launcher.md#die-tabs) for the general UEFI/BIOS steps. Results vary by system.
 
 > [!IMPORTANT]
-> **AMD RDNA 2/3 crash fix:** The Vulkan command-recorder thread is disabled by default on AMD GPUs. This was the change in the [pre-0.4.5 test build](https://github.com/privacymatters42069-del/PokiNative/releases/tag/pre0.4.5) that resolved the reported crashes for testers. Set `TOTK_VK_RECORDER=1` to opt back in. This is separate from `TOTK_XFB_SYNC`; leave that setting unchanged for this fix. Further AMD and Vulkan testing is welcome — see [Troubleshooting](#troubleshooting) and the open issues for what still needs investigation.
+> **DO NOT USE FSR3!** It is not fully implemented yet, we are working on it to add framegen for non RTX 40 and 50 series owners (RTX 30 series and before,RDNA 1/2/3/4)
 
 ## What is PokiNative?
 
@@ -46,9 +41,9 @@ PokiNative is a fork of KarPur a fan project. It takes the ARM64 code of *Pokém
 
 In practice that means:
 
-- **60 FPS**
+- **60+ FPS**
 - **DLSS, DLAA and Frame Generation**
-- **FSR 2**, adjustable internal render resolution and screen-space lighting (FSR 4 is planned)
+- **FSR 1 and 2**, adjustable internal render resolution and screen-space lighting (FSR 3 and framegen are planned)
 - **keyboard,mouse and controller support!**
 - **more wild Pokémon**
 
@@ -60,45 +55,48 @@ The **PokiNative Launcher** does all the building for you.
 
 | | What you need | Status |
 |---|---|---|
-| 🟢 | ***Pokémon Violet*, base game as `.xci`** (a cartridge dump) | Tested by the maintainer |
+| 🟢 | ***Pokémon Violet or Scarlet*, base game as `.xci`,`.nsp` or `.nup`** (a cartridge dump) | Tested by the maintainer |
 | 🟢 | **Update 4.0.0 as `.nsp`** | Tested; the only supported update |
-| 🟢 | ***Pokémon Scarlet*, base game as `.xci`** | Works according to community reports; not tested by the maintainer |
 | 🟢 | **DLC as `.nsp`** (optional) | Confirmed working, including the story areas |
-| 🟡 | **Base game as `.nsp`** (an eShop copy, or an `.xci` converted from nsp causes errors) | Merges with the update since launcher. It also needs a **firmware folder**: the system fonts come from the cartridge image, so an eShop copy takes them from your console's system files (the launcher's *Firmware folder*) |
+| 🟢 | **Firmware 22.5.0** used in testing for `.nsp` | The maintainer cant confirm other versions |
+| 🟢 | **prod.keys** You need **`prod.keys`** from the same console for an `.xci`, an `.nsp`, DLC or firmware. A `.nup` is unencrypted, so a `.nup` alone needs no `prod.keys`. |
+| 🟡 | **Base game as `.nsp`** (an eShop copy, or an `.xci` converted from nsp causes errors) | Merges with the update since launcher. The system fonts come from the cartridge image, so an eShop copy takes them from your console's firmware (the launcher's optional *Firmware folder or .zip*). Without firmware it uses free fonts (Noto Sans CJK, which covers Latin, Japanese, Chinese and Korean) and the controller button icons in text stay blank |
 | 🔴 | Other updates than 4.0.0 | Not supported |
 
-You also need **`prod.keys`** from the same console.
+
 
 ### Your PC
 
 | | |
 |---|---|
 | **System** | Windows 10 or 11, 64-bit; experimental x86-64 Linux with glibc 2.38 or newer |
-| **Graphics card** | Vulkan 1.3 with a current driver. DLSS, DLAA and Frame Generation need an NVIDIA RTX card |
+| **Graphics card** | Vulkan 1.3 with a current driver. DLSS and DLAA works on RTX 30 series (Frame Generation requires an RTX 40-series or newer GPU. RTX 50-series is required for 3×/4× modes.) |
 | **Processor** | 64-bit x86 with AVX2 (most CPUs from 2015 on). Older CPUs get a build of their own automatically; how well the game runs on them is still being tested: reports are very welcome |
 | **Memory** | 16 GB RAM recommended |
 | **Disk** | About **30 GB free** while building; about 13 GB stay in use afterwards |
 | **Internet** | For the first build (about 250 MB of tools, all checked against fixed checksums) |
 | **Resizable Bar Activated** | For better performance and less crash |
 
+## At this time we recommend an SSD/HDD or NVME drive for installation, SD cards do work on steam deck but are limited in speed
+
 ### Platforms
 
 | | Platform | Status |
 |---|---|---|
-| 🟢 | Windows 10 / 11 | Tested (Ryzen 7 7800X3D, 9070XT,5600X3D, RTX 3080) |
+| 🟢 | Windows 10 / 11 | Tested by maintainer(Ryzen 7 7800X3D, 9070XT,5600X3D, RTX 3080) |
 | 🟢 | Linux, Steam Deck | Linux/Vulkan reports and pull requests are welcome. See [Linux launcher guide](docs/launcher-linux.md) |
 
 ## Status
 
-**Milestone M6 of 7: PC extras.** The game is playable: from the title screen into the open world, with battles, picnics, fast travel, saving and loading. Now the work is on PC features and polish.
+**Milestone M7 of 7?: PC extras.** The game is playable: from the title screen into the open world, with battles, picnics, fast travel, saving and loading. Now the work is on PC features and polish.
 
 | | Milestone | |
 |---|---|---|
 | ✅ | M0-M3 | Foundation, tools, the code translator, first sign of life |
 | ✅ | M4 | First picture through Vulkan |
 | ✅ | M5 | Playable |
-| 🔄 | M6 | Polish : 60 FPS ✅, DLSS / DLAA / Frame Generation ✅ (Frame Generation needs the separate supported Streamline files), FSR 2 ✅, launcher ✅, settings ✅, shader pre-build ✅, DLC ✅, render scale ✅, shadow quality ✅, detail and population controls ✅, Linux Audio Fix ❌|
-| ❌ | **M7** | PC Extras: , FSR 4 ❌,Steam Controller Support ❌,Cheat Menu or Trainer ❌,Ultrawide resolutions ❌,Photo folder for the in-game camera ❌, Mytery Gift support ❌,Easy Mod Loader❌,Portable Install ❌|
+| ✅ | M6 | Polish : 60 FPS ✅, DLSS / DLAA / Frame Generation ✅ (Frame Generation needs the separate supported Streamline files), FSR 2 ✅, launcher ✅, settings ✅, shader pre-build ✅, DLC ✅, render scale ✅, shadow quality ✅, detail and population controls ✅, Linux Audio Fix ✅|
+| 🔄 | **M7** | PC Extras: , FSR 3/4 🔄,Steam Controller Support 🔄,Ultrawide resolutions ✅,Photo folder for the in-game camera ✅, Mytery Gift support 🔄,Easy Mod Loader❌,Portable Install ✅|
 
 Details: [docs/roadmap.md](docs/roadmap.md) · daily log: [docs/progress.md](docs/progress.md)
 
@@ -106,7 +104,7 @@ Details: [docs/roadmap.md](docs/roadmap.md) · daily log: [docs/progress.md](doc
 
 ### 🧈 Smooth play
 - **60 FPS**, with the game's speed kept right, smooth effects and smooth walking indoors. Stay at 60 FPS for normal play: limits above 60 can break battle transitions and visual effects
-- **Stutter reduction** (Settings tab, off by default, experimental): two contributed changes that let a
+- **Stutter reduction** (Settings tab, on by default, experimental): two contributed changes that let a
   window image be acquired again at its display time and let threads run without a virtual core until they ask for
   their core number. Measured as an improvement in play, but new, so they stay off until more people have tried them.
 - **All shaders prepared during the build:** about 36,000+ shaders from your own game files are translated and handed to the graphics driver ahead of time. New areas, Pokémon and attacks appear without the stutter of first-time shader builds.
@@ -116,10 +114,10 @@ Details: [docs/roadmap.md](docs/roadmap.md) · daily log: [docs/progress.md](doc
 - **NVIDIA DLSS**: the 3D world is rendered at your window's size, or at 4K and then scaled down.
 - **DLSS Frame Generation**: 2× on RTX 40, up to 4× on RTX 50 cards. It needs Windows' hardware-accelerated GPU scheduling.
 - (NVIDIA's files are not bundled. The launcher can download `nvngx_dlss.dll` from NVIDIA on request, or you can provide your own copy.)
+- **AMD FSR 1** or bilinear scaling, with sharpness, when DLSS is off.
 - **AMD FSR 2**: temporal anti-aliasing or window-sized upscaling on Vulkan, included with PokiNative. Moving characters and effects can leave trails until their own motion is tracked.
 - **Render scale**: internal image sizes from 800×450 to 3840×2160, independent of the window size. Wide, tall and portrait formats are experimental; their UI, visibility and character framing still need work. Fullscreen uses the monitor size.
 - **Ambient occlusion** and **Indirect light**: separate Off/Low/Medium/High settings for contact shading and screen-space colour bounce.
-- **AMD FSR 1** or bilinear scaling, with sharpness, when DLSS is off.
 - **Handheld mode** The console's own (1280×720,a real speed gain) is selectable too, next to the usual Docked (1920×1080) — a genuine performance option for AMD
   and other non-NVIDIA cards, no reverse engineering required.
 - **Graphics card** setting (Settings tab) picks which GPU runs the game when more than one is installed; NVIDIA-only
@@ -154,11 +152,12 @@ in the data your own copy of the game already contains; PokiNative adds none.
 
 ### 🕹️ Controls
 - **Mouse and keyboard or controller**; the mouse turns the camera.
-- **🎮 New F1 Menu!
-- **Graphic Settings in-game!** Window settings,resolution and overlay,picture options (DLSS,FSR) and even a color profile
-- **Settings** Change the games frame rate,population and detail,performance and compatibility options and even the menu language
+- **New F1 Menu**! Change launcher options in game (Some options require a restart of the game)
+- **Graphics**: display and image settings, DLSS/FSR, and a Windows-only NVIDIA preset for DLSS or DLAA.
+- **Gameplay**: frame-rate, population and detail settings, Balanced/Performance/Quality presets plus two Windows-only DLSS presets (DLSS Quality with 4K upscaling and DLSS Balanced), and a performance overlay that identifies the game build.
 - **Controls** Reconfigure your buttons on the fly
 - **Advanced** Settings for testing and troubleshooting, Change them only when you know why!
+- **Developer**: toggle routine runtime logging (on by default), view diagnostics, and copy system information. Fatal and crash reports remain available with logging off.
 - **Logs!** 
 Its texts are in English, German and Russian.
 - **The launcher itself works with a controller** too (#30): the sidebar's tabs and Play follow the stick or D-pad, A
@@ -168,20 +167,22 @@ Its texts are in English, German and Russian.
 - **One file**: no installation and no administrator rights.
 - **Home**: a start page in your edition's colours, with Play, the state of your build, your last save and **your current team** (name and level, read when the game saves) at a glance.
 - **Setup**: builds the game from your dumps, shaders included. A stopped build goes on where it stopped.
-- **Settings**: fullscreen, window size, Render scale, GPU choice, DLSS/FSR 2, lighting, shadows, population, detail distance and two independent compatibility switches.
+- **Settings**: fullscreen, window size, Render scale, GPU choice, DLSS/FSR 2, lighting, shadows, population, detail distance, two independent compatibility switches and Balanced, Performance and Quality presets. On Windows, two additional DLSS presets apply Quality or Balanced settings with DLSS enabled (Quality mode upscales to 4K, Balanced upscales to window size). The five general presets leave other image-pipeline settings unchanged; environment-fixed settings are not changed.
 - **Controls**: keyboard, mouse and controller, with swapped sticks and an inverted camera.
 - **Saves**: export your save as a `.zip`, import one, open its folder, or restore one of the last saves.
 - **Mods** (experimental, only a few mods tried so far): add your own mods (a folder or a `.zip`, for example from NexusMods) and switch each on or off. Nothing of your game is replaced: KarPur gives the game a mod's file as it loads the original. The tab follows `mod_files` in the game's settings and offers optional size and BNTX filters for large texture packs. Files a mod adds and a mod's code (`exefs`) are not supported yet.
+- **Tools**: allows you to pack your own NUP (all you need is the switch firmware.zip or folder)
 - **Repair** and **Update**: only what changed is rebuilt. Your saves and settings stay.
+- **Separate launcher copies**: when old shared settings exist, the first launch offers to reuse them or start a fresh profile beside that launcher (or in a per-launcher user-config folder if needed). Choose a separate target folder for a separate game build.
 - **Feedback**: a ready-made report about your system for a GitHub issue.
 
 ## Getting started
 
-1. **Download** `KarPur-Launcher-Windows-x86_x64.exe` for Windows or `PokiNative-0.4.6.9-linux-x86_64.AppImage` for Linux from the [releases page](https://github.com/privacymatters42069-del/PokiNative/releases). Windows may warn that the file is unknown, because it is not signed: choose *More info* → *Run anyway*. Linux instructions are in the [AppImage guide](docs/launcher-linux.md).
+1. **Download** `KarPur-Launcher-Windows-x86_x64.exe` for Windows or `PokiNative-0.5.0-linux-x86_64.AppImage` for Linux from the [0.5.0 release notes](docs/releases/0.5.0.md) · [releases page](https://github.com/privacymatters42069-del/PokiNative/releases). Windows may warn that the file is unknown, because it is not signed: choose *More info* → *Run anyway*. Linux instructions are in the [AppImage guide](docs/launcher-linux.md).
 2. **Choose your files** in the *Setup* tab:
-   - the base game (`.xci`, or an eShop `.nsp` together with a *Firmware folder*)
+   - the base game (`.xci`, an eShop `.nsp` or a `.nup`; for `.nsp` and `.nup` optionally your console's firmware as a folder or a `.zip`, for the console's own fonts with the button icons)
    - the update and DLC (`.nsp`)
-   - `prod.keys`
+   - `prod.keys` (not needed for a `.nup` alone)
    - a target folder with at least 30 GB free; spaces in its path are supported
 3. **Press Build.** The first build takes about 30-60 minutes and keeps your PC busy:
    - the launcher downloads Python and the compiler from their official sources
@@ -194,16 +195,16 @@ Your dumps, your keys and the built game stay on your PC. A guide in German is i
 
 ### Use RecompLauncher
 
-- Install PokiNative from its page in RecompLauncher, then provide your own `.xci`, the 4.0.0 update, and `prod.keys` from your console; DLC is optional. RecompLauncher runs PokiNative's normal build in the background and starts the game when it finishes. Its setup supports XCI base games only (Experimental .nsp and .nup support coming!)
+- Install PokiNative from its page in RecompLauncher, then provide your own `.xci`, `.nsp` or `.nup`, the 4.0.0 update (not for a `.nup`), and `prod.keys` from your console (not for a `.nup`, which is unencrypted, unless you add DLC); DLC is optional. RecompLauncher runs PokiNative's normal build in the background and starts the game when it finishes. For an `.nsp` or `.nup`, a RecompLauncher version with the new "other" input also asks for your console's firmware (a folder or a `.zip`, optional); without it the game uses free fonts and the button icons stay blank.
 
 
 
 ## Troubleshooting
 
 <details>
-<summary><b>The build stops with an error about the firmware or the "shared fonts" folder</b></summary>
+<summary><b>The build stops with an error about the firmware, or the button icons in the game's text are blank</b></summary>
 
-Your base game is an `.nsp`, or an `.xci` converted from one. The game's system fonts come from the cartridge image, which an eShop copy does not have. In the launcher's *Setup*, choose your console's system files as **Firmware folder**: the folder with the `.nca` files of your console's system, for example an emulator's `nand\system\Contents\registered`. Then press **Build** again. A cartridge dump (`.xci`) needs no firmware folder.
+Your base game is an `.nsp` or `.nup`, or an `.xci` converted from one. The game's system fonts come from the cartridge image, which an eShop copy does not have. Without firmware PokiNative uses free fonts (Noto Sans CJK, which covers Latin, Japanese, Chinese and Korean text), so the game plays, but the controller button icons in its text stay blank: those exist only in the console's own font. For the console's fonts, choose your console's firmware in the launcher's *Setup* as **Firmware folder or .zip**: the folder with the `.nca` files of your console's system, for example an emulator's `nand\system\Contents\registered`, or a `.zip` of it. Then press **Build** again. If the build says the folder or `.zip` has no system font files, it is not your console's firmware (titles 0100000000000810-814 are missing). A cartridge dump (`.xci`) needs no firmware.
 </details>
 
 <details>
@@ -252,11 +253,10 @@ You add a few words, and with *Attach log* the end of the game's log. **Open on 
 ## Known limits
 
 - Render scale changes the game's internal output resolution. The character creation preview and ID photo are currently reliable at 1920×1080; switch scales after creating your character. Wide, tall and portrait layouts remain experimental.
-- Online features (Union Circle, trading, Tera Raid matchmaking) are not available. 
+- Online features (Union Circle, trading, Tera Raid matchmaking) are not available. **We are working on implemenation in the future**
 - The evolutions that would need a trade have an offline route instead (**No trade evolutions** in Settings); four of them take a level rather than their own item, because the game cannot name those items in an evolution condition.
-- DLC is confirmed to work, including the story expansions.
 - People and Pokémon detail distance and the number of town people are configurable. Tree and grass visibility still follows the game's own streaming and culling decisions.
-- FSR 2 is available; there is no general AMD frame-generation option yet. 
+- FSR 1 and 2 is available; there is no general AMD frame-generation option YET!. 
 
 ## How it works
 
@@ -270,7 +270,7 @@ PokiNative builds on the MIT-licensed [TotK Recomp](https://github.com/valentder
 
 ## Built with AI
 
-This project would not exist without AI. An AI coding agent ([Claude Code](https://claude.com/claude-code) by Anthropic) wrote most of the code and documentation. It also plans the work, explains every step, and analyses the reports and crash logs. The current agent in use is Github Copilot
+This project would not exist without AI. An AI coding agent ([Claude Code](https://claude.com/claude-code) by Anthropic) wrote most of the code and documentation for KarPur. It also plans the work, explains every step, and analyses the reports and crash logs. The current agent in use is Github Copilot
 
 The maintainer owns the game and the console, runs and tests every build on real hardware, and decides what goes in. The rules the agent works under are in [CLAUDE.md](CLAUDE.md).
 

@@ -7,8 +7,8 @@ extern "C" {
 #endif
 
 // Plain text, one item per line: OS and build, CPU, RAM, the GPU and its driver as the Vulkan device reports them, and
-// every setting with a value (totk.ini, the menu, the environment). Technical text for the developers, in English like
-// the log. The length written (truncated to n - 1), or 0 on failure.
+// every setting with a value (totk.ini, the menu, the environment), compared with its built-in default when known.
+// Technical text for the developers, in English like the log. The length written (truncated to n - 1), or 0 on failure.
 int sysinfo_text(char *buf, size_t n);
 // Once per run, log the host lines of sysinfo_text (OS, CPU, RAM) straight to the game's log; a second call does
 // nothing. The GPU and its driver join when the Vulkan device is picked (vk_device.c).

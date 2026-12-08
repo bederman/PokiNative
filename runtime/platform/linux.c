@@ -455,6 +455,8 @@ int plat_thread_priority_get(void) {
          : PLAT_PRIO_TIME_CRITICAL;
 }
 
+int plat_process_priority(int level) { (void)level; return 0; }   // Windows only: raising a nice level needs privileges
+
 void plat_yield(void) { sched_yield(); }
 
 // ---- time
@@ -1217,6 +1219,50 @@ int plat_temp_dir(char *out, size_t cap) {
     size_t n = strlen(t);
     while (n > 1 && t[n - 1] == '/') n--;
     return snprintf(out, cap, "%.*s", (int)n, t) < (int)cap;
+}
+
+// The user's picture folder: XDG_PICTURES_DIR from ~/.config/user-dirs.dirs (the desktop's own, so a localized name
+// like "Bilder" resolves), else Pictures in the home; 0 when neither exists as a directory, so the caller falls back.
+int plat_pictures_dir(char *out, size_t cap) {
+    const char *home = getenv("HOME");
+    if (!home || !*home) return 0;
+    char path[PLAT_PATH_MAX];
+    snprintf(path, sizeof path, "%s/.config/user-dirs.dirs", home);
+    uint64_t n = 0;
+    uint8_t *data = plat_file_read(path, &n);
+    if (data) {
+        for (char *line = (char *)data, *stop; line; line = stop) {
+            stop = strchr(line, '\n');
+            if (stop) *stop++ = 0;
+            char *s = line;
+            while (*s == ' ' || *s == '\t') s++;
+            if (strncmp(s, "XDG_PICTURES_DIR", 16)) continue;
+            s += 16;
+            while (*s == ' ' || *s == '\t') s++;
+            if (*s != '=') continue;
+            for (s++; *s == ' ' || *s == '\t'; s++) {}
+            if (*s == '"' || *s == '\'') {
+                char *value = strchr(s + 1, *s);
+                if (value) *value = 0;
+                s++;
+            } else {
+                char *value = s + strlen(s);
+                while (value > s && (value[-1] == ' ' || value[-1] == '\t' || value[-1] == '\r')) *--value = 0;
+            }
+            if (!strncmp(s, "$HOME", 5) && (!s[5] || s[5] == '/')) snprintf(path, sizeof path, "%s%s", home, s + 5);
+            else if (*s == '~' && s[1] == '/') snprintf(path, sizeof path, "%s%s", home, s + 1);
+            else if (*s == '/') snprintf(path, sizeof path, "%s", s);
+            else continue;
+            if (plat_dir_exists(path)) {
+                int ok = snprintf(out, cap, "%s", path) < (int)cap;
+                free(data);
+                return ok;
+            }
+        }
+        free(data);
+    }
+    snprintf(path, sizeof path, "%s/Pictures", home);
+    return plat_dir_exists(path) && snprintf(out, cap, "%s", path) < (int)cap;
 }
 
 uintptr_t plat_exe_base(void) {

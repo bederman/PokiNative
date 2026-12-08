@@ -141,6 +141,13 @@ static void svc_body(Cpu *c, uint32_t imm, uint64_t pc);
 // SleepThread, ExitThread, Break, ExitProcess) and the expected answers of waits (timeout, cancelled) are left out.
 static void svc_result_check(const Cpu *c, uint32_t imm, uint64_t pc) {
     uint32_t r = (uint32_t)c->x[0];
+    if (rt_trace & RT_TRACE_SVC) {
+        // The memory-management group with its returned code: the arena walk of the SDK allocator is only
+        // readable as a (map, result) sequence, and the pc-sample crash reports pointed here.
+        if (imm == 0x01 || imm == 0x02 || imm == 0x03 || imm == 0x04 || imm == 0x05 || imm == 0x2c || imm == 0x2d)
+            rt_log("svc %#x -> %#x at %s (x0=%#llx x1=%#llx x2=%#llx)", imm, r, ldr_describe(pc, (char[160]){0}, 160),
+                   (unsigned long long)c->x[0], (unsigned long long)c->x[1], (unsigned long long)c->x[2]);
+    }
     if (!r || imm == 0x10 || imm == 0x1E || imm == 0x0B || imm == 0x0A || imm == 0x26 || imm == 0x07) return;
     if (r == KERN_R_TIMEOUT || r == KERN_R_CANCELLED) return;
     // Each (svc, result, place) once, so the frequent expected answers (WaitForAddress / SignalToAddress / ResetSignal
@@ -278,6 +285,7 @@ static void svc_body(Cpu *c, uint32_t imm, uint64_t pc) {
         char at[160];
         rt_log("guest ExitProcess at %s; exiting", ldr_describe(pc, at, sizeof at));
         fs_save_flush();
+        romfs_warmup_save();
         vk_pipeline_save();
         prof_write();
         fflush(NULL);

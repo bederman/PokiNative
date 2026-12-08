@@ -189,15 +189,26 @@ static void log_backend(void) {
     SDL_free(devs);
 }
 
+// SDL_InitSubSystem(SDL_INIT_AUDIO) with the configured driver (TOTK_AUDIO_DRIVER). A driver the session cannot
+// serve falls back to SDL's own choice instead of leaving the game silent (issue #3: the pipewire driver was
+// configured and silent; pulseaudio was the working path).
+static int audio_init(const char *drv) {
+    if (drv && *drv) {
+        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, drv);   // before the init, like SDL_AUDIODRIVER
+        if (SDL_InitSubSystem(SDL_INIT_AUDIO)) return 1;
+        rt_log("audio: SDL audio driver '%s' failed (%s): trying SDL's own choice", drv, SDL_GetError());
+        SDL_ResetHint(SDL_HINT_AUDIO_DRIVER);
+    }
+    return SDL_InitSubSystem(SDL_INIT_AUDIO);
+}
+
 static void output_open(Mixer *m, int rate) {
     const char *mode = cfg_get("TOTK_AUDIO");
     if ((mode && !strcmp(mode, "none")) || cfg_get("TOTK_AUDIO_OFF")) {
         rt_log("audio: TOTK_AUDIO=none: mixing without a device");
         return;
     }
-    const char *drv = cfg_get("TOTK_AUDIO_DRIVER");
-    if (drv && *drv) SDL_SetHint(SDL_HINT_AUDIO_DRIVER, drv);   // before the init, like SDL_AUDIODRIVER
-    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+    if (!audio_init(cfg_value("TOTK_AUDIO_DRIVER"))) {
         rt_log("audio: SDL audio init failed (%s): mixing without sound", SDL_GetError());
         return;
     }
@@ -232,12 +243,9 @@ static void output_open(Mixer *m, int rate) {
 // session exposes, then a 1 s 440 Hz tone on the default device - a reporter can say whether they hear it.
 int probe_audio(void) {
     cfg_init();   // the ini, the host lines and the settings dump: the audio report carries its own context
-    const char *want = cfg_get("TOTK_AUDIO_DRIVER");
-    if (want && *want) {
-        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, want);
-        rt_log("probe-audio: trying the SDL audio driver '%s' (TOTK_AUDIO_DRIVER)", want);
-    }
-    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+    const char *want = cfg_value("TOTK_AUDIO_DRIVER");
+    if (want && *want) rt_log("probe-audio: trying the SDL audio driver '%s' (TOTK_AUDIO_DRIVER)", want);
+    if (!audio_init(want)) {
         rt_log("probe-audio: SDL audio init failed (%s)", SDL_GetError());
         return 1;
     }
@@ -933,7 +941,8 @@ void audio_device_handler(IpcSession *s, const IpcRequest *rq, IpcResponse *rs) 
     }
     case 1: case 7: {   // SetAudioDeviceOutputVolume(Auto)
         float v = IPC_ARG(rq, float, 0);
-        atomic_store(&device_volume, isfinite(v) ? v : 0.0f);
+        float nv = isfinite(v) ? v : 0.0f;
+        if (atomic_exchange(&device_volume, nv) != nv) rt_log("audio: device output volume %.2f", nv);
         return;
     }
     case 2: case 8: { float v = atomic_load(&device_volume); IPC_OUT(rs, v); return; }   // GetAudioDeviceOutputVolume(Auto)

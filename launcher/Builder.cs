@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Reflection;
@@ -18,6 +19,19 @@ class Builder
     public Action<string>? Status;       // a line for the status label
     public Action<int>? Percent;         // overall progress, 0-100
     public Action<string>? Log;          // raw lines for the details box and launcher.log
+    // setup_build.py "INPUT <input> <reason>": an input the player chose is wrong (such as a firmware without fonts)
+    public string? InputName, InputProblem;
+
+    // The firmware for the shared fonts: a folder of the console's system NCAs, or a .zip of one.
+    public static bool FirmwareFound(string path) =>
+        Directory.Exists(path) || (File.Exists(path) && path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
+
+    // prod.keys decrypt an XCI or NSP, a DLC (.nsp) and the firmware; a NUP is unencrypted, so a NUP alone needs none.
+    public static bool KeysNeeded(string game, string dlc, string firmware) =>
+        !game.EndsWith(".nup", StringComparison.OrdinalIgnoreCase) || dlc != "" || firmware != "";
+    // The reason for a firmware given with a NUP and no prod.keys (the same text as tools/setup_build.py).
+    public const string FirmwareNeedsKeys = "Reading the firmware needs prod.keys, which a .nup alone does not: leave the "
+                                          + "firmware out to play with the free fonts, or give your prod.keys too.";
 
     public static bool IsSourceRoot(string target) =>
         !string.IsNullOrWhiteSpace(target) &&
@@ -39,8 +53,21 @@ class Builder
         catch { return false; }
     }
 
-    public static ProcessStartInfo GameStartInfo(string target) =>
-        new(Exe(target)) { WorkingDirectory = Root(target), UseShellExecute = true };
+    public static ProcessStartInfo GameStartInfo(string target)
+    {
+        string root = Root(target).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var start = new ProcessStartInfo(Exe(target)) { WorkingDirectory = root, UseShellExecute = false };
+        // The build bakes its data paths in at build time (runtime/main.c): after moving the folder the game found
+        // nothing and exited at once, which read as "Play does nothing". Pass the current paths the way
+        // launcher-linux/Services.cs does.
+        start.ArgumentList.Add("--exefs");
+        start.ArgumentList.Add(Path.Combine(root, "game", "extracted", "update", "exefs"));
+        start.ArgumentList.Add("--romfs");
+        start.ArgumentList.Add(Path.Combine(root, "game", "romfs"));
+        start.ArgumentList.Add("--profile");
+        start.ArgumentList.Add(Path.Combine(root, "build", "profile"));
+        return start;
+    }
 
     // The steps of tools/setup_build.py: their names here and their weight (rough share of a first build's time).
     static readonly Dictionary<string, (string Text, int Weight)> Steps = new()
@@ -62,6 +89,43 @@ class Builder
     };
     const int SetupShare = 5;   // unpacking the files and setting up Python, before setup_build.py starts
 
+    sealed class PhaseTiming : IDisposable
+    {
+        readonly Action<string> log;
+        readonly Func<string> outcome;
+        readonly Stopwatch totalWatch = Stopwatch.StartNew();
+        readonly Stopwatch phaseWatch = new();
+        string? currentPhase;
+
+        public PhaseTiming(Action<string> log, Func<string> outcome)
+        {
+            this.log = log;
+            this.outcome = outcome;
+        }
+
+        public void Start(string name)
+        {
+            Finish();
+            currentPhase = name;
+            phaseWatch.Restart();
+        }
+
+        public void Finish(string phaseOutcome = "completed")
+        {
+            if (currentPhase == null) return;
+            phaseWatch.Stop();
+            log($"TIMING phase={currentPhase} duration_ms={phaseWatch.ElapsedMilliseconds} outcome={phaseOutcome}");
+            currentPhase = null;
+        }
+
+        public void Dispose()
+        {
+            string finalOutcome = outcome();
+            Finish(finalOutcome);
+            log($"TIMING phase=launcher_total duration_ms={totalWatch.ElapsedMilliseconds} outcome={finalOutcome}");
+        }
+    }
+
     // Builds (or repairs: Python set up again from scratch) and returns null, or the reason it failed.
     public async Task<string?> Run(Inputs inp, bool repair, CancellationToken cancel)
     {
@@ -69,8 +133,11 @@ class Builder
         Directory.CreateDirectory(root);
         using var logFile = new StreamWriter(Path.Combine(root, "launcher.log"), append: true, Encoding.UTF8);
         void L(string s) { lock (logFile) { logFile.WriteLine(s); logFile.Flush(); } Log?.Invoke(s); }
+        string runOutcome = "failed";
+        using var timing = new PhaseTiming(L, () => cancel.IsCancellationRequested ? "cancelled" : runOutcome);
         L($"=== {DateTime.Now:yyyy-MM-dd HH:mm:ss} launcher {Program.DisplayVersion}{(repair ? " (repair)" : "")}");
 
+        timing.Start("payload_unpack");
         Status?.Invoke(repair ? "Restoring the project files" : "Unpacking the project files");
         // After an update everything we unpack is dated now, even where the bytes are unchanged: the objects of the
         // earlier build are newer than the files a release carries, and Ninja decides by date alone.
@@ -78,9 +145,12 @@ class Builder
         await Task.Run(() => UnpackPayload(root, updated), cancel);
         if (updated) L("project files unpacked and dated now: this folder was last built by another launcher revision");
         Percent?.Invoke(2);
+
+        timing.Start("python_setup");
         string python = await SetupPython(root, repair, L, cancel);
         Percent?.Invoke(SetupShare);
 
+        timing.Start("build_planning");
         var psi = new ProcessStartInfo(python)
         {
             WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
@@ -88,11 +158,12 @@ class Builder
         };
         var arguments = new List<string> { Path.Combine(root, "tools", "setup_build.py"), "--base", inp.Base };
         if (inp.Update != "") arguments.AddRange(["--update", inp.Update]);
-        arguments.AddRange(["--keys", inp.Keys]);
+        if (inp.Keys != "") arguments.AddRange(["--keys", inp.Keys]);   // none for a NUP alone (unencrypted)
         foreach (var a in arguments)
             psi.ArgumentList.Add(a);
         if (inp.Dlc != "") { psi.ArgumentList.Add("--dlc"); psi.ArgumentList.Add(inp.Dlc); }
-        // the shared fonts from the console's system files: a base game as NSP, or an XCI converted from one (issue #18)
+        // the shared fonts from the console's system files (a folder or a .zip): optional for a base game as NSP or NUP,
+        // which then uses the free fallback fonts, and for an XCI converted from an NSP (issue #18)
         if (inp.Firmware != "") { psi.ArgumentList.Add("--firmware"); psi.ArgumentList.Add(inp.Firmware); }
         psi.Environment["PYTHONIOENCODING"] = "utf-8";
         psi.Environment["PYTHONUNBUFFERED"] = "1";
@@ -112,8 +183,10 @@ class Builder
                 case "PLAN" when parts.Length >= 2:
                     plan = parts[1].Split(',').ToList();
                     L(line);
+                    timing.Finish();
                     break;
                 case "STEP" when parts.Length >= 4:
+                    timing.Start(parts[3]);
                     int total = Math.Max(1, plan.Sum(s => Steps.GetValueOrDefault(s).Weight));
                     int done = plan.TakeWhile(s => s != parts[3]).Sum(s => Steps.GetValueOrDefault(s).Weight);
                     before = SetupShare + done * (100 - SetupShare) / total;
@@ -130,10 +203,17 @@ class Builder
                     break;
                 case "DONE":
                     exe = line[5..];
+                    timing.Start("build_finalize");
+                    L(line);
+                    break;
+                case "INPUT" when line.Split(' ', 3) is { Length: 3 } input:
+                    InputName = input[1];
+                    InputProblem = input[2];
                     L(line);
                     break;
                 case "ERROR":
                     error = line[6..];
+                    timing.Finish("failed");
                     L(line);
                     break;
                 default:
@@ -145,14 +225,19 @@ class Builder
         string err = await stderr;
         if (err.Trim() != "") L(err);
         if (exe == null || p.ExitCode != 0)
+        {
+            timing.Finish(cancel.IsCancellationRequested ? "cancelled" : "failed");
             return error ?? (err.Trim() != "" ? err.Trim().Split('\n')[^1] : $"The build ended with code {p.ExitCode}");
+        }
+        timing.Start("launcher_install");
         try { Install(inp.Target, L); } catch (Exception e) { L("warning: " + e.Message); }
         File.WriteAllText(Path.Combine(inp.Target, ".karpur-recomp-ready"), Program.Version);
         Percent?.Invoke(100);
+        runOutcome = "completed";
         return null;
     }
 
-    // The launcher next to the game (for updates) and a shortcut with the game's icon in the target folder.
+    // The launcher next to the game (for updates) and an edition-coloured shortcut in the target folder.
     static void Install(string target, Action<string> L)
     {
         string self = Environment.ProcessPath ?? "";
@@ -161,16 +246,44 @@ class Builder
             File.Copy(self, copy, overwrite: true);
         string exe = Exe(target);
         foreach (var old in Directory.GetFiles(target, "* (KarPur).lnk")) File.Delete(old);
-        string name = Game(target) == "scarlet" ? "Pokémon Scarlet (PokiNative)" : "Pokémon Violet (PokiNative)";
+        string edition = Game(target) == "scarlet" ? "scarlet" : "violet";
+        string name = edition == "scarlet" ? "Pokémon Scarlet (PokiNative)" : "Pokémon Violet (PokiNative)";
+        string iconPath = Path.Combine(Path.GetDirectoryName(exe)!, $"shortcut-{edition}.ico");
+        File.WriteAllBytes(iconPath, EditionIcon(edition));
         var shellType = Type.GetTypeFromProgID("WScript.Shell") ?? throw new InvalidOperationException("no WScript.Shell");
         dynamic shell = Activator.CreateInstance(shellType)!;
         dynamic lnk = shell.CreateShortcut(Path.Combine(target, name + ".lnk"));
         lnk.TargetPath = exe;
         lnk.WorkingDirectory = Root(target);
-        lnk.IconLocation = exe + ",0";
+        lnk.IconLocation = Path.GetFullPath(iconPath) + ",0";
         lnk.Description = "Start " + name;
         lnk.Save();
-        L($"shortcut {name}.lnk and KarPur-Launcher.exe in {target}");
+        L($"shortcut {name}.lnk uses the {edition} icon; KarPur-Launcher.exe in {target}");
+    }
+
+    static byte[] EditionIcon(string edition)
+    {
+        using var resource = typeof(Builder).Assembly.GetManifestResourceStream($"icon-{edition}.png")
+            ?? throw new InvalidDataException($"The embedded {edition} shortcut icon is missing.");
+        using var pngStream = new MemoryStream();
+        resource.CopyTo(pngStream);
+        byte[] png = pngStream.ToArray();
+        byte[] signature = [137, 80, 78, 71, 13, 10, 26, 10];
+        if (png.Length < 24 || !png.AsSpan(0, 8).SequenceEqual(signature) ||
+            BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(16, 4)) != 256 ||
+            BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(20, 4)) != 256)
+            throw new InvalidDataException($"The embedded {edition} shortcut icon must be a 256x256 PNG.");
+
+        // Windows Vista and later accept PNG-backed entries in an .ico file.
+        using var ico = new MemoryStream(22 + png.Length);
+        using (var writer = new BinaryWriter(ico, Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write((ushort)0); writer.Write((ushort)1); writer.Write((ushort)1);
+            writer.Write((byte)0); writer.Write((byte)0); writer.Write((byte)0); writer.Write((byte)0);
+            writer.Write((ushort)1); writer.Write((ushort)32); writer.Write((uint)png.Length); writer.Write((uint)22);
+            writer.Write(png);
+        }
+        return ico.ToArray();
     }
 
     // "violet", "scarlet" or "unknown": the game a build was made from (tools/setup_build.py, build/setup_info.json).

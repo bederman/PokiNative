@@ -9,6 +9,7 @@
 #include "input.h"
 #include "input_map.h"
 #include "platform/platform.h"
+#include "sysinfo.h"
 
 static int fails;
 #define CHECK(c, what) do { if (!(c)) { fails++; fprintf(stderr, "FAIL cfg: %s\n", what); } } while (0)
@@ -28,6 +29,7 @@ int probe_cfg(void) {
         "Realtime=0\r\n"
         "[Display]\r\n"
         "GPU_name = \"My GPU 1\"\r\n"
+        "GPU_index = 0\r\n"
         "TOTK_Locale = de-DE\r\n"
         "lang =\r\n"
         "trace = a\r\n"
@@ -51,8 +53,19 @@ int probe_cfg(void) {
     CHECK(cfg_get("TOTK_CLOTH_REALTIME") == NULL, "absent key is NULL");
     CHECK(cfg_get("TOTK_comment") == NULL, "comment is not a key");
     CHECK(EQ(cfg_get("TOTK_NO_SUCH_SETTING"), "1"), "unknown key is still readable");
+    char report[8192];
+    CHECK(sysinfo_text(report, sizeof report) > 0, "system info report builds before Vulkan initialization");
+    CHECK(strstr(report, "FPS60 = 0 (config/menu; changed from built-in default 1)") != NULL,
+          "system info marks a setting that differs from its built-in default");
+    CHECK(strstr(report, "GPU_INDEX = 0 (no fixed built-in default)") != NULL,
+          "system info identifies a setting without a fixed built-in default");
+    CHECK(strstr(report, "TRACE = b (no fixed built-in default)") != NULL,
+          "system info identifies a setting without default metadata");
     plat_setenv("TOTK_FPS60", "1");
     CHECK(EQ(cfg_get("TOTK_FPS60"), "1"), "environment overrides the file");
+    CHECK(sysinfo_text(report, sizeof report) > 0 &&
+          strstr(report, "TOTK_FPS60=1 (environment; matches built-in default)") != NULL,
+          "system info marks an environment setting that matches its built-in default");
     plat_setenv("TOTK_FPS60", NULL);
     CHECK(EQ(cfg_get("TOTK_FPS60"), "0"), "file value returns when the variable is removed");
     plat_file_delete(path);
@@ -147,17 +160,22 @@ int probe_cfg(void) {
     m = cfg_meta("PERF_OVERLAY");
     CHECK(m && EQ(m->def, "off") && EQ(m->values, "off|fps|full") && m->live, "meta: perf_overlay is live, off by default");
     m = cfg_meta("ACQUIRE_AHEAD");
-    CHECK(m && EQ(m->def, "0") && EQ(m->values, "0|1") && !m->live,
-          "meta: acquire_ahead is off by default and needs a restart");
+    CHECK(m && EQ(m->def, "1") && EQ(m->values, "0|1") && !m->live,
+          "meta: acquire_ahead is on by default and needs a restart");
     m = cfg_meta("CORE_LAZY");
-    CHECK(m && EQ(m->def, "0") && EQ(m->values, "0|1") && !m->live,
-          "meta: core_lazy is off by default and needs a restart");
+    CHECK(m && EQ(m->def, "1") && EQ(m->values, "0|1") && !m->live,
+          "meta: core_lazy is on by default and needs a restart");
     m = cfg_meta("SUBMIT_DEFER");
     CHECK(m && EQ(m->def, "1") && EQ(m->values, "0|1") && !m->live,
           "meta: submit_defer is on by default and needs a restart");
     m = cfg_meta("RUN_AHEAD");
-    CHECK(m && EQ(m->def, "2") && EQ(m->values, "0..3") && !m->live,
-          "meta: run_ahead defaults to two submissions and needs a restart");
+    CHECK(m && EQ(m->def, "1") && EQ(m->values, "0..3") && !m->live,
+          "meta: run_ahead defaults to one unfinished submission and needs a restart");
+#ifdef __linux__
+    m = cfg_meta("AUDIO_DRIVER");
+    CHECK(m && EQ(m->def, "pulseaudio") && !m->live,
+          "meta: audio_driver defaults to pulseaudio on Linux (issue #3)");
+#endif
     m = cfg_meta("HOT_COOL");
     CHECK(m && EQ(m->def, "300") && EQ(m->values, "0|300") && !m->live,
           "meta: hot_cool defaults to 300 and needs a restart");

@@ -688,6 +688,23 @@ static uint64_t lod_entered, lod_issued, lod_fence[LOD_RING];
 // core given up (section 2.2), or queued for the replay thread (TOTK_REPLAY_ASYNC, vk_backend.c); the newest fence
 // value is what QueueFenceSync records. With the queue the fence covers replay and GPU, so the LOD guard below waits
 // for both.
+// Where a submit's time goes: nvn_submit_prepare's work (op-stream walk, barrier recording) against the backend's
+// own vkQueueSubmit, taken per 60-frame window by perf.c (nvn_submit_ns_take). logs89: the presenting thread sat
+// 41.4% inside nvnQueueSubmitCommands with only 2.2 ms replay per frame, so most of the submit time is unexplained -
+// this split names the part.
+static uint64_t g_submit_prepare_ns, g_submit_backend_ns;
+static uint64_t g_submit_prepare_all_ns, g_submit_backend_all_ns;   // never reset: the run-wide totals
+
+void nvn_submit_ns_take(uint64_t *prepare, uint64_t *backend) {
+    *prepare = __atomic_exchange_n(&g_submit_prepare_ns, 0, __ATOMIC_RELAXED);
+    *backend = __atomic_exchange_n(&g_submit_backend_ns, 0, __ATOMIC_RELAXED);
+}
+
+void nvn_submit_ns_all(uint64_t *prepare, uint64_t *backend) {
+    *prepare = __atomic_load_n(&g_submit_prepare_all_ns, __ATOMIC_RELAXED);
+    *backend = __atomic_load_n(&g_submit_backend_all_ns, __ATOMIC_RELAXED);
+}
+
 NVN_API(nvnQueueSubmitCommands) {
     queue_t *q = arg_p(c, 0);
     int n = (int)arg_x(c, 1);
@@ -703,13 +720,25 @@ NVN_API(nvnQueueSubmitCommands) {
         uint64_t local[32], *hs = n <= 32 ? local : malloc(sizeof *hs * (size_t)n);
         if (!hs) rt_fatal("nvn: out of memory (submit of %d handles)", n);
         plat_mutex_lock(&submit_lock);
+        uint64_t t0 = kern_now_ns();
         nvn_submit_prepare_async(h, hs, n);
+        uint64_t t1 = kern_now_ns();
         f = gfx_backend()->submit(hs, n);
+        __atomic_fetch_add(&g_submit_prepare_ns, t1 - t0, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&g_submit_backend_ns, kern_now_ns() - t1, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&g_submit_prepare_all_ns, t1 - t0, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&g_submit_backend_all_ns, kern_now_ns() - t1, __ATOMIC_RELAXED);
         plat_mutex_unlock(&submit_lock);
         if (hs != local) free(hs);
     } else {
+        uint64_t t0 = kern_now_ns();
         nvn_submit_prepare(h, n);
+        uint64_t t1 = kern_now_ns();
         f = gfx_backend()->submit(h, n);
+        __atomic_fetch_add(&g_submit_prepare_ns, t1 - t0, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&g_submit_backend_ns, kern_now_ns() - t1, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&g_submit_prepare_all_ns, t1 - t0, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&g_submit_backend_all_ns, kern_now_ns() - t1, __ATOMIC_RELAXED);
     }
     uint64_t prev = __atomic_load_n(&last_fence, __ATOMIC_RELAXED);
     while (f > prev && !__atomic_compare_exchange_n(&last_fence, &prev, f, 1, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {}

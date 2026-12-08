@@ -494,12 +494,14 @@ static void renderer_handler(IpcSession *s, const IpcRequest *rq, IpcResponse *r
     }
     case 5:   // Start
         plat_mutex_lock(&r->lock);
+        if (r->state) rt_log("audren: renderer started");
         r->state = 0;
         audio_mixer_set_running(r, 1);
         plat_mutex_unlock(&r->lock);
         return;
     case 6:   // Stop
         plat_mutex_lock(&r->lock);
+        if (!r->state) rt_log("audren: renderer stopped after %llu frames", (unsigned long long)r->elapsed_frames);
         r->state = 1;
         audio_mixer_set_running(r, 0);
         plat_mutex_unlock(&r->lock);

@@ -15,6 +15,7 @@
 
 #include "cfg.h"
 #include "host.h"
+#include "photo.h"
 #include "platform/platform.h"
 
 #define KP_RESULT(module, desc) ((uint32_t)(module) | ((uint32_t)(desc) << 9))
@@ -138,11 +139,11 @@ STUB(bcat_prog_result, "_ZNK2nn4bcat21DeliveryCacheProgress9GetResultEv", "bcat:
 STUB(web_show, "_ZN2nn3web11ShowWebPageEPNS0_18WebPageReturnValueERKNS0_14ShowWebPageArgE", "web::ShowWebPage", RET(R_WEB_CANCELLED));
 STUB(ec_shop, "_ZN2nn2ec24ShowShopAddOnContentListERKNS_7account10UserHandleE", "ec::ShowShopAddOnContentList", NOTHING);
 
-// ---- album: no screenshots
+// ---- album: photos go to the photo folder (photo.h, boot.c captures the next presented frame)
 STUB(album_init, "_ZN2nn5album10InitializeEv", "album::Initialize", NOTHING);
 STUB(album_fini, "_ZN2nn5album8FinalizeEv", "album::Finalize", NOTHING);
 STUB(album_save, "_ZN2nn5album21SaveCurrentScreenshotENS0_17AlbumReportOptionE", "album::SaveCurrentScreenshot",
-     RET(R_ALBUM_UNAVAILABLE));
+     { rt_photo_request(); RET(0); });
 
 // ---- ngc: the profanity filter starts; its checks are not imported
 STUB(ngc_new, "_ZN2nn3ngc15ProfanityFilterC1Ev", "ngc::ProfanityFilter::ProfanityFilter", NOTHING);
@@ -288,6 +289,13 @@ static SDL_AudioStream *ao_stream_open(void) {
         SDL_DestroyAudioStream(st);
         return NULL;
     }
+    SDL_AudioDeviceID dev = SDL_GetAudioStreamDevice(st);
+    SDL_AudioSpec got = {0};
+    int period = 0;
+    SDL_GetAudioDeviceFormat(dev, &got, &period);
+    const char *name = SDL_GetAudioDeviceName(dev);
+    rt_log("audout: SDL device '%s' opened, %u Hz x%u %s, period %d frames", name ? name : "?", got.freq,
+           got.channels, got.format ? SDL_GetAudioFormatName(got.format) : "?", period);
     return st;
 }
 
@@ -395,7 +403,11 @@ static void ao_append(Cpu *c) {
                 if (!SDL_SetAudioStreamGain(s->stream, cfg_player_volume()))
                     rt_log("audout: setting the volume failed (%s)", SDL_GetError());
             }
-            SDL_PutAudioStreamData(s->stream, (const void *)(uintptr_t)data, (int)(frames * 2 * AO_CHANNELS));
+            if (!SDL_PutAudioStreamData(s->stream, (const void *)(uintptr_t)data, (int)(frames * 2 * AO_CHANNELS))) {
+                static int put_failed;
+                if (!put_failed++)
+                    rt_log("audout: putting %llu frames failed (%s)", (unsigned long long)frames, SDL_GetError());
+            }
             if (rt_trace & RT_TRACE_AUDIO) {
                 uint64_t t = kern_now_ns();
                 if (!q_t0) q_t0 = t;

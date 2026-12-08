@@ -3,23 +3,28 @@
   "format": 1,
   "name": "PokiNative",
   "repo": "privacymatters42069-del/PokiNative",
-  "min": "0.90.0-beta.51",
   "inputs": [
     {
       "id": "game",
-      "label": "Your own Pokémon Scarlet or Violet cartridge dump (.xci)",
+      "label": "Your own Pokémon Scarlet or Violet: cartridge dump (.xci), eShop copy (.nsp) or .nup package",
       "role": "game",
-      "formats": [{ "type": "file", "extensions": ["xci"], "requires": ["keys"] }]
+      "formats": [
+        { "type": "file", "extensions": ["xci", "nsp"], "requires": ["keys"] },
+        { "type": "file", "extensions": ["nup"] }
+      ]
     },
     {
       "id": "update",
-      "label": "Pokémon Scarlet or Violet update 4.0.0 (.nsp)",
+      "label": "Pokémon Scarlet or Violet update 4.0.0 (.nsp): needed for an .xci or .nsp, not for a .nup",
+      "help": "PokiNative is built for game version 4.0.0, the only supported update, so an .xci or .nsp needs this update. A .nup already includes it.",
       "role": "update",
+      "optional": true,
       "formats": [{ "type": "file", "extensions": ["nsp"], "requires": ["keys"] }]
     },
     {
       "id": "dlc",
       "label": "Optional Pokémon Scarlet or Violet DLC (.nsp)",
+      "help": "Optional. Add the DLC you own to play its story areas. Reading it needs prod.keys.",
       "role": "dlc",
       "optional": true,
       "formats": [{ "type": "file", "extensions": ["nsp"], "requires": ["keys"] }]
@@ -27,8 +32,17 @@
     {
       "id": "keys",
       "label": "prod.keys from your own Nintendo Switch",
+      "help": "Your console's keys unlock an encrypted .xci or .nsp, its update and DLC, and the system fonts in your firmware. A .nup on its own needs none, but a firmware or DLC added to it does.",
       "role": "key",
-      "shared": "switch.prod-keys"
+      "formats": [{ "type": "file", "extensions": ["keys"] }]
+    },
+    {
+      "id": "firmware",
+      "label": "Only for an .nsp or .nup: your Switch's firmware (a folder of .nca files, or a .zip of one)",
+      "help": "Adds your console's own system fonts, with the button icons in text. Without it the game uses free fonts and the button icons stay blank. Not needed for an .xci. Reading it needs prod.keys, so picking a firmware also brings up the prod.keys row.",
+      "role": "other",
+      "optional": true,
+      "formats": [{ "type": "folder", "requires": ["keys"] }, { "type": "file", "extensions": ["zip"], "requires": ["keys"] }]
     }
   ],
   "start": {
@@ -39,10 +53,9 @@
     "program": ["KarPur-Launcher.exe", "KarPur-Linux-Launcher.AppImage", "KarPur-Launcher-Linux"],
     "args": [
       "--prepare", "--game={input:game}", "--update={input:update}",
-      "--keys={input:keys}", "--dlc={input:dlc}", "--target", "{install}"
+      "--keys={input:keys}", "--dlc={input:dlc}", "--firmware={input:firmware}", "--target", "{install}"
     ],
     "label": "Build PokiNative from your own game files",
-    "timeout": 10800,
     "done": ["{install}/.karpur-recomp-ready"]
   },
   "config": [

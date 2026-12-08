@@ -261,7 +261,7 @@ void vk_exec_note_written(VkExec *ex, uint64_t addr, uint64_t size) {
         if (r->written[i].addr == addr && r->written[i].size == size) return;
     if (r->nwritten == r->cwritten) r->written = grow(r->written, &r->cwritten, sizeof *r->written);
     r->written[r->nwritten++] = (Range){addr, size};
-    vk_mem_gpu_pending(addr, size);
+    vk_mem_gpu_pending(addr, size, ex->fence);
 }
 
 // ---- stand-ins for what a binding names but the game did not bind (zeros, a 1x1 image, the default sampler)
@@ -2575,7 +2575,11 @@ static int vb_on(void) {
     if (!vb_init) {
         vb_init = 1;
         const char *e = cfg_get("TOTK_VB_VRAM");
-        vb_min_inv = e && *e ? strtoull(e, NULL, 10) : 4096;   // KarPur: on (4096) by default since 2026-11-08 (test BT)
+        // Default: on for discrete GPUs (test BT's case, the PCIe premise holds), off when no device-local heap is
+        // private (unified memory: the streams never cross a bus, and every copy costs a full barrier, a pass break
+        // and a re-begin - logs91 A/B: about 9% faster in battle without it on the Deck). The Deck's device-local
+        // heap is host-visible but coherent, not cached, so a cached-bit test never fired there (logs95).
+        vb_min_inv = e && *e ? strtoull(e, NULL, 10) : vk_memory_unified() ? 0 : 4096;
         if (vb_min_inv == 1) vb_min_inv = 4096;
         if (vb_min_inv) {
             VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = VB_RING,
@@ -2586,6 +2590,11 @@ static int vb_on(void) {
             rt_log("vk_exec: %s (TOTK_VB_VRAM=%llu)", vb_min_inv ? "small vertex streams in guest memory are copied to VRAM "
                    "before draws with this many vertex invocations" : "no VRAM ring for vertex streams",
                    (unsigned long long)vb_min_inv);
+        } else if (e && *e) {
+            rt_log("vk_exec: no VRAM ring for vertex streams (TOTK_VB_VRAM=%s)", e);   // the off arm's confirmation line
+        } else {
+            rt_log("vk_exec: no VRAM ring for vertex streams: the GPU has no private memory (unified memory), "
+                   "the streams never cross a bus");
         }
     }
     return vb_min_inv != 0;
@@ -3360,16 +3369,16 @@ static void op_draw_idx_ind(VkExec *ex, const p_draw_idx_ind *d) {
 // the compute stage's storage buffers). A copy from a buffer into a logged texture names the dispatches whose storage
 // buffers overlap that buffer (vk_exec_dispatch_report): which shader should have filled it and whether it ran (the
 // trainer card photo's BC1 blocks arrive as zeros, docs/progress.md 2026-11-03).
-typedef struct { uint64_t frame, prog; int x, y, z, ind; uint8_t cs, pipe; uint64_t a[16], n[16]; } DispRec;
+typedef struct { uint64_t frame, prog, caller; int x, y, z, ind; uint8_t cs, pipe; uint64_t a[16], n[16]; } DispRec;
 static DispRec drec[256];
 static unsigned ndrec;
 static int drec_on = -1;
-static void disp_note(VkExec *ex, int x, int y, int z, int ind, int cs, int pipe) {
+static void disp_note(VkExec *ex, int x, int y, int z, int ind, uint64_t caller, int cs, int pipe) {
     if (drec_on < 0) drec_on = cfg_get("TOTK_WRITE_LOG") && *cfg_get("TOTK_WRITE_LOG");
     if (!drec_on) return;
     DispRec *r = &drec[ndrec++ % 256];
-    *r = (DispRec){__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED), (uint64_t)(uintptr_t)ex->prog, x, y, z, ind,
-                   (uint8_t)cs, (uint8_t)pipe, {0}, {0}};
+    *r = (DispRec){__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED), (uint64_t)(uintptr_t)ex->prog, caller,
+                   x, y, z, ind, (uint8_t)cs, (uint8_t)pipe, {0}, {0}};
     for (int i = 0; i < 16; i++) r->a[i] = ex->ssbo[NVN_STAGE_CS][i].addr, r->n[i] = ex->ssbo[NVN_STAGE_CS][i].size;
 }
 
@@ -3382,12 +3391,16 @@ void vk_exec_dispatch_report(uint64_t a, uint64_t n) {
         skipped += !r->cs || !r->pipe;
         for (int i = 0; i < 16; i++) {
             if (!r->n[i] || r->a[i] >= a + n || r->a[i] + r->n[i] <= a) continue;
-            if (shown++ < 8)
+            if (shown++ < 8) {
+                char caller[96];
                 rt_log("vk: write log:   dispatch %u back (frame %llu, program %#llx, %s %dx%dx%d): storage buffer %d at "
-                       "%#llx+%#llx overlaps the copy source; shader %s, pipeline %s", k, (unsigned long long)r->frame,
+                       "%#llx+%#llx overlaps the copy source; shader %s, pipeline %s, caller %s",
+                       k, (unsigned long long)r->frame,
                        (unsigned long long)r->prog, r->ind ? "indirect" : "groups", r->x, r->y, r->z, i,
                        (unsigned long long)r->a[i], (unsigned long long)r->n[i], r->cs ? "yes" : "MISSING",
-                       r->pipe ? "yes" : "MISSING");
+                       r->pipe ? "yes" : "MISSING",
+                       ldr_describe(r->caller, caller, sizeof caller));
+            }
             break;
         }
     }
@@ -3403,11 +3416,11 @@ static void op_dispatch(VkExec *ex, const p_dispatch *d) {
     dummies_init();
     int present;
     const GfxShader *cs = shader_for(ex, NVN_STAGE_CS, &present, NULL, 0);   // synchronous: a skipped dispatch changes results
-    if (!cs) return disp_note(ex, d->x, d->y, d->z, 0, 0, 0);
+    if (!cs) return disp_note(ex, d->x, d->y, d->z, 0, d->caller >= 4 ? d->caller - 4 : d->caller, 0, 0);
     if (shader_skipped(cs, &vk_exec_last_cs)) return;
     const VkPipeInfo *info = NULL;
     VkPipeline p = vk_pipeline_compute(cs, &info);
-    disp_note(ex, d->x, d->y, d->z, 0, 1, p && info);
+    disp_note(ex, d->x, d->y, d->z, 0, d->caller >= 4 ? d->caller - 4 : d->caller, 1, p && info);
     if (!p || !info) return warn_once(W_PIPELINE, "a compute pipeline could not be created: dispatches with it are skipped");
     vk_exec_barrier(ex);   // ends the pass; earlier writes are visible to the shader
     bind_pipeline(ex, VK_PIPELINE_BIND_POINT_COMPUTE, p);
@@ -3434,11 +3447,11 @@ static void op_dispatch_ind(VkExec *ex, const p_dispatch_ind *d) {
     dummies_init();
     int present;
     const GfxShader *cs = shader_for(ex, NVN_STAGE_CS, &present, NULL, 0);
-    if (!cs) return disp_note(ex, 0, 0, 0, 1, 0, 0);
+    if (!cs) return disp_note(ex, 0, 0, 0, 1, d->caller >= 4 ? d->caller - 4 : d->caller, 0, 0);
     if (shader_skipped(cs, &vk_exec_last_cs)) return;
     const VkPipeInfo *info = NULL;
     VkPipeline p = vk_pipeline_compute(cs, &info);
-    disp_note(ex, 0, 0, 0, 1, 1, p && info);
+    disp_note(ex, 0, 0, 0, 1, d->caller >= 4 ? d->caller - 4 : d->caller, 1, p && info);
     if (!p || !info) return warn_once(W_PIPELINE, "a compute pipeline could not be created: dispatches with it are skipped");
     vk_exec_barrier(ex);
     vk_mem_use_kind = VK_MUSE_N + VK_MUSE_IND;

@@ -175,6 +175,7 @@ static PlatMutex copy_lock = PLAT_MUTEX_INIT;    // guards the two maps, the cou
 static nvn_hmap copy_pages = {.klen = 8};   // page -> copy_bucket
 static nvn_hmap copy_live = {.klen = 8};    // handle -> copy_prefix of a live copy
 static uint64_t ncopies, copy_bytes, copies_made, nsubmits;
+static uint64_t endrec_n, endrec_bytes;   // KarPur: EndRecording copies so far (count, bytes)
 // Asynchronous replay: copies released by the game, and per-submission clones, that a queued submission still reads.
 // Freed once gfx_replayed_submits() reaches their used_at. Empty with synchronous replay.
 static copy_prefix **zombies;
@@ -403,7 +404,10 @@ NVN_API(nvnCommandBufferEndRecording) {
     put_hdr(cmd_alloc(o, 8), OP_END, 8);
     o->hw_used -= 8;
     o->recording = 0;
-    uint8_t *copy = flatten_recording(o->seg, (size_t)(o->cur - o->seg));
+    size_t rec_bytes = (size_t)(o->cur - o->seg);
+    __atomic_fetch_add(&endrec_n, 1, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&endrec_bytes, rec_bytes, __ATOMIC_RELAXED);
+    uint8_t *copy = flatten_recording(o->seg, rec_bytes);
     // Finalizing the recorder does not retire its handle; only reusing the control memory it was recorded in does.
     uintptr_t lo = (uintptr_t)o->ctl + (o->ctl_used < o->ctl_size ? o->ctl_used : 0);
     uintptr_t hi = o->ctl ? lo + 1 : 0;
@@ -419,11 +423,17 @@ NVN_API(nvnCommandBufferIsRecording) { ret_x(c, cmd_of(c)->recording != 0); }
 // records and OP_END (flatten_recording checked them), so the records go over as one block; usage grows by the same
 // bytes as record by record.
 // KarPur: time and bytes of these copies over all recording threads, for coverage.c (vk_exec.c coverage_gpu_counters).
-static uint64_t inline_ns, inline_bytes;
+static uint64_t inline_ns, inline_bytes, inline_n;
 
-void nvn_inline_stats(uint64_t *ns, uint64_t *bytes) {
+void nvn_inline_stats(uint64_t *ns, uint64_t *bytes, uint64_t *n) {
     *ns = __atomic_load_n(&inline_ns, __ATOMIC_RELAXED);
     *bytes = __atomic_load_n(&inline_bytes, __ATOMIC_RELAXED);
+    *n = __atomic_load_n(&inline_n, __ATOMIC_RELAXED);
+}
+
+void nvn_endrec_stats(uint64_t *n, uint64_t *bytes) {
+    *n = __atomic_load_n(&endrec_n, __ATOMIC_RELAXED);
+    *bytes = __atomic_load_n(&endrec_bytes, __ATOMIC_RELAXED);
 }
 
 static void inline_recording(cmd_t *o, uint64_t handle, const char *what) {
@@ -438,6 +448,7 @@ static void inline_recording(cmd_t *o, uint64_t handle, const char *what) {
     o->cmd_used += body;
     o->hw_used += body;
     o->last_rec = 0;
+    __atomic_fetch_add(&inline_n, 1, __ATOMIC_RELAXED);
     __atomic_fetch_add(&inline_ns, kern_now_ns() - t0, __ATOMIC_RELAXED);
     __atomic_fetch_add(&inline_bytes, body, __ATOMIC_RELAXED);
 }
@@ -852,6 +863,7 @@ NVN_API(nvnCommandBufferCopyBufferToTexture) {
     copy_view(&o->view, &o->has_view, arg_p(c, 3));
     o->r = *(const NVNcopyRegion *)arg_p(c, 4);
     o->flags = (int)arg_x(c, 5);
+    o->caller = c->x[30];
 }
 // void nvnCommandBufferCopyTextureToBuffer(NVNcommandBuffer *cmd, const NVNtexture *src, const NVNtextureView *view,
 // const NVNcopyRegion *region, NVNbufferAddress dst, int flags): p_copy_b2t with src = the destination address
@@ -862,6 +874,7 @@ NVN_API(nvnCommandBufferCopyTextureToBuffer) {
     copy_view(&o->view, &o->has_view, arg_p(c, 2));
     o->r = *(const NVNcopyRegion *)arg_p(c, 3);
     o->flags = (int)arg_x(c, 5);
+    o->caller = c->x[30];
 }
 // void nvnCommandBufferClearTexture{,ui}(NVNcommandBuffer *cmd, const NVNtexture *tex, const NVNtextureView *view,
 // const NVNcopyRegion *region, const float / uint32_t *rgba, int mask)

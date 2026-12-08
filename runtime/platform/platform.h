@@ -69,6 +69,7 @@ enum { PLAT_PRIO_IDLE = -15, PLAT_PRIO_LOWEST = -2, PLAT_PRIO_BELOW_NORMAL = -1,
        PLAT_PRIO_ABOVE_NORMAL = 1, PLAT_PRIO_HIGHEST = 2, PLAT_PRIO_TIME_CRITICAL = 15 };
 void plat_thread_priority(int prio);
 void plat_thread_set_priority(PlatThread *t, int prio);
+int plat_process_priority(int level);   // the process priority class: 0 normal, 1 above normal. Windows only (Linux: no-op); returns 0 on success
 int plat_thread_priority_get(void);       // the calling thread's level
 void plat_yield(void);                    // gives the rest of the time slice to another ready thread
 static inline void plat_pause(void) {     // spin-wait hint
@@ -340,6 +341,8 @@ int64_t plat_file_pwrite(PlatFile *f, const void *buf, uint32_t n, uint64_t off)
 int plat_file_set_size(PlatFile *f, uint64_t size);       // PLAT_FS_*
 int plat_file_fsync(PlatFile *f);                         // the file's data to the disk; 1 on success
 int plat_temp_dir(char *out, size_t cap);                 // the user's temporary directory, no trailing separator
+int plat_pictures_dir(char *out, size_t cap);             // the user's picture folder (Windows: Pictures, Linux: XDG), no
+                                                          // trailing separator; 0 when there is none, so callers fall back
 int plat_exe_path(char *out, size_t cap);                 // path of the running executable; 0 on failure
 uintptr_t plat_exe_base(void);                            // where the executable is loaded
 // The module (executable or library) holding code address addr: its file name without directories into name, its load

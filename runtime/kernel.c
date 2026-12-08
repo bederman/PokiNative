@@ -19,6 +19,7 @@
 #include "cfg.h"
 #include "host.h"
 #include "kernel.h"
+#include "nvn_api.h"
 #include "platform/platform.h"
 
 #define R_OK 0u
@@ -132,6 +133,37 @@ static uint64_t g_main_stack;
 static void lock(void) { plat_mutex_lock(&G); }
 static void unlock(void) { plat_mutex_unlock(&G); }
 
+// The spin configuration, read once (block_inner calls it under the lock): the wait spin after joining the wait
+// list, and the try-lock count the global lock spins first. PokeV-Recomp #58's block_current/klock.
+static uint64_t g_spin_ns;
+static int g_klock_spins = -1;
+static uint64_t g_spin_wakes, g_spin_sleeps;
+
+static void spin_config(void) {
+    static int done;
+    if (done) return;
+    done = 1;
+    const char *e = cfg_get("TOTK_KWAIT_SPIN_US");
+    uint64_t us = e && *e ? (uint64_t)strtoull(e, NULL, 10) : 30;
+    g_spin_ns = us * 1000;
+    const char *k = cfg_get("TOTK_KLOCK_SPIN");
+    g_klock_spins = k && *k ? atoi(k) : 200;
+    if (g_spin_ns || g_klock_spins)
+        rt_log("kernel: waits spin up to %llu us before sleeping, the lock tries %d times first "
+               "(TOTK_KWAIT_SPIN_US, TOTK_KLOCK_SPIN)", (unsigned long long)us, g_klock_spins);
+}
+
+// The lock spin: under contention the mutex's blocking path costs a syscall each way; a short try-lock spin
+// first often catches the release inside the spin. 0 turns it off.
+static void lock_spinning(void) {
+    if (g_klock_spins) for (int i = 0; i < g_klock_spins; i++) {
+        if (plat_mutex_trylock(&G)) return;
+        plat_pause();
+    }
+    plat_mutex_lock(&G);
+}
+#define lock() lock_spinning()
+
 uint64_t kern_now_ns(void) { return plat_now_ns(); }
 
 // ---- TOTK_CRIT=<first>-<last frame> with TOTK_TRACE=sched: every state change and wake of the guest threads and
@@ -244,7 +276,7 @@ static RtThread *pick(int kind, uint64_t a) {
 static void wake(RtThread *t, uint32_t res) {
     wait_unlink(t);
     t->wkind = W_NONE;
-    t->woke = 1;
+    __atomic_store_n(&t->woke, 1, __ATOMIC_RELEASE);   // the wait spin reads it without the lock
     t->wres = res;
     t->waker = tcur ? tcur->handle : 0;
     if (rt_trace & RT_TRACE_SCHED) t->wake_at = kern_now_ns();
@@ -262,6 +294,10 @@ static void wake_sync_waiters(void) {
 
 // SleepConditionVariableSRW counts milliseconds: round up (late is legal, early is not) and re-check the deadline
 // against the performance counter, because the wait may also end early.
+// The wait spin (TOTK_KWAIT_SPIN_US, default 30, PokeV-Recomp's block_current): hand-offs that complete within
+// the spin skip the sleep and the wake that would pay tens of microseconds. After joining the wait list the
+// global lock is released, the thread spins on its own woke flag (the wake path stores it atomically), and
+// either re-takes the lock with the wake in hand or falls through into the condition-variable wait.
 static uint32_t block_inner(RtThread *t, int kind, int64_t ns) {
     t->wkind = kind;
     t->woke = 0;
@@ -276,6 +312,33 @@ static uint32_t block_inner(RtThread *t, int kind, int64_t ns) {
     uint64_t now = kern_now_ns();
     int forever = ns < 0 || (uint64_t)ns > UINT64_MAX - now;
     uint64_t deadline = forever ? 0 : now + (uint64_t)ns;
+    spin_config();
+    if (g_spin_ns) {        uint64_t end = now + g_spin_ns;
+        if (!forever && end > deadline) end = deadline;
+        plat_mutex_unlock(&G);
+        uint32_t it = 0;
+        while (!__atomic_load_n(&t->woke, __ATOMIC_ACQUIRE)) {
+            if ((++it & 31) == 0) {
+                uint64_t at = kern_now_ns();
+                if (at >= end) break;
+            }
+            plat_pause();
+        }
+        plat_mutex_lock(&G);
+        if (__atomic_load_n(&t->woke, __ATOMIC_ACQUIRE)) {
+            wait_unlink(t);
+            t->wkind = W_NONE;
+            g_spin_wakes++;
+            return t->wres;
+        }
+        if (!forever && kern_now_ns() >= deadline) {
+            wait_unlink(t);
+            t->wkind = W_NONE;
+            g_spin_sleeps++;
+            return R_TIMEOUT;
+        }
+        g_spin_sleeps++;   // the spin did not catch the hand-off: the condvar wait follows
+    }
     while (!t->woke) {
         if (forever) {
             plat_cond_wait(&t->cv, &G);
@@ -327,6 +390,7 @@ static int core_lazy(void) {
     return g_core_lazy;
 }
 
+static void pc_sampler(void *arg);
 static void diag_init(void);
 static void ap_init(void);
 
@@ -690,6 +754,309 @@ static void diag_init(void) {
     if (g_diag) {
         kern_host_track = 1;
         rt_log("core-diag: on (TOTK_CORE_DIAG)");
+    }
+    if (rt_trace & RT_TRACE_SCHED) plat_thread_spawn(pc_sampler, NULL, "pc-sampler", 0);
+}
+
+// ---- TOTK_TRACE=sched: where the presenting thread's lifted code runs. A thread of its own samples the render
+// thread's current guest pc about 50 times a second into a histogram; windows in which the thread waits are not
+// counted (the waits have their own accounting). The report at exit names the hottest addresses through the map
+// (ldr_describe) - the stall attributions showed the render thread executing guest code, and this says where.
+#define PC_SLOTS 4096
+typedef struct { uint64_t pc, n; } PcSample;
+static PcSample g_pc_samples[PC_SLOTS];
+static uint64_t g_pc_n, g_pc_blocked, g_pc_start;
+
+// The same samples again, but only those since the previous frame end: what the presenting thread
+// executed while the current frame ran, which the run-wide histogram hides under the by-design
+// pacing. kern_pc_frame_end (perf.c, every present) reports a long frame's samples and clears.
+static PcSample g_pc_slow[PC_SLOTS];
+static uint64_t g_pc_slow_n;
+
+// The other guest threads: the scene and battle loads run on the game's main thread, and this is where
+// their time sits - the presenting thread only paces through those windows.
+static PcSample g_pc_thr[PC_SLOTS];
+static uint64_t g_pc_thr_n;
+static uint64_t g_pc_stale;   // samples dropped because their pc sat on a host-function address with no call in flight
+static uint64_t g_pc_lift_start, g_pc_lift_body;   // lifted samples at a function's first instruction vs inside it
+static PcSample g_pc_slow_thr[PC_SLOTS];   // the all-threads window since the last frame end (long-frame report)
+static uint64_t g_pc_slow_thr_n;
+
+static void pc_add_to(PcSample *tab, uint64_t pc) {
+    uint32_t i = (uint32_t)(((pc >> 2) * 0x9E3779B97F4A7C15ull) >> 40) & (PC_SLOTS - 1);
+    for (uint32_t probe = 0; probe < PC_SLOTS; probe++, i = (i + 1) & (PC_SLOTS - 1)) {
+        if (!tab[i].pc) {
+            tab[i] = (PcSample){pc, 1};
+            return;
+        }
+        if (tab[i].pc == pc) {
+            tab[i].n++;
+            return;
+        }
+    }
+    uint32_t floor = 0;   // full: the rarest entry gives way, the histogram stays representative of the hot code
+    for (uint32_t k = 1; k < PC_SLOTS; k++)
+        if (tab[k].n < tab[floor].n) floor = k;
+    tab[floor] = (PcSample){pc, 1};
+}
+
+// The dispatched entry of the lifted function (or merged region) containing pc, 0 when pc lies outside
+// every linked module's code. Large guest functions share one lifted entry, so a frame inside such a
+// region names the region's entry, not the guest function that happens to own the address.
+static uint64_t pc_fn_of(uint64_t pc) {
+    static RtModule mods[16];
+    static int n;
+    if (!n) n = rt_linked_modules(mods, 16);
+    for (int i = 0; i < n; i++) {
+        const RtModule *m = &mods[i];
+        if (pc < m->base || pc >= m->base + m->size || !m->count) continue;
+        uint64_t lo = 0, hi = m->count - 1, best = 0;
+        while (lo <= hi) {
+            uint64_t mid = (lo + hi) / 2;
+            if (m->addrs[mid] <= pc) { best = m->addrs[mid]; lo = mid + 1; }
+            else hi = mid - 1;
+        }
+        return best;
+    }
+    return 0;
+}
+
+// Whether pc is a lifted function's first instruction: a pin from a finished call sits there (logs89 put
+// SignalLightEvent's whole all-thread share on its entry), executing code spreads through the body.
+static int pc_fn_start(uint64_t pc) {
+    return pc_fn_of(pc) == pc;
+}
+
+// A sample whose pc sits on a host-function address names executing code only while a call to that slot is in
+// flight (hostfn_inflight); past the return the Cpu's pc stays pinned there until the next dispatch - the logs88
+// capture still put 14% of all-thread samples on the two nn::os getters whose timed total was 2% of the run.
+static int pc_live(uint64_t pc) {
+    if (!hostfn_name(pc) || hostfn_inflight(pc)) return 1;
+    g_pc_stale++;
+    return 0;
+}
+
+static void pc_sample_add(uint64_t pc) {
+    if (!pc_live(pc)) return;
+    if (pc_fn_start(pc)) g_pc_lift_start++; else g_pc_lift_body++;
+    pc_add_to(g_pc_samples, pc);
+    pc_add_to(g_pc_slow, pc);
+    g_pc_slow_n++;
+}
+
+// Frame chains. The Cpu's pc only names the last dispatched entry - inside lifted code it stays pinned
+// there for the whole call, and after the return it pins the callee's entry. The guest frame chain fixes
+// this: every lifted prologue stores [fp] = caller fp and [fp + 8] = the return address into the caller,
+// so a walk from the thread's fp names every function on the stack, the callers that pc sampling cannot
+// see. Depth 0 is the pinned pc's own function; each frame beyond it attributes the sample to the caller
+// at its saved return address. Frames are validated against the thread's stack range and the linked
+// modules before any load, so a corrupt or foreign chain just ends the walk.
+static PcSample g_pc_frames[PC_SLOTS];     // run-wide, every sampled thread
+static uint64_t g_pc_frames_n;
+static PcSample g_pc_slow_frames[PC_SLOTS];   // the since-last-frame window (the long-frame report)
+static uint64_t g_pc_slow_frames_n;
+
+static void pc_frames_add(RtThread *t, uint64_t pc) {
+    Cpu *c = t->cur;
+    uint64_t f = pc_fn_of(pc);
+    if (f) {
+        pc_add_to(g_pc_frames, f);
+        pc_add_to(g_pc_slow_frames, f);
+        g_pc_frames_n++;
+        g_pc_slow_frames_n++;
+    }
+    uint64_t fp = c->x[29];
+    for (int i = 0; i < 8 && fp; i++) {
+        if (fp & 7 || fp >= t->stack_top || fp < t->stack_top - 0x2000000ull || !plat_mem_readable(fp, 16)) return;
+        uint64_t lr = LD64(fp + 8), nfp = LD64(fp);
+        f = pc_fn_of(lr);
+        if (!f) return;
+        pc_add_to(g_pc_frames, f);
+        pc_add_to(g_pc_slow_frames, f);
+        g_pc_frames_n++;
+        g_pc_slow_frames_n++;
+        if (nfp <= fp) return;
+        fp = nfp;
+    }
+}
+
+static void pc_sampler(void *arg) {
+    (void)arg;
+    g_pc_start = kern_now_ns();
+    for (;;) {
+        if (!(rt_trace & RT_TRACE_SCHED)) return;
+        plat_sleep_ms(20);
+        lock();
+        RtThread *t = g_render;
+        if (t && t->cur) {
+            if (t->wkind == W_NONE) {
+                pc_sample_add(t->cur->pc);
+                pc_frames_add(t, t->cur->pc);
+                g_pc_n++;
+            } else {
+                g_pc_blocked++;
+            }
+        }
+        // The other guest threads: the scene and battle loads run on the game's main thread, and this is
+        // where their time sits - the presenting thread only paces through those windows. Skipped: the
+        // presenting thread itself and everything blocked on a kernel wait. A thread without a core is
+        // skipped too: its cur->pc is stale (the logs87 A/B put 15-22% of all-thread samples on the two
+        // nn::os getters whose timed total was 0.2% of the run - coreless workers keep the pc of their last
+        // getter call), so only a thread that currently holds a core names executing code.
+        for (t = g_all; t; t = t->all) {
+            if (t == g_render || !t->cur || t->cur_core < 0) continue;
+            if (t->wkind == W_NONE) {
+                if (!pc_live(t->cur->pc)) continue;
+                if (pc_fn_start(t->cur->pc)) g_pc_lift_start++; else g_pc_lift_body++;
+                pc_add_to(g_pc_thr, t->cur->pc);
+                pc_add_to(g_pc_slow_thr, t->cur->pc);
+                pc_frames_add(t, t->cur->pc);
+                g_pc_thr_n++;
+                g_pc_slow_thr_n++;
+            }
+        }
+        unlock();
+    }
+}
+
+static int pc_by_n(const void *a, const void *b) {
+    uint64_t x = ((const PcSample *)a)->n, y = ((const PcSample *)b)->n;
+    return x < y ? 1 : x > y ? -1 : 0;
+}
+
+// The exit report: the hottest pcs of the presenting thread, named through the map. The histogram has a single
+// writer (the sampler), so the copy under the lock is consistent. The crash variant (kern_pc_report_crash, run
+// from the crash reporter) reads without the kernel mutex: the crashing thread may hold it, and blocking inside
+// the crash reporter risks a hang - a torn read only skews a report that names orders of magnitude anyway.
+static void pc_report(int crashed) {
+    if (!(rt_trace & RT_TRACE_SCHED)) return;
+    int l = !crashed;
+    if (l) lock();
+    PcSample s[PC_SLOTS];
+    int n = 0;
+    for (int i = 0; i < PC_SLOTS; i++)
+        if (g_pc_samples[i].pc) s[n++] = g_pc_samples[i];
+    uint64_t total = g_pc_n, blocked = g_pc_blocked, span = g_pc_start ? kern_now_ns() - g_pc_start : 0;
+    if (l) unlock();
+    if (n) {
+        qsort(s, n, sizeof *s, pc_by_n);
+        rt_log("pc-samples: %llu of the presenting thread over %.1f s (%llu samples while blocked, not counted); the "
+               "hottest lifted code:",
+               (unsigned long long)total, span / 1e9, (unsigned long long)blocked);
+        for (int i = 0; i < n && i < 8; i++) {
+            char d[96];
+            rt_log("  %5.1f%%  %s", 100.0 * s[i].n / total, ldr_describe(s[i].pc, d, sizeof d));
+        }
+    } else {
+        rt_log("pc-samples: the presenting thread had not started, stayed blocked, or never presented");
+    }
+    // The other guest threads: where the scene and battle loads actually ran.
+    int tn = 0;
+    PcSample ts[PC_SLOTS];
+    uint64_t ttotal = 0;
+    for (int i = 0; i < PC_SLOTS; i++)
+        if (g_pc_thr[i].pc) {
+            ts[tn++] = g_pc_thr[i];
+            ttotal += g_pc_thr[i].n;
+        }
+    if (tn) {
+        qsort(ts, tn, sizeof *ts, pc_by_n);
+        rt_log("pc-samples: all threads, %llu samples; the hottest lifted code:", (unsigned long long)ttotal);
+        for (int i = 0; i < tn && i < 8; i++) {
+            char d[96];
+            rt_log("  %5.1f%%  %s", 100.0 * ts[i].n / ttotal, ldr_describe(ts[i].pc, d, sizeof d));
+        }
+    }
+    // The same samples, attributed through the guest frame chains: every function that was on a stack,
+    // including the callers that the pinned pc cannot name. Frame counts sum over stack depth, so a
+    // function high in many chains accumulates heavily; read the list as where executing code lives.
+    int fn = 0;
+    PcSample fs[PC_SLOTS];
+    uint64_t ftotal = g_pc_frames_n;
+    for (int i = 0; i < PC_SLOTS; i++)
+        if (g_pc_frames[i].pc) fs[fn++] = g_pc_frames[i];
+    if (fn) {
+        qsort(fs, fn, sizeof *fs, pc_by_n);
+        rt_log("pc-samples: frame chains, %llu samples over stack depth; the hottest stack frames:",
+               (unsigned long long)ftotal);
+        for (int i = 0; i < fn && i < 8; i++) {
+            char d[96];
+            rt_log("  %5.1f%%  %s", 100.0 * fs[i].n / ftotal, ldr_describe(fs[i].pc, d, sizeof d));
+        }
+    }
+    // The run's submit-path totals against the sample shares above: the logs90 contradiction (40.6% of the
+    // presenting samples inside nvnQueueSubmitCommands against ~5-14% per-window wall) reads correctly only
+    // against a run-wide wall.
+    uint64_t sp, sb;
+    nvn_submit_ns_all(&sp, &sb);
+    if (sp || sb)
+        rt_log("pc-samples: the run's submit path: prepare %.1f ms, backend %.1f ms", sp / 1e6, sb / 1e6);
+    uint64_t stale = g_pc_stale, lift_start = g_pc_lift_start, lift_body = g_pc_lift_body;
+    if (l) g_pc_stale = g_pc_lift_start = g_pc_lift_body = 0;
+    if (stale)
+        rt_log("pc-samples: %llu more samples sat on host-function addresses with no call in flight (stale pc) and "
+               "are not counted above",
+               (unsigned long long)stale);
+    if (lift_start + lift_body)
+        rt_log("pc-samples: %llu of %llu lifted samples sat at a function's first instruction (a pin left by the "
+               "last call); the rest spread through function bodies",
+               (unsigned long long)lift_start, (unsigned long long)(lift_start + lift_body));
+}
+
+void kern_pc_report(void) { pc_report(0); }
+
+// The crash reporter's variant: same histograms, no locking (see above).
+void kern_pc_report_crash(void) { pc_report(1); }
+
+// The presenting thread reached the end of a frame that took frame_ns: every frame clears the
+// since-last-frame histograms, and a frame of 150 ms or more reports what the presenting thread ran and - the
+// new part - what the other guest threads ran during the same window: the battle-entry and scene-load stalls
+// are the game's own loading work on its main thread, which the presenting thread only paces through, so the
+// presenting-only report showed nothing during them (logs88: a 2063 ms frame with a single sample).
+void kern_pc_frame_end(uint64_t frame_ns) {
+    if (!(rt_trace & RT_TRACE_SCHED)) return;
+    lock();
+    uint64_t total = g_pc_slow_n, thr_total = g_pc_slow_thr_n, fr_total = g_pc_slow_frames_n;
+    PcSample s[PC_SLOTS], ts[PC_SLOTS], fs[PC_SLOTS];
+    int n = 0, tn = 0, fn = 0;
+    for (int i = 0; i < PC_SLOTS; i++) {
+        if (g_pc_slow[i].pc) s[n++] = g_pc_slow[i];
+        if (g_pc_slow_thr[i].pc) ts[tn++] = g_pc_slow_thr[i];
+        if (g_pc_slow_frames[i].pc) fs[fn++] = g_pc_slow_frames[i];
+    }
+    memset(g_pc_slow, 0, sizeof g_pc_slow);
+    memset(g_pc_slow_thr, 0, sizeof g_pc_slow_thr);
+    memset(g_pc_slow_frames, 0, sizeof g_pc_slow_frames);
+    g_pc_slow_n = g_pc_slow_thr_n = g_pc_slow_frames_n = 0;
+    unlock();
+    if (frame_ns < 150ull * 1000000ull) return;
+    if (n) {
+        qsort(s, n, sizeof *s, pc_by_n);
+        rt_log("pc-samples: the %.1f ms frame ran %llu samples on the presenting thread; the hottest lifted code:",
+               frame_ns / 1e6, (unsigned long long)total);
+        for (int i = 0; i < n && i < 5; i++) {
+            char d[96];
+            rt_log("  %5.1f%%  %s", 100.0 * s[i].n / total, ldr_describe(s[i].pc, d, sizeof d));
+        }
+    }
+    if (tn) {
+        qsort(ts, tn, sizeof *ts, pc_by_n);
+        rt_log("pc-samples:   the same window, other threads: %llu samples; the hottest lifted code:",
+               (unsigned long long)thr_total);
+        for (int i = 0; i < tn && i < 8; i++) {
+            char d[96];
+            rt_log("  %5.1f%%  %s", 100.0 * ts[i].n / thr_total, ldr_describe(ts[i].pc, d, sizeof d));
+        }
+    }
+    if (fn) {
+        qsort(fs, fn, sizeof *fs, pc_by_n);
+        rt_log("pc-samples:   the same window, frame chains: %llu samples over stack depth; the hottest stack "
+               "frames:",
+               (unsigned long long)fr_total);
+        for (int i = 0; i < fn && i < 5; i++) {
+            char d[96];
+            rt_log("  %5.1f%%  %s", 100.0 * fs[i].n / fr_total, ldr_describe(fs[i].pc, d, sizeof d));
+        }
     }
 }
 
@@ -1313,7 +1680,9 @@ void kern_sched_report(uint64_t frame) {
     }
     uint64_t pre_stale = g_pre_stale, pre_req = g_pre_req, pre_n = g_pre_n, pre_ns = g_pre_ns, pre_max = g_pre_max;
     uint64_t sc = g_sync_calls, sb = g_sync_blocks, lzt = g_lazy_take, lzw = g_lazy_wait, lzn = g_lazy_wait_ns;
+    uint64_t spw = g_spin_wakes, spsl = g_spin_sleeps;
     g_lazy_take = g_lazy_wait = g_lazy_wait_ns = 0;
+    g_spin_wakes = g_spin_sleeps = 0;
     for (RtThread *t = g_all; t; t = t->all) {
         memset(t->st_ns, 0, sizeof t->st_ns);
         t->nblk = t->npre = 0;
@@ -1335,6 +1704,9 @@ void kern_sched_report(uint64_t frame) {
     if (g_core_lazy > 0)
         rt_log("sched: lazy cores: %llu takes at a core query, %llu waited over 20 us, %.2f ms waiting in all",
                (unsigned long long)lzt, (unsigned long long)lzw, lzn / 1e6);
+    if (spw || spsl)
+        rt_log("sched: wait spin: %llu hand-offs caught in the spin, %llu fell through to the sleep",
+               (unsigned long long)spw, (unsigned long long)spsl);
     for (int i = 0; i < nr; i++) {
         Row *r = &rows[i];
         char d[128], s[256];
@@ -1371,6 +1743,41 @@ static inline uint32_t ld32(uint64_t a) { return __atomic_load_n((uint32_t *)(ui
 static inline void st32(uint64_t a, uint32_t v) { __atomic_store_n((uint32_t *)(uintptr_t)a, v, __ATOMIC_SEQ_CST); }
 static inline int cas32(uint64_t a, uint32_t *exp, uint32_t v) {
     return __atomic_compare_exchange_n((uint32_t *)(uintptr_t)a, exp, v, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+}
+
+// TOTK_LOCK_SPIN_US (default 20, 0 off): ArbitrateLock first watches the tag word for up to that long, without G, and
+// returns at once if it changes. Horizon's ArbitrateLock returns without waiting whenever the tag is no longer
+// owner | WAITERS_BIT, and the SDK's lock loop then retries in user mode, so this is a wait the guest already allows.
+// The game's main thread and two workers hand locks back and forth thousands of times a second, mostly held for a few
+// microseconds; each blocking wait costs a host sleep, a wake and a thread switch. No spin while a thread waits for a
+// virtual core (the spinner holds one). Counts under TOTK_TRACE=sched, every 10 s.
+static uint64_t g_lspin_ns = UINT64_MAX;
+static uint64_t g_lspin_won, g_lspin_lost, g_lspin_skip, g_lspin_t;
+static int lock_spin(uint32_t want, uint64_t addr) {
+    if (g_lspin_ns == UINT64_MAX) {
+        const char *e = cfg_get("TOTK_LOCK_SPIN_US");
+        g_lspin_ns = (uint64_t)(e && *e ? atoll(e) : 20) * 1000;
+    }
+    if (!g_lspin_ns) return 0;
+    if (__atomic_load_n(&g_core_wait, __ATOMIC_RELAXED)) {
+        __atomic_add_fetch(&g_lspin_skip, 1, __ATOMIC_RELAXED);
+        return 0;
+    }
+    uint64_t t0 = kern_now_ns(), now = t0;
+    int won = 0;
+    for (unsigned i = 1;; i++) {
+        if (__atomic_load_n((uint32_t *)(uintptr_t)addr, __ATOMIC_ACQUIRE) != want) { won = 1; break; }
+        plat_pause();
+        if (!(i & 15) && (now = kern_now_ns()) - t0 >= g_lspin_ns) break;
+    }
+    __atomic_add_fetch(won ? &g_lspin_won : &g_lspin_lost, 1, __ATOMIC_RELAXED);
+    if ((rt_trace & RT_TRACE_SCHED) && now - __atomic_load_n(&g_lspin_t, __ATOMIC_RELAXED) > 10000000000ull) {
+        __atomic_store_n(&g_lspin_t, now, __ATOMIC_RELAXED);
+        rt_log("sched: lock spin %llu us: %llu returned (tag changed), %llu blocked after the spin, %llu skipped (core wait)",
+               (unsigned long long)(g_lspin_ns / 1000), (unsigned long long)g_lspin_won,
+               (unsigned long long)g_lspin_lost, (unsigned long long)g_lspin_skip);
+    }
+    return won;
 }
 
 // Release the lock at addr: hand it to the best waiter, or clear it.
@@ -1900,6 +2307,10 @@ int kern_svc(Cpu *c, uint32_t imm) {
         RtThread *t = cur(imm);
         uint64_t addr = x[1];
         uint32_t r = R_OK;
+        if (lock_spin((uint32_t)x[0] | WAITERS_BIT, addr)) {   // the tag changed: the guest retries in user mode
+            x[0] = R_OK;
+            return 1;
+        }
         lock();
         if (ld32(addr) == ((uint32_t)x[0] | WAITERS_BIT)) {
             t->waddr = addr;
