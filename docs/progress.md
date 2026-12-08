@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Report Windows ACPI temperature zones (2026-12-08)
+
+- The Windows Full performance overlay now logs each discovered ACPI thermal-zone instance and its Celsius value once per sampling session, including invalid PDH statuses. It still displays the hottest valid zone as before; no sensor-selection behavior changed. If the counter query or instance data is unavailable, the log says so.
+- Changed: `runtime/platform/win32.c`, `docs/setup-windows.en.md`, and this progress entry.
+- Verification: `git diff --check` passed. `python tools/check_compile.py` could not run because Clang is not installed in this environment.
+- Limitation: this reports only Windows' firmware-exposed ACPI zones, not HWiNFO's CPU package sensor. It has not been tested on the maintainer's PC.
+- Next: enable the Full performance overlay, run the game, and share the `perfmon: ACPI zone` lines from `build\game\logs\karpur.log` alongside the HWiNFO CPU temperature sensor name/value.
+
 ## Add a direct Linux game shortcut (2026-12-08)
 
 - Added a separate **PokiNative (Direct)** application-menu and desktop shortcut alongside the Linux launcher shortcut. It starts the built game through the launcher's no-window `--play` mode, preserving the installation paths and saved Steam Deck controls without opening the launcher UI. Updated the setup-complete message and Linux launcher guide. Open the launcher after its update to check whether the game needs rebuilding.

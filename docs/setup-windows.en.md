@@ -322,6 +322,8 @@ Close the game first: while it runs, `karpur.exe` cannot be overwritten.
   Get-Content build\game\logs\karpur.log -Tail 80
   ```
 
+  With the Full performance overlay enabled, Windows also logs the ACPI thermal-zone names and readings once. Look for lines containing `perfmon: ACPI zone` to compare the values behind CPU Temp.
+
 - **Reporting a problem:** copy the exact error message or these log lines into an [issue on GitHub](https://github.com/Grunttanamo/KarPur/issues). Reports and the log contain names, numbers and addresses, but also paths from your PC, so have a quick look first. Dumps, keys and files from `game\` never belong there.
 
 The project is still in development. Crashes and graphics errors can happen; what is open is listed in [progress.md](progress.md).

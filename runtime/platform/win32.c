@@ -16,6 +16,7 @@
 #include <wchar.h>
 #include <wctype.h>
 
+#include "host.h"
 #include "platform.h"
 
 _Static_assert(sizeof(PlatMutex) == sizeof(SRWLOCK), "PlatMutex holds an SRWLOCK");
@@ -1432,6 +1433,7 @@ struct PlatLoad {
     uint64_t idle, kernel, user, proc;   // the previous call's times; kernel 0 before the first
     PdhQuery thermal, gpu;               // gpu: engine utilisation, adapter dedicated memory
     wchar_t luid[40];                    // "luid_0x<high>_0x<low>" of the adapter, lower case; empty for any
+    int thermal_reported, thermal_empty_reported;
 };
 
 PlatLoad *plat_load_open(const uint8_t *gpu_luid, int pci_bus) {
@@ -1445,6 +1447,7 @@ PlatLoad *plat_load_open(const uint8_t *gpu_luid, int pci_bus) {
         swprintf(l->luid, sizeof l->luid / sizeof *l->luid, L"luid_0x%08x_0x%08x", hi, lo);
     }
     pdh_query(&l->thermal, L"\\Thermal Zone Information(*)\\Temperature", NULL);
+    if (!l->thermal.q) rt_log("perfmon: Windows ACPI temperature counter query unavailable");
     pdh_query(&l->gpu, L"\\GPU Engine(*)\\Utilization Percentage", L"\\GPU Adapter Memory(*)\\Dedicated Usage");
     return l;
 }
@@ -1469,10 +1472,31 @@ void plat_cpu_load(PlatLoad *l, float *total_pct, float *proc_pct, float *temp_c
         }
         l->idle = i, l->kernel = k, l->user = u, l->proc = p;
     }
-    // the firmware's ACPI zones, near the CPU on most boards; the exact package temperature needs a kernel driver
+    // The firmware's ACPI zones, near the CPU on most boards; the exact package temperature needs a kernel driver.
     DWORD n;
-    PDH_FMT_COUNTERVALUE_ITEM_W *it;
-    if (l->thermal.q && pdh.collect(l->thermal.q) == ERROR_SUCCESS && (it = pdh_items(l->thermal.c[0], &n))) {
+    PDH_FMT_COUNTERVALUE_ITEM_W *it = NULL;
+    if (l->thermal.q && pdh.collect(l->thermal.q) == ERROR_SUCCESS) {
+        it = pdh_items(l->thermal.c[0], &n);
+        if (it && !l->thermal_reported) {
+            rt_log("perfmon: Windows ACPI temperature zones:");
+            for (DWORD i = 0; i < n; i++) {
+                const wchar_t *name = it[i].szName ? it[i].szName : L"(unnamed)";
+                if (it[i].FmtValue.CStatus == PDH_CSTATUS_VALID_DATA) {
+                    double c = it[i].FmtValue.doubleValue - 273.15;
+                    rt_log("perfmon: ACPI zone %ls = %.1f C%s", name, c,
+                           c > -1 && c < 150 ? "" : " (outside overlay range)");
+                } else {
+                    rt_log("perfmon: ACPI zone %ls unavailable (PDH status=%lu)", name,
+                           (unsigned long)it[i].FmtValue.CStatus);
+                }
+            }
+            l->thermal_reported = 1;
+        } else if (!it && !l->thermal_empty_reported) {
+            rt_log("perfmon: Windows ACPI temperature counter returned no instance data");
+            l->thermal_empty_reported = 1;
+        }
+    }
+    if (it) {
         for (DWORD i = 0; i < n; i++) {   // the hottest zone, in kelvin
             double c = it[i].FmtValue.doubleValue - 273.15;
             if (it[i].FmtValue.CStatus == PDH_CSTATUS_VALID_DATA && c > *temp_c && c < 150) *temp_c = (float)c;
