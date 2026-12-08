@@ -255,7 +255,9 @@ Expected last line: `done: ...\game\ui_patch.txt`
 
 At the next normal start (step 8), **PC Settings** is in the main menu under Options:
 
-- **Picture:** fullscreen, window size, frame rate limit, frame sync, upscaling, sharpness, performance overlay.
+- **Picture:** fullscreen, window size, frame rate limit, frame sync, upscaling, sharpness, performance overlay. In
+  windowed mode, 800 × 450 and 854 × 480 are available for a smaller window while keeping the game's Render scale at
+  720p or higher; fullscreen uses the monitor size.
 - **Pokémon population**, meaning how many wild Pokémon roam at once: Switch (15, the default), Switch 2 (40), Enhanced (80) or Extreme (120, can lower the frame rate a lot). Takes effect after a restart.
 - **Controls:** left or right opens the page for key mapping, controller, rumble and mouse.
 

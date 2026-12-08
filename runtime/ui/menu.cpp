@@ -597,7 +597,8 @@ static void list_gpus(VkInstance inst) {
 }
 
 // Launcher window sizes plus the existing common 16:9 sizes.
-static const int kSizes[][2] = {{960, 720},  {1200, 800}, {1280, 720}, {1280, 800}, {1366, 768}, {1440, 1080},
+static const int kSizes[][2] = {{800, 450},  {854, 480},  {960, 720},  {1200, 800}, {1280, 720}, {1280, 800},
+                                {1366, 768}, {1440, 1080},
                                 {1600, 900}, {1620, 1080}, {1920, 1080}, {1920, 1200}, {2560, 1080}, {2560, 1440},
                                 {3200, 1800}, {3440, 1440}, {3840, 2160}, {5120, 1440}, {720, 1280}, {1080, 1920}};
 enum { MAX_SIZES = sizeof kSizes / sizeof *kSizes + 1 };

@@ -56,13 +56,16 @@ class Builder
     public static ProcessStartInfo GameStartInfo(string target)
     {
         string root = Root(target).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var start = new ProcessStartInfo(Exe(target)) { WorkingDirectory = root, UseShellExecute = true };
+        var start = new ProcessStartInfo(Exe(target)) { WorkingDirectory = root, UseShellExecute = false };
         // The build bakes its data paths in at build time (runtime/main.c): after moving the folder the game found
         // nothing and exited at once, which read as "Play does nothing". Pass the current paths the way
         // launcher-linux/Services.cs does.
-        start.Arguments = $"--exefs \"{Path.Combine(root, "game", "extracted", "update", "exefs")}\"" +
-                          $" --romfs \"{Path.Combine(root, "game", "romfs")}\"" +
-                          $" --profile \"{Path.Combine(root, "build", "profile")}\"";
+        start.ArgumentList.Add("--exefs");
+        start.ArgumentList.Add(Path.Combine(root, "game", "extracted", "update", "exefs"));
+        start.ArgumentList.Add("--romfs");
+        start.ArgumentList.Add(Path.Combine(root, "game", "romfs"));
+        start.ArgumentList.Add("--profile");
+        start.ArgumentList.Add(Path.Combine(root, "build", "profile"));
         return start;
     }
 

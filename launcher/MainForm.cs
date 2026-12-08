@@ -29,7 +29,7 @@ partial class MainForm : Form
     // Settings
     readonly CheckBox fullscreen = new ChoiceBox { AutoSize = true, ForeColor = Theme.Text, Text = "Start in fullscreen", BackColor = Theme.Card };
     readonly Label windowSizeNote = Theme.Label(
-        "Window size applies in windowed mode. Fullscreen uses the monitor; Render scale sets the game's image size.",
+        "Window size applies in windowed mode. Choose 800 x 450 or 854 x 480 for a small window while keeping Render scale at 720p or higher; fullscreen uses the monitor.",
         9.5f, muted: true);
     readonly Label renderScaleNote = Theme.Label(
         "New game: keep 1920 x 1080 through character creation, then choose another Render scale and restart. Other sizes can misplace the preview and ID photo.",
@@ -112,7 +112,8 @@ partial class MainForm : Form
 
     // Values the game's PC settings use (runtime/cfg.c), with the names shown here.
     static readonly (string Value, string Name)[] Sizes =
-        { ("1280x720", "1280 × 720"), ("1600x900", "1600 × 900"), ("1920x1080", "1920 × 1080"), ("2560x1440", "2560 × 1440"),
+        { ("800x450", "800 × 450"), ("854x480", "854 × 480"),
+          ("1280x720", "1280 × 720"), ("1600x900", "1600 × 900"), ("1920x1080", "1920 × 1080"), ("2560x1440", "2560 × 1440"),
           ("3840x2160", "3840 × 2160"), ("2560x1080", "2560 × 1080 (21:9)"),
           ("3440x1440", "3440 × 1440 (21:9)"), ("5120x1440", "5120 × 1440 (32:9)"),
           ("960x720", "960 × 720 (4:3)"), ("1440x1080", "1440 × 1080 (4:3)"),
@@ -1288,15 +1289,33 @@ partial class MainForm : Form
         if (!File.Exists(exe)) return;
         DisableOrphanedModList();
         var start = Builder.GameStartInfo(targetBox.Text);
-        var game = Process.Start(start);
-        if (game != null)
+        try
         {
-            // Record successful starts for Home and distinguish installations in local reports.
+            var game = Process.Start(start);
+            if (game != null)
+            {
+                // Record successful starts for Home and distinguish installations in local reports.
+                try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "launcher-start.log"),
+                    $"{DateTime.Now:O} exe={start.FileName} cwd={start.WorkingDirectory} launched{Environment.NewLine}"); } catch { }
+                // the Home page follows the game: its save and team when it ends (the watcher covers saves while it runs)
+                game.EnableRaisingEvents = true;
+                game.Exited += (_, _) =>
+                {
+                    try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "launcher-start.log"),
+                        $"{DateTime.Now:O} exe={start.FileName} exit={game.ExitCode}{Environment.NewLine}"); } catch { }
+                    BeginInvoke(() => { RefreshHome(); RefreshSaves(); });
+                };
+            }
+        }
+        catch (Exception e)
+        {
             try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "launcher-start.log"),
-                $"{DateTime.Now:O} exe={start.FileName} cwd={start.WorkingDirectory}{Environment.NewLine}"); } catch { }
-            // the Home page follows the game: its save and team when it ends (the watcher covers saves while it runs)
-            game.EnableRaisingEvents = true;
-            game.Exited += (_, _) => BeginInvoke(() => { RefreshHome(); RefreshSaves(); });
+                $"{DateTime.Now:O} exe={start.FileName} failed={e.Message}{Environment.NewLine}"); } catch { }
+            MessageBox.Show(this,
+                $"PokiNative could not start.\n\n{e.Message}\n\nCheck build/game/logs/karpur.log for game-side details.",
+                "Could not start PokiNative",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
         }
         WatchTeam();
     }

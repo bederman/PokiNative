@@ -1,5 +1,21 @@
 # Progress
 
+## Fix Windows Play process launch (2026-12-08)
+
+- Changed the Windows launcher to start `karpur.exe` directly instead of through `ShellExecute` and to pass `--exefs`, `--romfs`, and `--profile` through `ProcessStartInfo.ArgumentList`. Installation paths are now passed as separate arguments, so spaces and shell characters cannot corrupt or reparse the launch command. Startup and exit-code failures are appended to `launcher-start.log`; visible start failures now show the launch exception and point to `build/game/logs/karpur.log`.
+- Changed: `launcher/Builder.cs`, `launcher/MainForm.cs`, and this progress entry. No extraction, RomFS, save, GPU or game-code behavior changed.
+- Verification: Windows launcher build succeeded with zero warnings and zero errors; project-environment `tools/check_launcher.py` passed every check; `git diff --check` passed. `tools/check_compile.py` could not run because Clang is not installed. The issue log still contains no runtime crash or final window-creation error, so this change improves launch reliability and diagnostics but does not prove a game-side root cause.
+- Limitations: the attached reporter log does not identify a final crash line or SDL window-creation failure. A rebuilt and retested Windows launcher is needed to confirm the process exit code and whether direct launch resolves the issue.
+- Next: rebuild the Windows launcher, use Play on the reporter's installation, and share only `launcher-start.log` plus the last 80 lines of `karpur.log` if it still exits.
+
+## Add small window-size choices (2026-12-08)
+
+- Added 800×450 and 854×480 to the Windows launcher's Window size menu and the in-game F1 Window size menu. The Linux launcher already offered both sizes; its choices now match the in-game menu. The Windows Settings note and setup guide explain how to use a smaller window without lowering the game's Render scale.
+- Changed: `launcher/MainForm.cs`, `runtime/ui/menu.cpp`, `docs/setup-windows.en.md`, and this progress entry. No runtime resolution or presentation behavior changed.
+- Verification: Windows and Linux launcher builds succeeded with no warnings; the project-environment `tools/check_launcher.py` checks all passed; `git diff --check` passed. `tools/check_compile.py` could not run because Clang is not installed. No game installation or target-PC display is available here, so visual gameplay confirmation remains outstanding.
+- Limitations: this provides the window-size workaround described in issue #119; it does not fix low-output-resolution rendering when Render scale is set below 720p.
+- Next: verify on the reporter's PC that a windowed 800×450 or 854×480 window displays the full image with Render scale set to 720p or higher.
+
 ## Investigate FSR 3 frame generation dependency (2026-12-07)
 
 - Frame generation was not implemented. AMD's frame-interpolation effect requires optical-flow vectors and scene-change resources; the vendored FSR SDK contains only `ffx_opticalflow.h`, not its component implementation or shader accessors. The incomplete prototype was removed rather than leave an opt-in setting that could dispatch invalid resources.
