@@ -913,7 +913,7 @@ sealed class MainWindow : Window
             {
                 byte[] icon = EditionIcon();
                 string? installed = await Task.Run(() => Install.PinLauncher(state.Target, icon));
-                if (installed != null) Report("Launcher shortcut created: " + installed);
+                if (installed != null) Report("Launcher and direct game shortcuts created: " + installed);
             }
             catch (Exception e)
             {
@@ -1325,7 +1325,7 @@ sealed class MainWindow : Window
         if (buildComplete)
             Page("Logs", "Installation complete",
                 Card(Stack(Text("✓  Ready to play", 24, "#8CE3B5"),
-                    Text("The game and launcher are installed. Use Play in Home or the PokiNative Launcher shortcut.", 14, "#C1B7D1"),
+                    Text("The game and launcher are installed. Use Play in Home or the PokiNative (Direct) shortcut to start the game without opening the launcher.", 14, "#C1B7D1"),
                     Action("Play now", () => { ProcessGame(); return Task.CompletedTask; }, true))),
                 Card(details));
         else Page("Logs", "Current activity", Card(details));

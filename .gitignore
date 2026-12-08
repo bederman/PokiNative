@@ -74,3 +74,9 @@ desktop.ini
 # play shortcut it creates in the target folder
 /python/
 *.lnk
+docs/performance-analysis.md
+runtime/perfmon.c
+tests/test_perf_plot.py
+tools/perf_plot.py
+runtime/perfmon.c
+runtime/perfmon.c

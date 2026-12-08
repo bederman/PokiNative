@@ -2,6 +2,23 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Add a direct Linux game shortcut (2026-12-08)
+
+- Added a separate **PokiNative (Direct)** application-menu and desktop shortcut alongside the Linux launcher shortcut. It starts the built game through the launcher's no-window `--play` mode, preserving the installation paths and saved Steam Deck controls without opening the launcher UI. Updated the setup-complete message and Linux launcher guide. Open the launcher after its update to check whether the game needs rebuilding.
+- Changed: `launcher-linux/Services.cs`, `launcher-linux/SelfCheck.cs`, `launcher-linux/MainWindow.cs`, `docs/launcher-linux.md`, and this progress entry.
+- Verification: the Linux launcher project built successfully on Windows (`win-x64`); all 52 `--self-check` checks passed; `git diff --check` passed.
+- Limitations: shortcut creation is covered by synthetic self-check data; no Linux desktop or Steam Deck environment was available for visual/launch testing.
+- Next: install the updated AppImage on Linux and verify both shortcuts appear, with **PokiNative (Direct)** starting the game without showing the launcher window.
+
+## Plot performance logs (2026-12-08)
+
+- Added `tools/perf_plot.py`, a standard-library log analyzer that creates a self-contained HTML chart report for FPS, frame time, CPU/GPU temperatures, and loads. It reads timestamped performance samples and falls back to the low-resolution frametime summaries in older logs.
+- The runtime now logs its twice-per-second machine and frame-rate samples while the Full performance overlay is enabled. Missing sensor readings remain explicitly unavailable. Added usage and historical-log limitations to `docs/performance-analysis.md`.
+- Changed: `runtime/perfmon.c`, `tools/perf_plot.py`, `tests/test_perf_plot.py`, `docs/performance-analysis.md`, and this progress entry.
+- Verification: all 3 focused `test_perf_plot.py` tests passed; Pylance found no Python syntax errors; running the tool on all five supplied logs created a report with six charts and 7 legacy summary points; `git diff --check` passed. `tools/check_compile.py` could not run because Clang is not installed.
+- Limitations: existing logs contain FPS summaries only, so historical CPU/GPU sensor values cannot be plotted. Full-overlay samples are available only in new runs with the Full performance overlay enabled.
+- Next: run `tools/perf_plot.py` on a new Full-overlay log and confirm the six charts contain the expected values on the maintainer's PC.
+
 ## Fit Linux launcher window to Steam Deck (2026-12-08)
 
 - Set the Linux launcher’s initial window size to 1280×800, matching the Steam Deck display, while keeping the existing minimum size and allowing users to resize it. This changes the launcher window itself, not the game's Window size or Render scale settings. The Windows launcher is unchanged because this request is specific to the Linux launcher.

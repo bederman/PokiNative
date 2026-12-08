@@ -224,19 +224,31 @@ static class Install
         string target = Path.Combine(root, "KarPur-Linux-Launcher.AppImage");
         string image = Path.Combine(root, "karpur-launcher-icon.png");
         File.WriteAllBytes(image, icon);
+        RegisterDesktopShortcut("KarPur-Linux-Launcher", "KarPur Linux Launcher", "PokiNative Launcher",
+            "Play PokiNative on Linux", DesktopExecArgument(target), image);
+        if (File.Exists(Game(root)))
+            RegisterDesktopShortcut("PokiNative", "PokiNative", "PokiNative (Direct)",
+                "Start PokiNative without opening the launcher window",
+                DesktopExecArgument(target) + " --play --target " + DesktopExecArgument(root), image);
+    }
+
+    internal static string DesktopExecArgument(string path) =>
+        "\"" + path.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("$", "\\$")
+            .Replace("`", "\\`").Replace("%", "%%") + "\"";
+
+    static void RegisterDesktopShortcut(string appId, string desktopName, string name, string comment, string exec, string icon)
+    {
         string dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME") ??
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
-        string application = Path.Combine(dataHome, "applications", "KarPur-Linux-Launcher.desktop");
+        string application = Path.Combine(dataHome, "applications", appId + ".desktop");
         Directory.CreateDirectory(Path.GetDirectoryName(application)!);
-        static string Quoted(string path) => "\"" + path.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("$", "\\$")
-            .Replace("`", "\\`").Replace("%", "%%") + "\"";
-        string entry = "[Desktop Entry]\nType=Application\nName=PokiNative Launcher\nComment=Play PokiNative on Linux\n" +
-            "Exec=" + Quoted(target) + "\nIcon=" + image + "\nTerminal=false\nCategories=Game;\n";
+        string entry = "[Desktop Entry]\nType=Application\nName=" + name + "\nComment=" + comment + "\n" +
+            "Exec=" + exec + "\nIcon=" + icon + "\nTerminal=false\nCategories=Game;\n";
         File.WriteAllText(application, entry);
         string desktop = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Desktop");
         if (Directory.Exists(desktop))
         {
-            string shortcut = Path.Combine(desktop, "KarPur Linux Launcher.desktop");
+            string shortcut = Path.Combine(desktop, desktopName + ".desktop");
             File.WriteAllText(shortcut, entry);
             if (OperatingSystem.IsLinux())
                 File.SetUnixFileMode(shortcut, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);

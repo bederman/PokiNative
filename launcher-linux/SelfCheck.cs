@@ -290,11 +290,19 @@ static class SelfCheck
                 File.WriteAllText(Install.Game(root), "synthetic executable");
                 Check(UserState.Load().Target == root, "launcher detects a ready game beside the AppImage");
                 File.WriteAllText(source, "synthetic AppImage");
-                string pinned = Path.Combine(root, "pinned launcher");
+                string pinned = Path.Combine(root, "pinned install with spaces");
+                Directory.CreateDirectory(Path.GetDirectoryName(Install.Game(pinned))!);
+                File.WriteAllText(Install.Game(pinned), "synthetic executable");
                 string installed = Install.PinLauncher(pinned, [1, 2, 3])!;
+                string directEntryPath = Path.Combine(root, "data", "applications", "PokiNative.desktop");
+                string directEntry = File.ReadAllText(directEntryPath);
                 Check(File.ReadAllText(installed) == "synthetic AppImage" &&
                     File.Exists(Path.Combine(root, "data", "applications", "KarPur-Linux-Launcher.desktop")),
                     "installed launcher and desktop entry created");
+                Check(directEntry.Contains("Name=PokiNative (Direct)") &&
+                    directEntry.Contains("Exec=" + Install.DesktopExecArgument(installed) + " --play --target " +
+                        Install.DesktopExecArgument(pinned)),
+                    "direct game shortcut launches the built game without opening the launcher window");
                 File.WriteAllText(installed, "obsolete 0.3.8.10 launcher");
                 File.WriteAllText(Path.Combine(pinned, ".karpur-linux-launcher-version"), "0.3.8.10");
                 Install.PinLauncher(pinned, [1, 2, 3]);
