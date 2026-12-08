@@ -152,7 +152,7 @@ in the data your own copy of the game already contains; PokiNative adds none.
 
 ### 🕹️ Controls
 - **Mouse and keyboard or controller**; the mouse turns the camera.
-- **New F1 Menu**!
+- **New F1 Menu**! Change launcher options in game (Some options require a restart of the game)
 - **Graphics**: display and image settings, DLSS/FSR, and a Windows-only NVIDIA preset for DLSS or DLAA.
 - **Gameplay**: frame-rate, population and detail settings, Balanced/Performance/Quality presets plus two Windows-only DLSS presets (DLSS Quality with 4K upscaling and DLSS Balanced), and a performance overlay that identifies the game build.
 - **Controls** Reconfigure your buttons on the fly
