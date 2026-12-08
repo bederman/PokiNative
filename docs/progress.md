@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Fit Linux launcher window to Steam Deck (2026-12-08)
+
+- Set the Linux launcher’s initial window size to 1280×800, matching the Steam Deck display, while keeping the existing minimum size and allowing users to resize it. This changes the launcher window itself, not the game's Window size or Render scale settings. The Windows launcher is unchanged because this request is specific to the Linux launcher.
+- Changed: `launcher-linux/MainWindow.cs`, `docs/launcher-linux.md`, and this progress entry.
+- Verification: `dotnet build launcher-linux\KarPurLauncher.Linux.csproj -c Release` succeeded with zero warnings or errors; `dotnet run --project launcher-linux\KarPurLauncher.Linux.csproj -c Release --no-build -- --self-check` passed all 51 checks; `git diff --check` passed.
+- Limitations: no Steam Deck device or display is available here for visual confirmation.
+- Next: verify on a Steam Deck that the launcher opens fully visible at the intended size.
+
 ## Warm previously read RomFS data (2026-12-08)
 
 - Added a next-launch, background warmup for previously read RomFS image chunks. The runtime keeps a FIFO of unique 256 KiB chunk offsets capped at 512 MiB, reads those chunks at idle thread priority into the OS file cache, and saves only offsets plus the image size and index hash beside the local build. No game bytes or file paths are stored. The cache is rejected when its version, image size, or index hash does not match.

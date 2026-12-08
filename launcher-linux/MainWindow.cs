@@ -90,7 +90,7 @@ sealed class MainWindow : Window
         catch { state = new UserState(); }
         Title = "PokiNative Launcher";
         Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://KarPur-Launcher-Linux/Assets/icon-" + (Scarlet() ? "scarlet" : "violet") + ".png")));
-        Width = 1120; Height = 820; MinWidth = 780; MinHeight = 650;
+        Width = 1280; Height = 800; MinWidth = 780; MinHeight = 650;
         Background = Brush.Parse("#14121F");
         status.MaxHeight = 52;
         FontFamily = new FontFamily("DejaVu Sans, sans-serif");
