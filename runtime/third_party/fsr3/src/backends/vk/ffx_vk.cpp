@@ -4266,6 +4266,7 @@ static FfxErrorCode executeGpuJobClearFloat(BackendContext_VK* backendContext, F
 
 FfxErrorCode ExecuteGpuJobsVK(FfxInterface* backendInterface, FfxCommandList commandList, FfxUInt32 effectContextId)
 {
+    static uint32_t tracedJobCount;
     FFX_ASSERT(nullptr != backendInterface);
     BackendContext_VK* backendContext = (BackendContext_VK*)backendInterface->scratchBuffer;
 
@@ -4273,11 +4274,20 @@ FfxErrorCode ExecuteGpuJobsVK(FfxInterface* backendInterface, FfxCommandList com
     VkCommandBuffer vkCommandBuffer = reinterpret_cast<VkCommandBuffer>(commandList);
 
     FfxErrorCode errorCode = FFX_OK;
+    const bool trace = tracedJobCount < 96;
+    if (trace)
+        ffxBackendLog("execute GPU jobs begin (%u queued)", backendContext->gpuJobCount);
 
     // execute all renderjobs
     for (uint32_t i = 0; i < backendContext->gpuJobCount; ++i)
     {
         FfxGpuJobDescription* gpuJob = &backendContext->pGpuJobs[i];
+        const bool traceJob = tracedJobCount < 96;
+        if (traceJob)
+        {
+            ffxBackendLog("GPU job %u begin (type %u, label %ls)", i, (unsigned)gpuJob->jobType, gpuJob->jobLabel);
+            ++tracedJobCount;
+        }
 
         // If we have a label for the job, drop a marker for it
         if (gpuJob->jobLabel[0]) {
@@ -4313,6 +4323,8 @@ FfxErrorCode ExecuteGpuJobsVK(FfxInterface* backendInterface, FfxCommandList com
         if (gpuJob->jobLabel[0]) {
             endMarkerVK(backendContext, vkCommandBuffer);
         }
+        if (traceJob)
+            ffxBackendLog("GPU job %u end (result %d)", i, (int)errorCode);
     }
 
     // check the execute function returned cleanly.
@@ -4321,6 +4333,8 @@ FfxErrorCode ExecuteGpuJobsVK(FfxInterface* backendInterface, FfxCommandList com
         FFX_ERROR_BACKEND_API_ERROR);
 
     backendContext->gpuJobCount = 0;
+    if (trace)
+        ffxBackendLog("execute GPU jobs returned");
 
     return FFX_OK;
 }
