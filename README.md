@@ -43,7 +43,7 @@ In practice that means:
 
 - **60+ FPS**
 - **DLSS, DLAA and Frame Generation**
-- **FSR 1,2 and 3**, adjustable internal render resolution and screen-space lighting (FSR 3 framegen is planned)
+- **FSR 1,2 and 3** adjustable internal render resolution and screen-space lighting (FSR 3 framegen is planned)
 - **keyboard,mouse and controller support!**
 - **more wild Pokémon**
 
