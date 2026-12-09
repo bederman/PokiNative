@@ -293,21 +293,21 @@ partial class MainForm : Form
 
     Control Sidebar()
     {
-        var side = new Surface { Dock = DockStyle.Left, Width = 232, BackColor = Theme.Panel };
+        var side = new Surface { Dock = DockStyle.Left, Width = 190, BackColor = Theme.Panel };
         var logo = sidebarLogo;
-        logo.Size = new Size(46, 46);
-        logo.Location = new Point(18, 20);
+        logo.Size = new Size(40, 40);
+        logo.Location = new Point(14, 18);
         var title = Theme.Label("PokiNative", 17f, style: FontStyle.Bold);
-        title.Location = new Point(70, 20);
+        title.Location = new Point(62, 16);
         var version = Theme.Label($"Version {Program.DisplayVersion}", 9f, muted: true);
-        version.Location = new Point(72, 48);
+        version.Location = new Point(63, 42);
         side.Controls.Add(logo);
         side.Controls.Add(title);
         side.Controls.Add(version);
-        var library = Theme.Label("POKINATIVE", 8f, muted: true, style: FontStyle.Bold);
-        library.Location = new Point(26, 101);
+        var library = Theme.Label("LIBRARY", 8f, muted: true, style: FontStyle.Bold);
+        library.Location = new Point(20, 77);
         side.Controls.Add(library);
-        int y = 128;
+        int y = 102;
         foreach (var (name, glyph) in new[] { ("Home", Theme.GlyphHome), ("Setup", Theme.GlyphSetup), ("Settings", Theme.GlyphSettings),
                                                ("Controls", Theme.GlyphGame), ("Saves", Theme.GlyphSave),
                                                ("Mods", ""), ("Tools", Theme.GlyphSetup), ("Update", Theme.GlyphUpdate),
@@ -320,19 +320,19 @@ partial class MainForm : Form
             y += 50;
         }
         playButton.Font = new Font("Segoe UI Semibold", 13f);
-        playButton.Size = new Size(184, 54);
-        ((RoundButton)playButton).Radius = 12;
+        playButton.Size = new Size(158, 46);
+        ((RoundButton)playButton).Radius = 10;
         playButton.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
         side.Controls.Add(playButton);
         side.Controls.Add(padBack);
         void PlaceSidebar()
         {
-            playButton.Location = new Point(24, side.Height - 88);
-            padBack.Location = new Point(26, side.Height - 136);
-            int step = Math.Clamp((side.Height - 128 - 164) / pages.Count, 40, 50), row = 0;
+            playButton.Location = new Point(16, side.Height - 70);
+            padBack.Location = new Point(18, side.Height - 114);
+            int step = Math.Clamp((side.Height - 102 - 140) / pages.Count, 37, 44), row = 0;
             foreach (var (nav, _) in pages.Values)
             {
-                nav.Top = 128 + step * row++;
+                nav.Top = 102 + step * row++;
                 nav.Height = step - 2;
             }
         }
@@ -1283,6 +1283,8 @@ partial class MainForm : Form
         if (Program.PreviewColour != null) choice = Program.PreviewColour;   // --colour=scarlet: a look at a palette (design checks)
         string game = choice == "auto" ? (targetBox.Text != "" ? Builder.Game(targetBox.Text) : "unknown") : choice;
         Theme.SetPalette(Theme.PaletteFor(game), this);
+        homeEdition.Text = $"{Theme.Current.Name.ToUpperInvariant()} EDITION";
+        homeEdition.ForeColor = Theme.Muted;
         sidebarLogo.Edition = File.Exists(Builder.Exe(targetBox.Text)) ? Theme.Current.Name : "neutral";
         sidebarLogo.Invalidate();
         hero.Invalidate(true);

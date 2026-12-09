@@ -276,7 +276,7 @@ class HomeFact : Control
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                  ControlStyles.ResizeRedraw, true);
-        Height = 76;
+        Height = 66;
         Dock = DockStyle.Fill;
         Margin = new Padding(0, 0, 10, 0);
     }
@@ -292,35 +292,44 @@ class HomeFact : Control
         using var border = new Pen(Theme.Mix(Theme.Card, Theme.Border, 0.24f));
         g.FillPath(fill, path);
         g.DrawPath(border, path);
-        using var iconFont = new Font(Theme.IconFont, 13f);
-        using var captionFont = new Font("Segoe UI", 9f);
-        using var valueFont = new Font("Segoe UI Semibold", 10f);
-        using var subFont = new Font("Segoe UI", 8f);
-        TextRenderer.DrawText(g, Glyph, iconFont, new Rectangle(14, 0, 28, Height), Theme.Accent,
-            TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-        TextRenderer.DrawText(g, Caption, captionFont, new Rectangle(48, 13, Math.Max(0, Width - 54), 20), Theme.Muted,
+        using var iconFont = new Font(Theme.IconFont, 11f);
+        using var captionFont = new Font("Segoe UI", 8f);
+        using var valueFont = new Font("Segoe UI Semibold", 9.5f);
+        using var subFont = new Font("Segoe UI", 7.5f);
+        var icon = new Rectangle(12, (Height - 32) / 2, 32, 32);
+        using (var iconPath = Theme.Rounded(icon, 9))
+        {
+            using var iconFill = new SolidBrush(Theme.Alpha(Theme.Accent, 24));
+            using var iconBorder = new Pen(Theme.Alpha(Theme.Accent, 46));
+            g.FillPath(iconFill, iconPath);
+            g.DrawPath(iconBorder, iconPath);
+        }
+        TextRenderer.DrawText(g, Glyph, iconFont, icon, Theme.Accent,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        int textX = 54;
+        TextRenderer.DrawText(g, Caption, captionFont, new Rectangle(textX, 7, Math.Max(0, Width - textX - 10), 16), Theme.Muted,
             TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
-        TextRenderer.DrawText(g, Value, valueFont, new Rectangle(48, 38, Math.Max(0, Width - 54), 23), Theme.Text,
+        TextRenderer.DrawText(g, Value, valueFont, new Rectangle(textX, 24, Math.Max(0, Width - textX - 10), 19), Theme.Text,
             TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
         if (Sub != "")
-            TextRenderer.DrawText(g, Sub, subFont, new Rectangle(48, 58, Math.Max(0, Width - 54), 14), Theme.Muted,
+            TextRenderer.DrawText(g, Sub, subFont, new Rectangle(textX, 43, Math.Max(0, Width - textX - 10), 14), Theme.Muted,
                 TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
     }
 }
 
-// One party member: a monogram in the edition's gradient (no game art), the name the game shows, the level, a star when
-// shiny.
+// One party member: the saved icon when available, otherwise a monogram, plus the saved name and level.
 class TeamCard : Control
 {
     public string Nick = "", Level = "";
     public bool Shiny;
+    public int Slot;
     public Image? Icon;   // the Pokemon's icon from the player's own game files (build\game\icons), else the monogram
 
     public TeamCard()
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
-        Size = new Size(142, 132);
-        Margin = new Padding(0, 0, 12, 12);
+        Size = new Size(190, 112);
+        Margin = new Padding(0, 0, 10, 10);
         Font = new Font("Segoe UI Semibold", 10f);
     }
 
@@ -343,10 +352,12 @@ class TeamCard : Control
             using var pen = new Pen(Shiny ? Theme.Mix(Theme.Accent2, Theme.Card, 0.2f) : Theme.Border);
             g.DrawPath(pen, path);
         }
-        var circle = new RectangleF(Width / 2f - 25, 18, 50, 50);
+        using (var caption = new Font("Segoe UI", 7.5f))
+            TextRenderer.DrawText(g, $"PARTY {Slot:00}", caption, new Rectangle(12, 7, Width - 38, 15),
+                Theme.Muted, TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+        var circle = new RectangleF(14, 28, 42, 42);
         if (Icon != null)
         {
-            // a soft glow in the edition's colours behind the icon, the icon a little larger than the circle
             using (var halo = new System.Drawing.Drawing2D.GraphicsPath())
             {
                 halo.AddEllipse(circle.X - 6, circle.Y - 6, circle.Width + 12, circle.Height + 12);
@@ -354,30 +365,36 @@ class TeamCard : Control
                 g.FillPath(hb, halo);
             }
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(Icon, new RectangleF(Width / 2f - 45, 4, 90, 90));   // the icons carry a margin of their own
+            g.DrawImage(Icon, new RectangleF(7, 20, 56, 56));
         }
         else
         {
-            using (var grad = new LinearGradientBrush(circle, Theme.Accent, Theme.Accent2, 45f)) g.FillEllipse(grad, circle);
+            using (var grad = new LinearGradientBrush(circle, Theme.Accent, Theme.Accent2, 45f))
+            {
+                using var badge = Theme.Rounded(circle, 12);
+                g.FillPath(grad, badge);
+            }
             string letter = Nick.Length > 0 ? Nick[..1].ToUpperInvariant() : "?";
-            using var lf = new Font("Segoe UI", 20f, FontStyle.Bold);
+            using var lf = new Font("Segoe UI", 16f, FontStyle.Bold);
             TextRenderer.DrawText(g, letter, lf, Rectangle.Round(circle), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
         if (Shiny)
         {
             using var sf = new Font(Theme.IconFont, 11f);
-            TextRenderer.DrawText(g, "", sf, new Rectangle(Width - 28, 6, 22, 22), Theme.Accent2, TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g, "", sf, new Rectangle(Width - 28, 7, 18, 18), Theme.Accent2, TextFormatFlags.NoPadding);
         }
-        TextRenderer.DrawText(g, Nick, Font, new Rectangle(4, 78, Width - 8, 22), Theme.Text,
-                              TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
-        using var small = new Font("Segoe UI", 9f);
-        TextRenderer.DrawText(g, Level, small, new Rectangle(4, 102, Width - 8, 20), Theme.Muted, TextFormatFlags.HorizontalCenter);
+        TextRenderer.DrawText(g, Nick, Font, new Rectangle(12, 77, Width - 24, 16), Theme.Text,
+                              TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+        using var small = new Font("Segoe UI", 8f);
+        TextRenderer.DrawText(g, Level, small, new Rectangle(12, 94, Width - 24, 12), Theme.Muted,
+                              TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
     }
 }
 
 partial class MainForm
 {
-    readonly Hero hero = new() { Dock = DockStyle.Top, Height = 340 };
+    readonly Hero hero = new() { Dock = DockStyle.Top, Height = 274 };
+    readonly Label homeEdition = Theme.Label("", 8.5f, muted: true, style: FontStyle.Bold);
     readonly Label heroText = Theme.Label("", 10.5f, muted: true);
     readonly Label heroTitle = Theme.Label("", 17f, style: FontStyle.Bold);
     readonly Label heroStatus = Theme.Label("", 9f, style: FontStyle.Bold);
@@ -392,7 +409,7 @@ partial class MainForm
     Control HelpCard()
     {
         var title = Theme.Label("Quick help", 10.5f, style: FontStyle.Bold);
-        title.TextAlign = ContentAlignment.MiddleLeft;
+        title.TextAlign = ContentAlignment.MiddleCenter;
         title.AutoSize = false;
         title.Width = 700;
         var body = Theme.Label(
@@ -448,9 +465,23 @@ partial class MainForm
     Control HomePage()
     {
         var page = new Surface { BackColor = Theme.Back };
-        hero.Height = 320;
+        hero.Height = 274;
         heroText.BackColor = heroTitle.BackColor = heroStatus.BackColor = Color.Transparent;
         heroText.AutoSize = heroTitle.AutoSize = heroStatus.AutoSize = false;
+        var topbar = new Panel { Dock = DockStyle.Top, Height = 38, BackColor = Theme.Back };
+        var crumb = Theme.Label("LAUNCHER  /  HOME", 8.5f, muted: true, style: FontStyle.Bold);
+        crumb.Location = new Point(2, 0);
+        crumb.Height = 26;
+        crumb.TextAlign = ContentAlignment.MiddleLeft;
+        homeEdition.AutoSize = false;
+        homeEdition.Size = new Size(150, 26);
+        homeEdition.TextAlign = ContentAlignment.MiddleCenter;
+        homeEdition.BackColor = Theme.Card;
+        homeEdition.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        homeEdition.Location = new Point(Math.Max(0, topbar.ClientSize.Width - homeEdition.Width), 0);
+        topbar.Controls.Add(crumb);
+        topbar.Controls.Add(homeEdition);
+        topbar.Resize += (_, _) => homeEdition.Left = Math.Max(0, topbar.ClientSize.Width - homeEdition.Width);
         heroPlay.Font = new Font("Segoe UI Semibold", 13f);
         heroPlay.Size = new Size(145, 44);
         heroSetup.Size = new Size(160, 44);
@@ -463,8 +494,8 @@ partial class MainForm
         hero.Controls.AddRange(new Control[] { heroStatus, heroTitle, heroText, heroPlay, heroSetup, heroFolder });
         hero.Resize += (_, _) => PlaceHeroControls();
         foreach (var button in new[] { heroPlay, heroSetup, heroFolder }) button.VisibleChanged += (_, _) => PlaceHeroControls();
-        var body = new Surface { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 16, 0, 20), BackColor = Theme.Back };
-        var facts = new TableLayoutPanel { Dock = DockStyle.Top, Height = 76, ColumnCount = 3, BackColor = Theme.Back };
+        var body = new Surface { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 14, 0, 20), BackColor = Theme.Back };
+        var facts = new TableLayoutPanel { Dock = DockStyle.Top, Height = 66, ColumnCount = 3, BackColor = Theme.Back };
         for (int i = 0; i < 3; i++) facts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
         playedFact.Margin = Padding.Empty;
         facts.Controls.Add(versionFact, 0, 0);
@@ -472,16 +503,17 @@ partial class MainForm
         facts.Controls.Add(playedFact, 2, 0);
         teamTitle.Dock = DockStyle.Top;
         teamTitle.Text = "Your current team";
-        teamTitle.Padding = new Padding(2, 0, 0, 12);
+        teamTitle.Padding = new Padding(2, 0, 0, 10);
         body.Controls.Add(HelpCard());
-        body.Controls.Add(Spacer(16, Theme.Back));
+        body.Controls.Add(Spacer(12, Theme.Back));
         body.Controls.Add(teamRow);
         body.Controls.Add(teamTitle);
-        body.Controls.Add(Spacer(24, Theme.Back));
+        body.Controls.Add(Spacer(20, Theme.Back));
         body.Controls.Add(facts);
-        page.Padding = new Padding(28, 24, 28, 0);
+        page.Padding = new Padding(24, 16, 24, 0);
         page.Controls.Add(body);
         page.Controls.Add(hero);
+        page.Controls.Add(topbar);
         heroPlay.Click += (_, _) => Play();
         heroSetup.Click += (_, _) => Show("Setup");
         heroFolder.Click += (_, _) =>
@@ -497,14 +529,14 @@ partial class MainForm
     {
         int copyWidth = Math.Max(1, Math.Min(430, hero.ClientSize.Width / 2 - 30));
         int x = Theme.Current.Name == "violet" ? hero.ClientSize.Width - copyWidth - 28 : 28;
-        heroStatus.SetBounds(x, 15, copyWidth, 20);
-        heroTitle.SetBounds(x, 118, copyWidth, 66);
-        heroText.SetBounds(x, 192, copyWidth, 44);
+        heroStatus.SetBounds(x, 12, copyWidth, 18);
+        heroTitle.SetBounds(x, 110, copyWidth, 52);
+        heroText.SetBounds(x, 165, copyWidth, 40);
         heroPlay.Width = copyWidth < 350 ? 110 : 145;
         heroFolder.Width = copyWidth < 350 ? 160 : 190;
         foreach (var button in new[] { heroPlay, heroSetup, heroFolder }.Where(b => b.Visible))
         {
-            button.Location = new Point(x, 252);
+            button.Location = new Point(x, 216);
             x += button.Width + 10;
         }
     }
@@ -513,11 +545,11 @@ partial class MainForm
     {
         int n = teamRow.Controls.Count;
         if (n == 0) return;
-        int width = Math.Max(100, (teamRow.ClientSize.Width - 12 * (n - 1)) / n);
+        int width = Math.Max(100, Math.Min(200, (teamRow.ClientSize.Width - 10 * (n - 1)) / n));
         for (int i = 0; i < n; i++)
         {
             teamRow.Controls[i].Width = width;
-            teamRow.Controls[i].Margin = new Padding(0, 0, i == n - 1 ? 0 : 12, 12);
+            teamRow.Controls[i].Margin = new Padding(0, 0, 10, 10);
         }
     }
 
@@ -584,6 +616,7 @@ partial class MainForm
         catch { foreach (var card in team) card.Dispose(); team.Clear(); }
         teamTitle.Text = "Your current team";
         teamTitle.Visible = teamRow.Visible = team.Count > 0;
+        for (int i = 0; i < team.Count; i++) team[i].Slot = i + 1;
         teamRow.Controls.AddRange(team.ToArray());
         LayoutTeam();
         teamRow.ResumeLayout(true);

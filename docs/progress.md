@@ -2,6 +2,15 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Match the Windows and Linux Home screens to the mockup (2026-12-09)
+
+- Added a compact breadcrumb and edition label, tightened the sidebar proportions, shortened the Home hero, and restyled the information cards with inset accent icons on both launchers. Linux now uses matching navigation icons and a bottom-aligned installation card.
+- Restyled the Windows party cards with compact party numbering and bounded widths; Linux party cards use the same compact hierarchy. Both render names, levels, and shiny marks from saved party data, with icons from the selected installation's local game files when available. No sample party entries or mockup roster text were added.
+- Changed: `launcher/Home.cs`, `launcher/MainForm.cs`, `launcher-linux/MainWindow.cs`, `docs/launcher.md`, `docs/launcher-linux.md`, and this entry.
+- Verification: Windows and Linux Release builds succeeded with 0 warnings and 0 errors; all 52 Linux `--self-check` checks passed; a Linux 1280×800 smoke render confirmed the hero crop, header, cards, and pinned sidebar footer; `git diff --check` passed.
+- Limitation: the smoke render used an unbuilt installation with no save data; the appearance with a real team and on a Windows desktop or Steam Deck still needs confirmation.
+- Next: review both launchers with a real installation and save, and adjust only any remaining platform-specific spacing or crop differences.
+
 ## Restore opaque edition-tinted backgrounds and save-backed team lookup (2026-12-08)
 
 - Made Windows page surfaces paint an opaque edition-tinted gradient over their actual BackColor, and changed Linux page gradients from mostly transparent overlays to opaque Violet and Scarlet shades.
