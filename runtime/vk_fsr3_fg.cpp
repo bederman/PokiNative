@@ -212,7 +212,10 @@ bool vk_fsr3_fg_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd,
     dispatch.output = resource(f->out, f->out_format, f->ow, f->oh,
                                VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT,
                                L"FSR3_FG_Output", FFX_RESOURCE_STATE_UNORDERED_ACCESS);
-    dispatch.interpolationRect = {{0, 0}, {f->ow, f->oh}};
+    dispatch.interpolationRect.left = 0;
+    dispatch.interpolationRect.top = 0;
+    dispatch.interpolationRect.width = (int32_t)f->ow;
+    dispatch.interpolationRect.height = (int32_t)f->oh;
     dispatch.opticalFlowScale = {0, 0};
     dispatch.opticalFlowBlockSize = 8;
     dispatch.cameraNear = f->near_z;

@@ -6,7 +6,7 @@ Older entries are preserved in [progress-archive.md](./progress-archive.md). Sea
 
 - Added a new, disabled-by-default Vulkan frame-interpolation wrapper for AMD FSR 3.1.4 using the SDK's vendored `FfxFrameInterpolation` API. It creates the frame-interpolation context, captures the backend context ID, allocates the three SDK shared resources, and records prepare/dispatch calls for depth, motion vectors, current/HUD-less color, camera vectors, timing, reset state, and an interpolated output.
 - Changed: `runtime/vk_fsr3_fg.h`, `runtime/vk_fsr3_fg.cpp`, and this progress entry. No generated C, launcher setting, key, or gameplay path was changed.
-- Verification: fixed the CI syntax error by copying camera vectors into the SDK's C-array fields with `memcpy`. `git diff --check` and `python tools/check_content.py` pass; `python tools/check_compile.py` cannot run locally because Clang is not available on this host.
+- Verification: fixed CI syntax errors by copying camera vectors into the SDK's C-array fields with `memcpy` and assigning the flat `FfxRect2D` members individually. `git diff --check` and `python tools/check_content.py` pass; `python tools/check_compile.py` cannot run locally because Clang is not available on this host.
 - Limitation: this is API groundwork only. It is not integrated into rendering or presentation pacing and will not generate frames in any build; the optical-flow resource is intentionally left inactive, and native Windows/Linux compilation plus real gameplay are still required.
 - Next: integrate the wrapper behind an opt-in setting, add a presentation-safe output/pacing path, derive HUD-less and camera inputs from the existing scene pipeline, then compile and test with Vulkan validation.
 
