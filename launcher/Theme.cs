@@ -394,7 +394,7 @@ class Field : Panel
 // Buffered containers keep a page's paint and layout changes in one surface during scrolling and navigation.
 class Surface : Panel
 {
-    public bool Glow { get; set; } = true;
+    public bool Glow { get; set; }
 
     public Surface()
     {

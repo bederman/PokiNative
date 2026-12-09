@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Match page backgrounds to Home (2026-12-09)
+
+- Removed the default accent glow from Windows page surfaces and replaced the Linux page-wide gradient with the same solid edition base colour used by Home. Violet and Scarlet retain their respective base colours.
+- Changed: `launcher/Theme.cs`, `launcher-linux/MainWindow.cs`, `docs/launcher.md`, `docs/launcher-linux.md`, and this entry.
+- Verification: Windows and Linux Release builds succeeded with 0 warnings and 0 errors; all 52 Linux launcher self-checks passed; `git diff --check` passed.
+- Limitation: native-display visual rendering has not been checked.
+- Next: run both launcher builds and Linux self-checks, then visually confirm page backgrounds on native Windows and Linux.
+
 ## Improve sidebar version readability (2026-12-09)
 
 - Increased and lowered the Windows sidebar version label, and gave it a fixed, ellipsis-aware area so it remains readable without overflowing the sidebar.

@@ -74,14 +74,7 @@ sealed class MainWindow : Window
     string CardBackground => Scarlet() ? "#281116" : "#211B30";
     string CardRaised => Scarlet() ? "#33141A" : "#282139";
     string MutedText => Scarlet() ? "#B4A1A1" : "#A7A0B7";
-    IBrush PageSurface => new LinearGradientBrush
-    {
-        StartPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
-        EndPoint = new RelativePoint(.35, 1, RelativeUnit.Relative),
-        GradientStops = Scarlet()
-            ? new GradientStops { new(Color.Parse("#FF351115"), 0), new(Color.Parse("#FF17090C"), 1) }
-            : new GradientStops { new(Color.Parse("#FF21192D"), 0), new(Color.Parse("#FF100E19"), 1) },
-    };
+    IBrush PageSurface => Brush.Parse(Scarlet() ? "#FF17090C" : "#FF100E19");
 
     static TextBlock Text(string text, double size = 15, string color = "#F0ECFF") => new()
     {
