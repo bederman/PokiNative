@@ -2,14 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
-## Trace FSR 3 first dispatch (2026-12-09)
+## Trace FSR 3 first image clear (2026-12-09)
 
-- The five supplied logs show that four FSR 3 runs complete context creation and resource setup, then stop after `dispatch begin` without a dispatch-return marker. The `.4` log is a shader-census run. Render/output dimensions are equal in all four FSR 3 runs (two 1920×1080 and two 2560×1440), so none tests upscaling.
-- Added bounded Vulkan backend markers around the first 96 queued GPU jobs, including job index, type, label and return, to distinguish a dispatch setup failure from a specific command-recording failure on the next run.
-- Changed: `runtime/third_party/fsr3/src/backends/vk/ffx_vk.cpp` and this entry.
-- Verification: `git diff --check` passed. `tools/check_compile.py` could not run because Clang is not available on this host.
-- Limitation: the logs do not include a crash dump or faulting host instruction; the dispatch failure location remains unconfirmed.
-- Next: rebuild and run FSR 3 again, then share the final `[fsr3] backend:` lines. For an upscale test, use render dimensions below the output/window dimensions.
+- The five supplied logs show four FSR 3 runs complete context creation and resource setup. GPU jobs 0–10 return successfully; all four stop at the start of job 11, `Clear Reconstructed Previous Nearest Depth`. The corresponding FSR resource is `R32_UINT`, but the Vulkan backend passed its clear value through the float member of `VkClearColorValue`.
+- Integer-format clears now populate the matching signed/unsigned union member. Added bounded markers around this specific image's barrier and clear command so another run can show whether the crash occurs in barrier recording or `vkCmdClearColorImage`. The `.4` log is a shader-census run. The other four runs use equal render/output dimensions, so none tests upscaling.
+- Changed: `runtime/third_party/fsr3/src/backends/vk/ffx_vk.cpp`, `THIRD_PARTY_NOTICES.md`, and this entry.
+- Verification: `git diff --check` passed. `tools/check_compile.py` could not run because Clang is not available on this host; no game run is available here.
+- Limitation: the logs do not include a crash dump or faulting host instruction, so the clear-value correction is not yet confirmed to resolve the crash.
+- Next: rebuild the Windows runtime and test FSR 3; if it still crashes, share the final `[fsr3] backend:` lines, especially the new `clear image` markers. For an upscale test, use render dimensions below the output/window dimensions.
 
 ## Align FSR 3 Vulkan effect contexts (2026-12-09)
 

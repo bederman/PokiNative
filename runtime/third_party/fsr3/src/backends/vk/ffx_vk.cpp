@@ -4220,10 +4220,11 @@ static FfxErrorCode executeGpuJobTimestamp(BackendContext_VK* backendContext, Ff
     return FFX_OK;
 }
 
-static FfxErrorCode executeGpuJobClearFloat(BackendContext_VK* backendContext, FfxGpuJobDescription* job, VkCommandBuffer vkCommandBuffer)
+static FfxErrorCode executeGpuJobClearFloat(BackendContext_VK* backendContext, FfxGpuJobDescription* job, VkCommandBuffer vkCommandBuffer, bool trace)
 {
     uint32_t idx = job->clearJobDescriptor.target.internalIndex;
     BackendContext_VK::Resource ffxResource = backendContext->pResources[idx];
+    const bool traceClear = trace && wcscmp(job->jobLabel, L"Clear Reconstructed Previous Nearest Depth") == 0;
 
     if (ffxResource.resourceDescription.type == FFX_RESOURCE_TYPE_BUFFER)
     {
@@ -4236,17 +4237,36 @@ static FfxErrorCode executeGpuJobClearFloat(BackendContext_VK* backendContext, F
     }
     else
     {
+        if (traceClear)
+            ffxBackendLog("clear image barrier begin (format %u)", (unsigned)ffxResource.resourceDescription.format);
         addBarrier(backendContext, &job->clearJobDescriptor.target, FFX_RESOURCE_STATE_COPY_DEST);
         flushBarriers(backendContext, vkCommandBuffer);
+        if (traceClear)
+            ffxBackendLog("clear image barrier returned");
 
         VkImage vkResource = ffxResource.imageResource;
 
         VkClearColorValue clearColorValue = {};
-
-        clearColorValue.float32[0] = job->clearJobDescriptor.color[0];
-        clearColorValue.float32[1] = job->clearJobDescriptor.color[1];
-        clearColorValue.float32[2] = job->clearJobDescriptor.color[2];
-        clearColorValue.float32[3] = job->clearJobDescriptor.color[3];
+        switch (ffxResource.resourceDescription.format)
+        {
+        case FFX_SURFACE_FORMAT_R8_UINT:
+        case FFX_SURFACE_FORMAT_R16_UINT:
+        case FFX_SURFACE_FORMAT_R32_UINT:
+        case FFX_SURFACE_FORMAT_R8G8_UINT:
+        case FFX_SURFACE_FORMAT_R16G16_UINT:
+        case FFX_SURFACE_FORMAT_R32G32B32A32_UINT:
+            for (uint32_t i = 0; i < 4; ++i)
+                clearColorValue.uint32[i] = static_cast<uint32_t>(job->clearJobDescriptor.color[i]);
+            break;
+        case FFX_SURFACE_FORMAT_R16G16_SINT:
+            for (uint32_t i = 0; i < 4; ++i)
+                clearColorValue.int32[i] = static_cast<int32_t>(job->clearJobDescriptor.color[i]);
+            break;
+        default:
+            for (uint32_t i = 0; i < 4; ++i)
+                clearColorValue.float32[i] = job->clearJobDescriptor.color[i];
+            break;
+        }
 
         VkImageSubresourceRange range;
         range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
@@ -4258,7 +4278,11 @@ static FfxErrorCode executeGpuJobClearFloat(BackendContext_VK* backendContext, F
         else
             range.layerCount = ffxResource.resourceDescription.depth;  // in that case depth is the number of layers
         
+        if (traceClear)
+            ffxBackendLog("clear image command begin");
         backendContext->vkFunctionTable.vkCmdClearColorImage(vkCommandBuffer, vkResource, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clearColorValue, 1, &range);
+        if (traceClear)
+            ffxBackendLog("clear image command returned");
     }
 
     return FFX_OK;
@@ -4299,7 +4323,7 @@ FfxErrorCode ExecuteGpuJobsVK(FfxInterface* backendInterface, FfxCommandList com
         {
         case FFX_GPU_JOB_CLEAR_FLOAT:
         {
-            errorCode = executeGpuJobClearFloat(backendContext, gpuJob, vkCommandBuffer);
+            errorCode = executeGpuJobClearFloat(backendContext, gpuJob, vkCommandBuffer, traceJob);
             break;
         }
         case FFX_GPU_JOB_COPY:
