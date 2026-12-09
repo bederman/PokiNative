@@ -188,10 +188,10 @@ bool vk_fsr3_fg_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd,
     prepare.dilatedDepth = shared_dilated_depth;
     prepare.dilatedMotionVectors = shared_dilated_motion_vectors;
     prepare.reconstructedPrevDepth = shared_reconstructed_prev_depth;
-    prepare.cameraPosition = {f->camera_position[0], f->camera_position[1], f->camera_position[2]};
-    prepare.cameraUp = {f->camera_up[0], f->camera_up[1], f->camera_up[2]};
-    prepare.cameraRight = {f->camera_right[0], f->camera_right[1], f->camera_right[2]};
-    prepare.cameraForward = {f->camera_forward[0], f->camera_forward[1], f->camera_forward[2]};
+    memcpy(prepare.cameraPosition, f->camera_position, sizeof prepare.cameraPosition);
+    memcpy(prepare.cameraUp, f->camera_up, sizeof prepare.cameraUp);
+    memcpy(prepare.cameraRight, f->camera_right, sizeof prepare.cameraRight);
+    memcpy(prepare.cameraForward, f->camera_forward, sizeof prepare.cameraForward);
 
     FfxErrorCode e = ffxFrameInterpolationPrepare(&ctx, &prepare);
     if (e != FFX_OK) {
