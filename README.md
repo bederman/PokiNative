@@ -16,9 +16,7 @@
 ---
 
 > [!IMPORTANT]
-> **This repository contains no game files and never will.** You need your own legally obtained copy of the game and the keys of your own console. Instructions for obtaining them will not be provided.
->
-> Everything is built from your files, on your PC, for your own use. Do not share it.
+> **DO NOT USE FSR3!** It is not fully implemented yet, we are working on it to add framegen for non RTX 40 and 50 series owners (RTX 30 series and before,RDNA 1/2/3/4)
 
 > [!IMPORTANT]
 > **if you want to use framegen DLSS Frame Generation in PokiNative requires an RTX 40-series or newer GPU. RTX 50-series is required for 3×/4× modes.**
@@ -31,7 +29,9 @@
 > **If the game crashes, try the two independent Compatibility switches in Settings.** The original mode changes GPU submission timing; **Keep hot memory active** sets `hot_cool = 0` and can be turned off again. On supported desktop PCs, enabling Resizable BAR may also improve performance; see the [launcher guide](docs/launcher.md#die-tabs) for the general UEFI/BIOS steps. Results vary by system.
 
 > [!IMPORTANT]
-> **DO NOT USE FSR3!** It is not fully implemented yet, we are working on it to add framegen for non RTX 40 and 50 series owners (RTX 30 series and before,RDNA 1/2/3/4)
+> **This repository contains no game files and never will.** You need your own legally obtained copy of the game and the keys of your own console. Instructions for obtaining them will not be provided.
+>
+> Everything is built from your files, on your PC, for your own use. Do not share it.
 
 ## What is PokiNative?
 
