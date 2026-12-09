@@ -34,7 +34,8 @@ static class Theme
     public static Palette Current = NeutralPalette;
     public static Color Back = NeutralPalette.Back, Panel = NeutralPalette.Panel, Card = NeutralPalette.Card,
                         Field = NeutralPalette.Fields.Field, Border = NeutralPalette.Fields.Border, Text = NeutralPalette.Text,
-                        Muted = NeutralPalette.Muted, Accent = NeutralPalette.Accent, Accent2 = NeutralPalette.Accent2;
+                        Muted = NeutralPalette.Muted, Accent = NeutralPalette.Accent, Accent2 = NeutralPalette.Accent2,
+                        Glow = NeutralPalette.Glow;
     public static readonly Color Error = Color.FromArgb(255, 120, 120);
     public static readonly Color Good = Color.FromArgb(74, 222, 128);
     public static readonly Color Violet = VioletPalette.Accent;
@@ -65,8 +66,8 @@ static class Theme
         }
         Walk(root);
         Current = p;
-        (Back, Panel, Card, Field, Border, Text, Muted, Accent, Accent2) =
-            (p.Back, p.Panel, p.Card, p.Fields.Field, p.Fields.Border, p.Text, p.Muted, p.Accent, p.Accent2);
+        (Back, Panel, Card, Field, Border, Text, Muted, Accent, Accent2, Glow) =
+            (p.Back, p.Panel, p.Card, p.Fields.Field, p.Fields.Border, p.Text, p.Muted, p.Accent, p.Accent2, p.Glow);
         root.Invalidate(true);
     }
 

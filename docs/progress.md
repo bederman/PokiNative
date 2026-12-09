@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Fix Windows launcher gradient palette compile error (2026-12-08)
+
+- Added the missing shared `Theme.Glow` color and update it whenever the launcher switches palettes, allowing the Windows page surface gradient to compile and follow the selected game edition.
+- Changed: `launcher/Theme.cs` and this entry.
+- Verification: `dotnet build launcher/KarPurLauncher.csproj -c Release -p:EnableWindowsTargeting=true` succeeded with 0 warnings and 0 errors; `git diff --check` passed. The Windows release launcher was not packaged.
+- Limitation: the release packaging command still needs to be rerun on Windows to confirm the reported CI path.
+- Next: run `python tools/make_launcher.py` on Windows and confirm `dotnet publish` succeeds.
+
 ## Apply the mockup visual style across launcher pages (2026-12-08)
 
 - Applied the mockup's dark edition-aware surfaces, subtle gradients, rounded bordered cards, soft-accent primary buttons, input styling, and stronger page headings to the existing Windows and Linux launcher pages. Existing page content, settings, save actions, game setup flows, navigation, and platform-specific controls remain in place.
