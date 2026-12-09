@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Start FSR 3 frame-generation runtime work (2026-12-09)
+
+- Added a new, disabled-by-default Vulkan frame-interpolation wrapper for AMD FSR 3.1.4 using the SDK's vendored `FfxFrameInterpolation` API. It creates the frame-interpolation context, captures the backend context ID, allocates the three SDK shared resources, and records prepare/dispatch calls for depth, motion vectors, current/HUD-less color, camera vectors, timing, reset state, and an interpolated output.
+- Changed: `runtime/vk_fsr3_fg.h`, `runtime/vk_fsr3_fg.cpp`, and this progress entry. No generated C, launcher setting, key, or gameplay path was changed.
+- Verification: `git diff --check` and `python tools/check_content.py` passed. `python tools/check_compile.py` could not run because Clang is not available on this host.
+- Limitation: this is API groundwork only. It is not integrated into rendering or presentation pacing and will not generate frames in any build; the optical-flow resource is intentionally left inactive, and native Windows/Linux compilation plus real gameplay are still required.
+- Next: integrate the wrapper behind an opt-in setting, add a presentation-safe output/pacing path, derive HUD-less and camera inputs from the existing scene pipeline, then compile and test with Vulkan validation.
+
 ## Supply FSR 3 shared textures (2026-12-09)
 
 - The three supplied logs reach GPU job 11, where the target resolves to resource index 0 with type 0 (`BUFFER`), then the frame stalls. The FSR 3 dispatch had left its required `dilatedDepth`, `dilatedMotionVectors`, and `reconstructedPrevNearestDepth` resources zero-initialized, so registration mapped the reconstructed-depth clear to the backend's null-resource slot.
