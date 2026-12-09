@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Improve sidebar version readability (2026-12-09)
+
+- Increased the Windows sidebar version label size and gave it a fixed, ellipsis-aware area so it remains readable without overflowing the sidebar.
+- Changed: `launcher/MainForm.cs` and this entry.
+- Verification: Windows Release build succeeded with 0 warnings and 0 errors; `git diff --check` passed.
+- Limitation: no native-display visual check was run.
+- Next: review the Windows sidebar at the standard launcher size.
+
 ## Refine Home background and banner (2026-12-09)
 
 - Removed the Violet Home background glow and Linux background gradient to match the solid `#100E19` reference while retaining the Scarlet edition's dark red base. Rounded the full banner on both launchers and removed party-number labels from saved team cards.
