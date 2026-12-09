@@ -4244,6 +4244,13 @@ static FfxErrorCode executeGpuJobClearFloat(BackendContext_VK* backendContext, F
 
     if (ffxResource.resourceDescription.type == FFX_RESOURCE_TYPE_BUFFER)
     {
+        if (ffxResource.bufferResource == VK_NULL_HANDLE)
+        {
+            if (traceClear)
+                ffxBackendLog("clear buffer rejected (null resource handle)");
+            return FFX_ERROR_BACKEND_API_ERROR;
+        }
+
         addBarrier(backendContext, &job->clearJobDescriptor.target, FFX_RESOURCE_STATE_COPY_DEST);
         flushBarriers(backendContext, vkCommandBuffer);
 
@@ -4253,6 +4260,13 @@ static FfxErrorCode executeGpuJobClearFloat(BackendContext_VK* backendContext, F
     }
     else
     {
+        if (ffxResource.imageResource == VK_NULL_HANDLE)
+        {
+            if (traceClear)
+                ffxBackendLog("clear image rejected (null resource handle)");
+            return FFX_ERROR_BACKEND_API_ERROR;
+        }
+
         if (traceClear)
             ffxBackendLog("clear image barrier begin (format %u)", (unsigned)ffxResource.resourceDescription.format);
         addBarrier(backendContext, &job->clearJobDescriptor.target, FFX_RESOURCE_STATE_COPY_DEST);

@@ -2,6 +2,15 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Supply FSR 3 shared textures (2026-12-09)
+
+- The three supplied logs reach GPU job 11, where the target resolves to resource index 0 with type 0 (`BUFFER`), then the frame stalls. The FSR 3 dispatch had left its required `dilatedDepth`, `dilatedMotionVectors`, and `reconstructedPrevNearestDepth` resources zero-initialized, so registration mapped the reconstructed-depth clear to the backend's null-resource slot.
+- The runtime now obtains FSR 3's shared-resource descriptions, creates all three textures through the Vulkan backend, retains their `FfxResource` handles, and supplies them on every dispatch. The backend rejects null buffer/image clear targets instead of recording Vulkan commands with null handles.
+- Changed: `runtime/vk_fsr3.cpp`, `runtime/third_party/fsr3/src/backends/vk/ffx_vk.cpp`, `THIRD_PARTY_NOTICES.md`, and this entry.
+- Verification: `git diff --check` and `python tools/check_content.py` passed. `python tools/check_compile.py` could not run because Clang is not available on this host; no game run is available in this checkout.
+- Limitation: the repair still needs a Windows rebuild and in-game FSR 3 run; the supplied logs use equal 1920×1080 render/output sizes and do not test upscaling.
+- Next: rebuild the Windows runtime and retry FSR 3; confirm all three `shared resource ready` messages and that GPU job 11 reaches the image barrier and clear-command return markers.
+
 ## Trace repeated FSR 3 depth-clear stop (2026-12-09)
 
 - Three supplied FSR 3 runs complete context and resource setup, then stop after beginning GPU job 11, `Clear Reconstructed Previous Nearest Depth`. They do not reach the existing image-barrier or clear-command markers. The fourth log is a shader-census run, not an FSR 3 attempt. All three FSR runs use matching 1920×1080 render and output sizes, so they do not test upscaling.

@@ -36,6 +36,10 @@ static FfxCreateBackendContextFunc create_backend_context;
 static FfxGetDeviceCapabilitiesFunc get_device_capabilities;
 static FfxCreateResourceFunc create_resource;
 static FfxCreatePipelineFunc create_pipeline;
+static FfxUInt32 backend_context_id;
+static FfxResource shared_dilated_depth;
+static FfxResource shared_dilated_motion_vectors;
+static FfxResource shared_reconstructed_prev_nearest_depth;
 
 static void narrow_name(char *out, size_t cap, const wchar_t *in) {
     size_t i = 0;
@@ -48,6 +52,8 @@ static FfxErrorCode trace_create_backend_context(FfxInterface *interface, FfxEff
                                                   FfxEffectBindlessConfig *config, FfxUInt32 *context_id) {
     if (trace_context_creation) LOG("[fsr3] backend context create begin\n");
     FfxErrorCode e = create_backend_context(interface, effect, config, context_id);
+    if (e == FFX_OK)
+        backend_context_id = *context_id;
     if (trace_context_creation) LOG("[fsr3] backend context create returned: %d\n", (int)e);
     return e;
 }
@@ -91,7 +97,8 @@ static bool trace_backend_callbacks(void) {
     get_device_capabilities = backend.fpGetDeviceCapabilities;
     create_resource = backend.fpCreateResource;
     create_pipeline = backend.fpCreatePipeline;
-    if (!create_backend_context || !get_device_capabilities || !create_resource || !create_pipeline) {
+    if (!create_backend_context || !get_device_capabilities || !create_resource || !create_pipeline ||
+        !backend.fpGetResource) {
         LOG("[fsr3] Vulkan backend interface is missing a context, capabilities, resource, or pipeline callback\n");
         return false;
     }
@@ -99,6 +106,45 @@ static bool trace_backend_callbacks(void) {
     backend.fpGetDeviceCapabilities = trace_get_device_capabilities;
     backend.fpCreateResource = trace_create_resource;
     backend.fpCreatePipeline = trace_create_pipeline;
+    return true;
+}
+
+static bool create_shared_resources(void) {
+    FfxFsr3UpscalerSharedResourceDescriptions descriptions = {};
+    FfxErrorCode e = ffxFsr3UpscalerGetSharedResourceDescriptions(&ctx, &descriptions);
+    if (e != FFX_OK) {
+        LOG("[fsr3] shared resource description query failed: %d\n", (int)e);
+        return false;
+    }
+
+    struct SharedResource {
+        const FfxCreateResourceDescription *description;
+        FfxResource *resource;
+        const char *name;
+    };
+    const SharedResource resources[] = {
+        {&descriptions.dilatedDepth, &shared_dilated_depth, "dilated depth"},
+        {&descriptions.dilatedMotionVectors, &shared_dilated_motion_vectors, "dilated motion vectors"},
+        {&descriptions.reconstructedPrevNearestDepth, &shared_reconstructed_prev_nearest_depth,
+         "reconstructed previous nearest depth"},
+    };
+
+    for (const SharedResource &shared : resources) {
+        FfxResourceInternal internal = {};
+        e = backend.fpCreateResource(&backend, shared.description, backend_context_id, &internal);
+        if (e != FFX_OK) {
+            LOG("[fsr3] shared resource creation failed (%s): %d\n", shared.name, (int)e);
+            return false;
+        }
+
+        *shared.resource = backend.fpGetResource(&backend, internal);
+        if (!shared.resource->resource) {
+            LOG("[fsr3] shared resource has a null Vulkan image (%s)\n", shared.name);
+            return false;
+        }
+        LOG("[fsr3] shared resource ready: %s\n", shared.name);
+    }
+
     return true;
 }
 
@@ -146,6 +192,10 @@ void vk_fsr3_destroy(VkDevice dev) {
     memset(&backend, 0, sizeof backend);
     cur_w = cur_h = cur_ow = cur_oh = 0;
     failed = false;
+    backend_context_id = 0;
+    memset(&shared_dilated_depth, 0, sizeof(shared_dilated_depth));
+    memset(&shared_dilated_motion_vectors, 0, sizeof(shared_dilated_motion_vectors));
+    memset(&shared_reconstructed_prev_nearest_depth, 0, sizeof(shared_reconstructed_prev_nearest_depth));
 }
 
 void vk_fsr3_jitter(uint32_t index, uint32_t render_w, uint32_t out_w, float *jx, float *jy) {
@@ -207,7 +257,14 @@ bool vk_fsr3_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd, co
             LOG("[fsr3] context creation failed: %d\n", (int)e);
             return false;
         }
-        have = true, failed = false;
+        have = true;
+        if (!create_shared_resources()) {
+            vk_fsr3_destroy(dev);
+            cur_w = f->w, cur_h = f->h, cur_ow = f->ow, cur_oh = f->oh;
+            failed = true;
+            return false;
+        }
+        failed = false;
         LOG("[fsr3] context %ux%u -> %ux%u (FSR %d.%d.%d)\n", f->w, f->h, f->ow, f->oh,
             FFX_FSR3UPSCALER_VERSION_MAJOR, FFX_FSR3UPSCALER_VERSION_MINOR,
             FFX_FSR3UPSCALER_VERSION_PATCH);
@@ -228,6 +285,9 @@ bool vk_fsr3_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd, co
     d.output = resource(f->out, f->out_format, f->ow, f->oh,
                         VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT, L"FSR3_OutputUpscaledColor",
                         FFX_RESOURCE_STATE_UNORDERED_ACCESS);
+    d.dilatedDepth = shared_dilated_depth;
+    d.dilatedMotionVectors = shared_dilated_motion_vectors;
+    d.reconstructedPrevNearestDepth = shared_reconstructed_prev_nearest_depth;
     d.jitterOffset = {f->jx, f->jy};
     d.motionVectorScale = {1, 1};
     d.renderSize = {f->w, f->h};
