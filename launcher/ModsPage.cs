@@ -99,7 +99,7 @@ partial class MainForm
 
     Control ModsPage()
     {
-        var page = new Panel { BackColor = Theme.Back };
+        var page = new Surface { BackColor = Theme.Back };
         var actions = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, BackColor = Theme.Card };
         actions.Controls.AddRange(new Control[] { addModFolder, addModZip, openMods });
         var how = Theme.Label("Experimental: only a few mods have been tried so far. A mod can make the game crash or behave " +

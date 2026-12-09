@@ -398,10 +398,15 @@ partial class MainForm : Form
 
     static Control Header(string title, string subtitle)
     {
-        var p = new Panel { Dock = DockStyle.Top, Height = 86, BackColor = Theme.Back };
-        var t = Theme.Label(title, 22f, style: FontStyle.Bold);
-        var s = Theme.Label(subtitle, 9.5f, muted: true);
-        s.Location = new Point(3, 50);
+        var p = new Surface { Dock = DockStyle.Top, Height = 108, BackColor = Theme.Back };
+        var kicker = Theme.Label(title.ToUpperInvariant(), 9f, style: FontStyle.Bold);
+        kicker.ForeColor = Theme.Accent2;
+        kicker.Location = new Point(2, 2);
+        var t = Theme.Label(title, 27f, style: FontStyle.Bold);
+        t.Location = new Point(0, 22);
+        var s = Theme.Label(subtitle, 10f, muted: true);
+        s.Location = new Point(3, 68);
+        p.Controls.Add(kicker);
         p.Controls.Add(t);
         p.Controls.Add(s);
         return p;
@@ -957,7 +962,7 @@ partial class MainForm : Form
 
     Control UpdatePage()
     {
-        var page = new Panel { BackColor = Theme.Back };
+        var page = new Surface { BackColor = Theme.Back };
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Theme.Card };
         var installed = Theme.Label($"Installed: version {Program.DisplayVersion}", 11f);
         installed.Margin = new Padding(0, 0, 0, 14);
@@ -1003,7 +1008,7 @@ partial class MainForm : Form
 
     Control FeedbackPage()
     {
-        var page = new Panel { BackColor = Theme.Back };
+        var page = new Surface { BackColor = Theme.Back };
         Fill(fbGame, Games);
         Fill(fbUpdate, YesNo);
         Fill(fbDlc, YesNo);

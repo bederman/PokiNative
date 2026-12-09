@@ -37,6 +37,7 @@ sealed class MainWindow : Window
     readonly List<Control> packFields = [];
     readonly Canvas padLayer = new() { IsHitTestVisible = false };
     readonly Border sidebarSurface = new();
+    readonly Grid root = new();
     // The ring that marks the control the pad (or the keyboard) is on: keyboard focus alone is invisible on the
     // page's custom-styled controls, so pad users could not see which row the stick had reached (the Windows
     // launcher draws a ring on every selectable control). An overlay over the content column, placed from the
@@ -46,7 +47,7 @@ sealed class MainWindow : Window
     Control? padCursorTarget;
     readonly Dictionary<string, TextBox> inputs = [];
     readonly Image sidebarLogo = new() { Height = 78, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left };
-    readonly TextBlock brandTitle = Text("PokiNative", 25);
+    readonly TextBlock brandTitle = Text("PokiNative", 17);
     readonly Button cancel = new() { Content = "Cancel", IsVisible = false };
     CancellationTokenSource? buildCancellation;
     readonly DispatcherTimer padTimer = new() { Interval = TimeSpan.FromMilliseconds(30) };
@@ -66,29 +67,85 @@ sealed class MainWindow : Window
 
     string Accent => Scarlet() ? "#FF806F" : "#B49AFF";
     string AccentBright => Scarlet() ? "#FFC0B5" : "#D3C4FF";
-    string PageBackground => Scarlet() ? "#17090C" : "#100E19";
     string SidebarBackground => Scarlet() ? "#1D0B10" : "#15121F";
     string CardBackground => Scarlet() ? "#281116" : "#211B30";
     string CardRaised => Scarlet() ? "#33141A" : "#282139";
     string MutedText => Scarlet() ? "#B4A1A1" : "#A7A0B7";
+    IBrush PageSurface => new LinearGradientBrush
+    {
+        StartPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
+        EndPoint = new RelativePoint(.35, 1, RelativeUnit.Relative),
+        GradientStops = Scarlet()
+            ? new GradientStops { new(Color.Parse("#281B0B10"), 0), new(Color.Parse("#1717090C"), 1) }
+            : new GradientStops { new(Color.Parse("#28181222"), 0), new(Color.Parse("#17100E19"), 1) },
+    };
 
     static TextBlock Text(string text, double size = 15, string color = "#F0ECFF") => new()
     {
         Text = text, FontSize = size, Foreground = Brush.Parse(color), TextWrapping = TextWrapping.Wrap,
     };
     static StackPanel Stack(params Control[] controls) => new StackPanel { Spacing = 12 }.With(controls);
-    Border Card(Control child, string? background = null) => new()
+    IBrush CardSurface => new LinearGradientBrush
     {
-        Background = Brush.Parse(background ?? CardBackground), BorderBrush = Brush.Parse(Scarlet() ? "#412127" : "#302A40"),
-        BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(18), Child = child,
+        StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+        EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+        GradientStops = new GradientStops
+        {
+            new(Color.Parse(Scarlet() ? "#F033161D" : "#EB221D30"), 0),
+            new(Color.Parse(Scarlet() ? "#F01F0D11" : "#EB181522"), 1),
+        },
     };
+    Border Card(Control child, string? background = null)
+    {
+        if (child is StackPanel stack && stack.Children.FirstOrDefault() is TextBlock heading &&
+            heading.FontSize is >= 14 and <= 22)
+        {
+            heading.FontSize = 13;
+            heading.FontWeight = FontWeight.SemiBold;
+        }
+        return new Border
+        {
+            Child = child, Background = background == null ? CardSurface : Brush.Parse(background),
+            BorderBrush = Brush.Parse(Scarlet() ? "#1AFFB8AB" : "#17E0D6FF"),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(15), Padding = new Thickness(17),
+        };
+    }
+    void StyleInput(TextBox input)
+    {
+        input.Background = Brush.Parse(Scarlet() ? "#28150D11" : "#28110E19");
+        input.Foreground = Brush.Parse("#DED7E6");
+        input.BorderBrush = Brush.Parse(Scarlet() ? "#1AFFB8AB" : "#17E0D6FF");
+        input.BorderThickness = new Thickness(1);
+        input.Padding = new Thickness(10, 8);
+        input.FontSize = 12;
+    }
+    void StyleOption(CheckBox option)
+    {
+        option.Foreground = Brush.Parse("#E6DFEC");
+        option.FontSize = 12;
+    }
+    ComboBox ChoiceBox(IEnumerable<string> items, string? selected = null)
+    {
+        string[] options = items.ToArray();
+        var choice = new ComboBox
+        {
+            ItemsSource = options, SelectedItem = MatchChoice(options, selected) ?? options.FirstOrDefault(),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Background = Brush.Parse(Scarlet() ? "#28150D11" : "#28110E19"),
+            Foreground = Brush.Parse("#DED7E6"),
+            BorderBrush = Brush.Parse(Scarlet() ? "#1AFFB8AB" : "#17E0D6FF"),
+            BorderThickness = new Thickness(1), FontSize = 12,
+        };
+        return choice;
+    }
     static Bitmap Art(string name) => new(AssetLoader.Open(new Uri("avares://KarPur-Launcher-Linux/Assets/" + name)));
     Button Action(string title, Func<Task> action, bool primary = false)
     {
-        var button = new Button { Content = title, Padding = new Thickness(18, 11), CornerRadius = new CornerRadius(10),
-            Background = Brush.Parse(primary ? Accent : CardRaised), Foreground = Brush.Parse(primary ? "#241922" : "#F5F2FF"),
-            BorderBrush = Brush.Parse(primary ? Accent : (Scarlet() ? "#563038" : "#3A324D")),
-            BorderThickness = new Thickness(1), FontSize = 13, FontWeight = FontWeight.SemiBold,
+        var button = new Button { Content = title, Padding = new Thickness(15, 10), CornerRadius = new CornerRadius(10),
+            Background = Brush.Parse(primary ? (Scarlet() ? "#FFD0C3" : "#D5C2FF") : (Scarlet() ? "#9C311117" : "#7520172D")),
+            Foreground = Brush.Parse(primary ? (Scarlet() ? "#3B1A18" : "#251A39") : "#F4EDFF"),
+            BorderBrush = Brush.Parse(primary ? (Scarlet() ? "#FFD0C3" : "#D5C2FF") : (Scarlet() ? "#1AFFB8AB" : "#17E0D6FF")),
+            BorderThickness = new Thickness(1), FontSize = 12, FontWeight = FontWeight.SemiBold, MinHeight = 39,
             HorizontalContentAlignment = HorizontalAlignment.Center };
         operations.Add(button);
         button.IsEnabled = !busy;
@@ -103,13 +160,13 @@ sealed class MainWindow : Window
         Title = "PokiNative Launcher";
         Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://KarPur-Launcher-Linux/Assets/icon-" + (Scarlet() ? "scarlet" : "violet") + ".png")));
         Width = 1280; Height = 800; MinWidth = 780; MinHeight = 650;
-        Background = Brush.Parse(PageBackground);
+        Background = PageSurface;
         status.MaxHeight = 52;
         FontFamily = new FontFamily("DejaVu Sans, sans-serif");
-        var sidebar = new StackPanel { Spacing = 10, Margin = new Thickness(22, 30), Width = 194 };
+        var sidebar = new StackPanel { Spacing = 8, Margin = new Thickness(18, 27), Width = 194 };
         sidebarLogo.Source = Art("icon-" + (Scarlet() ? "scarlet" : "violet") + ".png");
-        sidebarLogo.Width = 48; sidebarLogo.Height = 48;
-        var brand = new Grid { ColumnDefinitions = new ColumnDefinitions("54,*"), ColumnSpacing = 4 };
+        sidebarLogo.Width = 42; sidebarLogo.Height = 42;
+        var brand = new Grid { ColumnDefinitions = new ColumnDefinitions("48,*"), ColumnSpacing = 4 };
         brand.Children.Add(sidebarLogo);
         brandTitle.Foreground = Brush.Parse(AccentBright);
         var brandText = Stack(brandTitle,
@@ -124,7 +181,9 @@ sealed class MainWindow : Window
         {
             int index = navigation.Count;
             var button = new Button { Content = title, HorizontalAlignment = HorizontalAlignment.Stretch,
-                Padding = new Thickness(16, 13), Background = Brushes.Transparent, CornerRadius = new CornerRadius(9) };
+                Padding = new Thickness(13, 11), Background = Brushes.Transparent, Foreground = Brush.Parse(MutedText),
+                BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, CornerRadius = new CornerRadius(11),
+                FontSize = 13 };
             navigationPages.Add(render);
             button.Click += (_, _) =>
             {
@@ -140,9 +199,12 @@ sealed class MainWindow : Window
         padTimer.Tick += (_, _) => PollGamepad();
         padCursor.BorderBrush = Brush.Parse(Scarlet() ? "#E26077" : "#9C75F4");
         AddHandler(Control.GotFocusEvent, (_, e) => TrackPadCursor(e.Source as Control));
-        var root = new Grid { ColumnDefinitions = new ColumnDefinitions("238,*"), RowDefinitions = new RowDefinitions("*,Auto"),
-            Background = Brush.Parse(PageBackground) };
+        root.ColumnDefinitions = new ColumnDefinitions("232,*");
+        root.RowDefinitions = new RowDefinitions("*,Auto");
+        root.Background = PageSurface;
         sidebarSurface.Background = Brush.Parse(SidebarBackground);
+        sidebarSurface.BorderBrush = Brush.Parse(Scarlet() ? "#1AFFB8AB" : "#17E0D6FF");
+        sidebarSurface.BorderThickness = new Thickness(0, 0, 1, 0);
         sidebarSurface.Child = new ScrollViewer
         {
             Content = sidebar, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -162,7 +224,7 @@ sealed class MainWindow : Window
         statusRow.Children.Add(elapsedStatus);
         Grid.SetColumn(elapsedStatus, 1);
         var footer = Stack(progress, statusRow, cancel);
-        footer.Margin = new Thickness(270, 12, 32, 20);
+        footer.Margin = new Thickness(260, 12, 32, 20);
         Grid.SetRow(footer, 1); Grid.SetColumnSpan(footer, 2); root.Children.Add(footer);
         Content = root;
         Closing += (_, e) => { if (busy) { e.Cancel = true; Report(packing
@@ -188,7 +250,7 @@ sealed class MainWindow : Window
             }
             padTimer.Start();
         };
-        navigation[0].Background = Brush.Parse(Scarlet() ? "#402027" : "#2D2540");
+        SelectNavigation(0);
         Home();
         if (!smoke) Opened += async (_, _) =>
         {
@@ -240,7 +302,7 @@ sealed class MainWindow : Window
     void Page(string eyebrow, string title, params Control[] children)
     {
         var body = Stack(Text(eyebrow.ToUpperInvariant(), 10, AccentBright), Text(title, 30));
-        body.Spacing = 10;
+        body.Spacing = 8;
         foreach (Control control in children) body.Children.Add(control);
         padCursorTarget = null;
         padCursor.IsVisible = false;
@@ -248,9 +310,29 @@ sealed class MainWindow : Window
     }
     void SelectNavigation(int index)
     {
-        foreach (var button in navigation) button.Background = Brushes.Transparent;
+        foreach (var button in navigation)
+        {
+            button.Background = Brushes.Transparent;
+            button.BorderBrush = Brushes.Transparent;
+            button.Foreground = Brush.Parse(MutedText);
+            button.FontWeight = FontWeight.Normal;
+        }
         if (index >= 0 && index < navigation.Count)
-            navigation[index].Background = Brush.Parse(Scarlet() ? "#402027" : "#2D2540");
+        {
+            navigation[index].Background = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
+                GradientStops = new GradientStops
+                {
+                    new(Color.Parse(Scarlet() ? "#3DD33631" : "#3D976EE7"), 0),
+                    new(Color.Parse(Scarlet() ? "#14FF806F" : "#14B49AFF"), 1),
+                },
+            };
+            navigation[index].BorderBrush = Brush.Parse(Scarlet() ? "#26FF806F" : "#26B49AFF");
+            navigation[index].Foreground = Brush.Parse(AccentBright);
+            navigation[index].FontWeight = FontWeight.SemiBold;
+        }
     }
 
     void PollGamepad()
@@ -502,7 +584,8 @@ sealed class MainWindow : Window
     void ApplyEdition()
     {
         string name = Scarlet() ? "scarlet" : "violet";
-        Background = Brush.Parse(PageBackground);
+        Background = PageSurface;
+        root.Background = PageSurface;
         sidebarSurface.Background = Brush.Parse(SidebarBackground);
         Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://KarPur-Launcher-Linux/Assets/icon-" + name + ".png")));
         sidebarLogo.Source = Art("icon-" + name + ".png");
@@ -535,22 +618,33 @@ sealed class MainWindow : Window
         var heroCopy = Stack(
             Text(installed ? "READY TO PLAY  ·  LOCAL BUILD" : "GET STARTED", 9, AccentBright),
             logo,
-            Text(installed ? "Your next adventure\nstarts here." : "Build your PC version\nand play.", 22),
+            Text(installed ? "Your next adventure\nstarts here." : "Build your PC version\nand play.", 25),
             Text(installed ? "Your game is built and ready. Jump back in, or manage your installation." : "Choose your own game files to get started.", 12, MutedText),
             actions);
         heroCopy.Spacing = 8;
         heroCopy.VerticalAlignment = VerticalAlignment.Center;
         var heroPanel = new Border
         {
-            VerticalAlignment = VerticalAlignment.Stretch, Padding = new Thickness(22, 16),
-            Background = Brush.Parse(Scarlet() ? "#E51D0B10" : "#E5110E19"), Child = heroCopy,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Padding = Scarlet() ? new Thickness(34, 16, 10, 16) : new Thickness(10, 16, 34, 16),
+            Background = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
+                GradientStops = Scarlet()
+                    ? new GradientStops { new(Color.Parse("#E51D0B10"), 0), new(Color.Parse("#CF361116"), .55),
+                        new(Color.Parse("#08360E13"), 1) }
+                    : new GradientStops { new(Color.Parse("#08110E19"), 0), new(Color.Parse("#CF110E19"), .55),
+                        new(Color.Parse("#E5110E19"), 1) },
+            },
+            Child = heroCopy,
         };
         Grid.SetColumn(heroPanel, Scarlet() ? 0 : 1);
         heroBody.Children.Add(heroPanel);
         var hero = new Border
         {
-            Height = 320, CornerRadius = new CornerRadius(18), ClipToBounds = true,
-            BorderBrush = Brush.Parse(Scarlet() ? "#573039" : "#3A3150"), BorderThickness = new Thickness(1),
+            Height = 330, CornerRadius = new CornerRadius(22), ClipToBounds = true,
+            BorderBrush = Brush.Parse(Scarlet() ? "#1AFFB8AB" : "#17E0D6FF"), BorderThickness = new Thickness(1),
             Child = heroBody,
         };
         var content = Stack(hero);
@@ -561,80 +655,51 @@ sealed class MainWindow : Window
         {
             var fact = new Border
             {
-                Background = Brush.Parse(CardBackground), BorderBrush = Brush.Parse(Scarlet() ? "#412127" : "#302A40"),
-                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(13, 9),
+                Background = CardSurface, BorderBrush = Brush.Parse(Scarlet() ? "#1AFFB8AB" : "#17E0D6FF"),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(14, 11),
                 Child = Stack(Text(label, 9, MutedText), Text(value, 12), Text(sub, 9, MutedText)),
             };
             ((StackPanel)fact.Child).Spacing = 2;
             return fact;
         }
         facts.Children.Add(Fact("Game version", installed ? "4.0.0" : "Not installed",
-            installed ? "Latest installed build" : "Selected during setup"));
+            installed ? "Pokémon " + (Scarlet() ? "Scarlet" : "Violet") + " · Latest installed build"
+                : "Pokémon " + (Scarlet() ? "Scarlet" : "Violet")));
         var updateFact = Fact("Additional content", installed ? (hasDlc ? "DLC detected" : "No DLC found") : "Optional",
             installed ? (hasDlc ? "Included in this installation" : "Not included in this installation") : "Additional content");
         Grid.SetColumn(updateFact, 1); facts.Children.Add(updateFact);
-        string lastPlayed = "Not recorded";
-        string lastPlayedSub = "No recent activity";
-        try
-        {
-            string log = Path.Combine(UserState.DirectoryPath, "launcher-start.log");
-            if (File.Exists(log))
-            {
-                string? line = File.ReadLines(log).LastOrDefault();
-                if (line != null)
-                {
-                    int separator = line.IndexOf("  ");
-                    if (separator > 0 && DateTime.TryParse(line[..separator], out var played))
-                    {
-                        lastPlayed = played.ToString("MMM dd · h:mm tt");
-                        lastPlayedSub = "Launched from PokiNative";
-                    }
-                }
-            }
-        }
-        catch { }
-        var dlcFact = Fact("Last played", lastPlayed, lastPlayedSub);
+        var dlcFact = Fact("Game update", installed ? "Version 4.0.0" : "Selected during setup",
+            installed ? "Latest installed update" : "Select your own game files");
         Grid.SetColumn(dlcFact, 2); facts.Children.Add(dlcFact);
         content.Children.Add(facts);
         Control? team = TeamCards();
-        content.Children.Add(team ?? Stack(
-            Text("Your current team  ·  Sample preview", 14),
-            Text("Party from your latest in-game save", 9, MutedText)));
+        if (team != null) content.Children.Add(team);
+        var helpLinks = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
+        foreach (var (label, url) in new (string Label, string Url)[]
+        {
+            ("Requirements", RequirementsUrl),
+            ("Troubleshooting", TroubleshootingUrl),
+            ("Open GitHub issues", IssuesListUrl),
+            ("Contribute on GitHub", PullRequestsUrl),
+        })
+        {
+            var link = Action(label, () => { Install.Open(url); return Task.CompletedTask; });
+            link.Padding = new Thickness(12, 8);
+            link.Margin = new Thickness(0, 0, 8, 0);
+            helpLinks.Children.Add(link);
+        }
+        var help = Stack(Text("Linux quick help", 13, AccentBright),
+            Text("Experimental · x86-64 · glibc 2.38+ · current Vulkan 1.3 · 16 GB RAM recommended · ~30 GB free. " +
+                "prod.keys required except for .nup-only installs.", 11, MutedText),
+            helpLinks);
+        help.Spacing = 6;
+        content.Children.Add(Card(help));
         page.Content = content;
     }
     Control? TeamCards()
     {
         string file = Path.Combine(Install.Profile(state.Target), "team.json");
-        if (!File.Exists(file))
-        {
-            var sample = new (string Name, string Level)[] {
-                ("Espeon", "62"), ("Lucario", "60"), ("Gardevoir", "58"),
-                ("Tinkaton", "57"), ("Ceruledge", "55"), ("Dragonite", "54"),
-            };
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*,*,*"), ColumnSpacing = 8 };
-            for (int i = 0; i < sample.Length; i++)
-            {
-                var (name, level) = sample[i];
-                var box = Stack(
-                    Text(name[..1].ToUpperInvariant(), 30, Scarlet() ? "#FFC0B5" : "#D3C4FF"),
-                    Text(name, 12),
-                    Text("Level " + level, 10, MutedText));
-                box.HorizontalAlignment = HorizontalAlignment.Stretch;
-                box.Spacing = 5;
-                var card = new Border
-                {
-                    MinWidth = 0, MinHeight = 132, Padding = new Thickness(10),
-                    Background = Brush.Parse(CardRaised), BorderBrush = Brush.Parse(Scarlet() ? "#412127" : "#302A40"),
-                    BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Child = box,
-                };
-                Grid.SetColumn(card, i);
-                row.Children.Add(card);
-            }
-            return Stack(
-                Text("Your current team  ·  Sample preview", 14),
-                Text("Party from your latest in-game save", 9, MutedText),
-                row);
-        }
+        if (!File.Exists(file)) return null;
         try
         {
             var icons = new Dictionary<(int, int), string>();
@@ -667,8 +732,9 @@ sealed class MainWindow : Window
                 box.HorizontalAlignment = HorizontalAlignment.Stretch;
                 box.Children.Add(name);
                 box.Children.Add(Text("Lv. " + level, 12, AccentBright));
-                var card = new Border { MinWidth = 0, MinHeight = 132, Padding = new Thickness(8),
-                    Background = Brush.Parse(CardRaised), CornerRadius = new CornerRadius(12), Child = box };
+                var card = new Border { MinWidth = 0, MinHeight = 132, Padding = new Thickness(10),
+                    Background = CardSurface, BorderBrush = Brush.Parse(Scarlet() ? "#1AFFB8AB" : "#17E0D6FF"),
+                    BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(15), Child = box };
                 Grid.SetColumn(card, column++);
                 row.Children.Add(card);
             }
@@ -701,6 +767,7 @@ sealed class MainWindow : Window
     Control Pick(string key, string title, string value, bool folder, Action<string> save, params string[] extensions)
     {
         var box = new TextBox { Text = value, Watermark = title, IsEnabled = !busy, MinWidth = 100 };
+        StyleInput(box);
         inputs[key] = box;
         box.LostFocus += (_, _) =>
         {
@@ -776,6 +843,7 @@ sealed class MainWindow : Window
         Control FileRow(string title, string initial, bool output, Action<string> save, out TextBox box, params string[] extensions)
         {
             var input = new TextBox { Text = initial, Watermark = title, IsEnabled = !busy, MinWidth = 100 };
+            StyleInput(input);
             box = input;
             packFields.Add(input);
             input.TextChanged += (_, _) => save(input.Text ?? "");
@@ -814,6 +882,7 @@ sealed class MainWindow : Window
         var dlcRow = FileRow("DLC (.nsp, optional)", packDlc, false, value => packDlc = value, out var dlcBox, "nsp");
         var outputRow = FileRow("Output NUP", packOutput, true, value => packOutput = value, out var outputBox, "nup");
         var compress = new CheckBox { Content = "Compress with zstd", IsChecked = packCompress, IsEnabled = !busy };
+        StyleOption(compress);
         compress.IsCheckedChanged += (_, _) => packCompress = compress.IsChecked == true;
         packFields.Add(compress);
         if (packLog.Parent is Border old) old.Child = null;
@@ -1036,9 +1105,8 @@ sealed class MainWindow : Window
     void Settings()
     {
         var ini = new Ini(Path.Combine(state.Target, "build", "game", "karpur.ini"));
-        ComboBox Choice(string[] choices, string value) => new() { ItemsSource = choices, SelectedItem = MatchChoice(choices, value) ?? choices[0], HorizontalAlignment = HorizontalAlignment.Stretch };
-        var fps = Choice(["30", "40", "45", "60", "90", "120", "144", "display"], ini.Get("fps_limit") ?? "60");
-        var size = Choice(["800x450", "854x480", "960x720", "1080x1920", "1200x800", "1280x720", "1280x800",
+        var fps = ChoiceBox(["30", "40", "45", "60", "90", "120", "144", "display"], ini.Get("fps_limit") ?? "60");
+        var size = ChoiceBox(["800x450", "854x480", "960x720", "1080x1920", "1200x800", "1280x720", "1280x800",
             "1440x1080", "1600x900", "1620x1080", "1920x1080", "1920x1200", "2560x1080", "2560x1440",
             "3440x1440", "3840x2160", "5120x1440"], ini.Get("window_size") ?? "1280x800");
         bool renderScaleAvailable = File.Exists(Path.Combine(state.Target, "build", "svhost_supported.txt")) &&
@@ -1048,28 +1116,28 @@ sealed class MainWindow : Window
         string[] renderChoices = ["800x450", "854x480", "1280x720", "1920x1080", "2560x1440", "3840x2160",
             "2560x1080", "3440x1440", "5120x1440", "1440x1080", "1620x1080", "1920x1200", "1080x1920"];
         string savedOutput = ini.Get("output_res") ?? "1920x1080";
-        var renderScale = Choice(renderChoices, renderChoices.Contains(savedOutput) ? savedOutput : "1920x1080");
+        var renderScale = ChoiceBox(renderChoices, renderChoices.Contains(savedOutput) ? savedOutput : "1920x1080");
         renderScale.IsEnabled = renderScaleAvailable;
-        var scale = Choice(["fsr", "bilinear"], ini.Get("upscaler") ?? "fsr");
-        var shadow = Choice(["0", "2048", "3072", "4096", "off"], ini.Get("shadow_res") ?? "0");
-        var ao = Choice(["0", "1", "2", "3"], ini.Get("ao") ?? "0");
-        var indirectLight = Choice(["0", "1", "2", "3"], ini.Get("indirect_light") ?? "0");
-        var population = Choice(["switch", "switch2", "enhanced", "extreme"], ini.Get("population") ?? "switch");
+        var scale = ChoiceBox(["fsr", "bilinear"], ini.Get("upscaler") ?? "fsr");
+        var shadow = ChoiceBox(["0", "2048", "3072", "4096", "off"], ini.Get("shadow_res") ?? "0");
+        var ao = ChoiceBox(["0", "1", "2", "3"], ini.Get("ao") ?? "0");
+        var indirectLight = ChoiceBox(["0", "1", "2", "3"], ini.Get("indirect_light") ?? "0");
+        var population = ChoiceBox(["switch", "switch2", "enhanced", "extreme"], ini.Get("population") ?? "switch");
         string Capped(string key, int maximum, string fallback) =>
             int.TryParse(ini.Get(key), out int saved) && saved > maximum ? maximum.ToString() : ini.Get(key) ?? fallback;
-        var peopleShown = Choice(["12", "24", "36", "48"], Capped("people_shown", 48, "12"));
+        var peopleShown = ChoiceBox(["12", "24", "36", "48"], Capped("people_shown", 48, "12"));
         string[] peopleLevels = ["1", "2", "4", "6", "8", "10"];
         string[] pokemonLevels = ["1", "2", "4", "6", "8"];
-        var peopleDetail = Choice(["Game (8 m)", "16 m", "32 m", "48 m", "64 m", "80 m"], "Game (8 m)");
-        var pokemonDetail = Choice(["Game (10 m)", "20 m", "40 m", "60 m", "80 m"], "Game (10 m)");
+        var peopleDetail = ChoiceBox(["Game (8 m)", "16 m", "32 m", "48 m", "64 m", "80 m"], "Game (8 m)");
+        var pokemonDetail = ChoiceBox(["Game (10 m)", "20 m", "40 m", "60 m", "80 m"], "Game (10 m)");
         peopleDetail.SelectedIndex = Math.Max(0, Array.IndexOf(peopleLevels, Capped("people_detail", 10, "1")));
         pokemonDetail.SelectedIndex = Math.Max(0, Array.IndexOf(pokemonLevels, Capped("pokemon_detail", 8, "1")));
-        var performancePreset = Choice(PerformancePresets.Names, "Balanced");
+        var performancePreset = ChoiceBox(PerformancePresets.Names, "Balanced");
         string lazy = ini.Get("core_lazy") ?? "1";
         string ahead = ini.Get("acquire_ahead") ?? "1";
-        var stutter = Choice(["off", "standard", "aggressive"],
+        var stutter = ChoiceBox(["off", "standard", "aggressive"],
             lazy != "0" ? "aggressive" : ahead != "0" ? "standard" : "off");
-        var runAhead = Choice(["0", "1", "2", "3"], ini.Get("run_ahead") ?? "1");
+        var runAhead = ChoiceBox(["0", "1", "2", "3"], ini.Get("run_ahead") ?? "1");
         void ApplyPerformancePreset()
         {
             PerformancePresetSettings values = PerformancePresets.Get((string)performancePreset.SelectedItem!);
@@ -1090,10 +1158,11 @@ sealed class MainWindow : Window
         applyPresetButton.IsEnabled = gameInstalled;
         var replayAsync = new CheckBox { Content = "Replay command buffers on a second thread",
             IsChecked = (ini.Get("replay_async") ?? (OperatingSystem.IsWindows() ? "1" : "0")) == "1" };
-        var present = Choice(["mailbox", "fifo", "immediate"], ini.Get("vk_present") ?? "mailbox");
-        var overlay = Choice(["off", "fps", "full"], ini.Get("perf_overlay") ?? "off");
-        var gpu = Choice([""], ini.Get("gpu_name") ?? "");
-        var colour = Choice(["auto", "violet", "scarlet"], state.Colour);
+        StyleOption(replayAsync);
+        var present = ChoiceBox(["mailbox", "fifo", "immediate"], ini.Get("vk_present") ?? "mailbox");
+        var overlay = ChoiceBox(["off", "fps", "full"], ini.Get("perf_overlay") ?? "off");
+        var gpu = ChoiceBox([""], ini.Get("gpu_name") ?? "");
+        var colour = ChoiceBox(["auto", "violet", "scarlet"], state.Colour);
         colour.SelectionChanged += (_, _) =>
         {
             if (colour.SelectedItem is not string selected) return;
@@ -1101,7 +1170,8 @@ sealed class MainWindow : Window
             state.Save();
             ApplyEdition();
         };
-        var sharpness = new Slider { Minimum = 0, Maximum = 100, Value = int.TryParse(ini.Get("sharpness"), out int value) ? Math.Clamp(value, 0, 100) : 80 };
+        var sharpness = new Slider { Minimum = 0, Maximum = 100, Value = int.TryParse(ini.Get("sharpness"), out int value) ? Math.Clamp(value, 0, 100) : 80,
+            Foreground = Brush.Parse(Accent) };
         var handheld = new CheckBox { Content = "Handheld mode (720p, lower GPU load)", IsChecked = ini.Get("operation_mode") == "handheld" };
         var fullscreen = new CheckBox { Content = "Fullscreen", IsChecked = ini.Get("fullscreen") == "1" };
         size.IsEnabled = fullscreen.IsChecked != true;
@@ -1113,6 +1183,8 @@ sealed class MainWindow : Window
         var fsr2 = new CheckBox { Content = "AMD FSR 2 (temporal anti-aliasing)", IsChecked = ini.Get("fsr2") == "1" };
         var fsr2Window = new CheckBox { Content = "FSR 2 output at window size (when larger than the scene)",
             IsChecked = ini.Get("fsr2_out") == "window", IsEnabled = fsr2.IsChecked == true };
+        foreach (var option in new[] { handheld, fullscreen, noExclusives, noTradeEvo, safeSubmit, keepHotMemory, fsr2, fsr2Window })
+            StyleOption(option);
         fsr2.IsCheckedChanged += (_, _) => fsr2Window.IsEnabled = fsr2.IsChecked == true;
         Page("Settings", "Display and performance", Card(Stack(
             Text("Performance preset", 14), performancePreset,
@@ -1216,14 +1288,15 @@ sealed class MainWindow : Window
     {
         var ini = new Ini(Path.Combine(state.Target, "build", "game", "karpur.ini"));
         var deck = new CheckBox { Content = "Steam Deck controls", IsChecked = state.DeckControls };
-        var layout = new ComboBox { ItemsSource = new[] { "auto", "nintendo", "xbox" },
-            SelectedItem = ini.Get("pad_layout") is "nintendo" or "xbox" ? ini.Get("pad_layout") : "auto",
-            HorizontalAlignment = HorizontalAlignment.Stretch };
+        var layout = ChoiceBox(["auto", "nintendo", "xbox"],
+            ini.Get("pad_layout") is "nintendo" or "xbox" ? ini.Get("pad_layout") : "auto");
         var swap = new CheckBox { Content = "Swap movement and camera sticks", IsChecked = ini.Get("stick_swap") == "1" };
         var invertX = new CheckBox { Content = "Invert camera horizontally", IsChecked = ini.Get("camera_invert_x") == "1" };
         var invertY = new CheckBox { Content = "Invert camera vertically", IsChecked = ini.Get("camera_invert_y") == "1" };
         var dead = new Slider { Minimum = 0, Maximum = 50,
-            Value = int.TryParse(ini.Get("stick_deadzone"), out int value) ? Math.Clamp(value, 0, 50) : 8 };
+            Value = int.TryParse(ini.Get("stick_deadzone"), out int value) ? Math.Clamp(value, 0, 50) : 8,
+            Foreground = Brush.Parse(Accent) };
+        foreach (var option in new[] { deck, swap, invertX, invertY }) StyleOption(option);
         Page("Controls", "Controller setup",
             Card(Stack(Text("Steam Deck preset", 20), deck,
                 Text("Nintendo positions: Deck B → Switch A, A → B, Y → X, X → Y. Left stick moves; right stick controls the camera. L4 opens the PC menu; R4 is + and R5 is − when Steam exposes the rear buttons to the game.", 14, "#C1B7D1"),

@@ -170,21 +170,13 @@ class RoundButton : Button
         if (BackColor.A == 255) g.Clear(Parent?.BackColor ?? Theme.Back);
         else if (FindHero() is Hero hero) hero.PaintBehind(g, this);   // on the hero: its scene behind the rounded corners
         Color fill = !Enabled ? Theme.Mix(Theme.Field, Theme.Back, 0.4f)
-            : Primary ? (hover ? Theme.Mix(Theme.Accent, Color.White, 0.15f) : Theme.Accent)
-            : hover ? Theme.Border : Theme.Field;
+            : Primary ? Theme.Mix(Theme.Accent, Color.White, hover ? 0.43f : 0.34f)
+            : hover ? Theme.Mix(Theme.Field, Theme.Accent, 0.14f) : Theme.Mix(Theme.Panel, Theme.Accent, 0.08f);
         using (var path = Theme.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), Radius))
         {
-            if (Primary && Enabled)
-            {
-                using var grad = new LinearGradientBrush(ClientRectangle, Theme.Mix(fill, Color.White, 0.1f), Theme.Mix(fill, Theme.Accent2, 0.35f), 20f);
-                g.FillPath(grad, path);
-            }
-            else
-            {
-                using var b = new SolidBrush(fill);
-                g.FillPath(b, path);
-            }
-            using var edge = new Pen(Theme.Alpha(Primary ? Color.White : Theme.Border, Primary ? 35 : 150));
+            using var b = new SolidBrush(fill);
+            g.FillPath(b, path);
+            using var edge = new Pen(Primary ? Theme.Alpha(Theme.Accent, 70) : Theme.Alpha(Theme.Border, 90));
             g.DrawPath(edge, path);
         }
         if (Focused && Pad.Active)
@@ -193,7 +185,9 @@ class RoundButton : Button
             using var pen = new Pen(Theme.Accent2, 2f);
             g.DrawPath(pen, ring);
         }
-        Color fore = Enabled ? Theme.Text : Theme.Muted;
+        Color fore = !Enabled ? Theme.Muted : Primary
+            ? Theme.Current.Name == "scarlet" ? Color.FromArgb(59, 26, 24) : Color.FromArgb(37, 26, 57)
+            : Theme.Text;
         int glyphW = Glyph != "" ? (int)(Font.Size * 2.2f) : 0;
         var textSize = TextRenderer.MeasureText(Text, Font);
         int x = (Width - textSize.Width - glyphW) / 2;
@@ -339,17 +333,18 @@ class Card : Panel
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         BackColor = Theme.Card;
-        Padding = new Padding(20, 16, 20, 16);
+        Padding = new Padding(18, 16, 18, 16);
         Margin = new Padding(0, 0, 0, 14);
     }
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         e.Graphics.Clear(Parent?.BackColor ?? Theme.Back);
+        if (Width < 2 || Height < 2) return;
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using var path = Theme.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), 12);
-        using var b = new SolidBrush(Theme.Card);
+        using var path = Theme.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), 15);
+        using var b = new LinearGradientBrush(ClientRectangle, Theme.Mix(Theme.Card, Theme.Accent, 0.045f), Theme.Card, 145f);
         e.Graphics.FillPath(b, path);
-        using var edge = new Pen(Theme.Mix(Theme.Card, Theme.Border, 0.32f));
+        using var edge = new Pen(Theme.Mix(Theme.Card, Theme.Border, 0.24f));
         e.Graphics.DrawPath(edge, path);
     }
 }
@@ -377,7 +372,7 @@ class Field : Panel
         var g = e.Graphics;
         g.Clear(Parent?.BackColor ?? Theme.Card);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        using var path = Theme.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), 8);
+        using var path = Theme.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), 9);
         using var b = new SolidBrush(Theme.Field);
         g.FillPath(b, path);
         using var pen = new Pen(Box.Focused && Pad.Active ? Theme.Accent2 : Box.Focused ? Theme.Accent : Theme.Border,
@@ -391,6 +386,14 @@ class Surface : Panel
 {
     public Surface() => SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                                   ControlStyles.ResizeRedraw, true);
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        if (Width < 2 || Height < 2) { e.Graphics.Clear(Theme.Back); return; }
+        using var brush = new LinearGradientBrush(ClientRectangle,
+            Theme.Mix(Theme.Back, Theme.Glow, 0.1f), Theme.Back, 90f);
+        e.Graphics.FillRectangle(brush, ClientRectangle);
+    }
 }
 
 class FlowSurface : FlowLayoutPanel

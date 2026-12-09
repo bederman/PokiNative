@@ -20,7 +20,7 @@ partial class MainForm
 
     Control SavesPage()
     {
-        var page = new Panel { BackColor = Theme.Back };
+        var page = new Surface { BackColor = Theme.Back };
         var current = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, BackColor = Theme.Card, WrapContents = false };
         var title = Theme.Label("CURRENT SAVE", 8.5f, muted: true, style: FontStyle.Bold);
         saveInfo.Margin = new Padding(0, 6, 0, 2);

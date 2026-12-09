@@ -60,7 +60,7 @@ partial class MainForm
 
     Control ControlsPage()
     {
-        var page = new Panel { BackColor = Theme.Back };
+        var page = new Surface { BackColor = Theme.Back };
         var grid = Grid(2);
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));

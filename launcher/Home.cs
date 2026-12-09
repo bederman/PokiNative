@@ -286,9 +286,10 @@ class HomeFact : Control
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(Parent?.BackColor ?? Theme.Back);
-        using var path = Theme.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), 12);
-        using var fill = new SolidBrush(Theme.Card);
-        using var border = new Pen(Theme.Border);
+        if (Width < 2 || Height < 2) return;
+        using var path = Theme.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), 14);
+        using var fill = new LinearGradientBrush(ClientRectangle, Theme.Mix(Theme.Card, Theme.Accent, 0.045f), Theme.Card, 145f);
+        using var border = new Pen(Theme.Mix(Theme.Card, Theme.Border, 0.24f));
         g.FillPath(fill, path);
         g.DrawPath(border, path);
         using var iconFont = new Font(Theme.IconFont, 13f);
@@ -334,7 +335,8 @@ class TeamCard : Control
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(Parent?.BackColor ?? Theme.Back);
-        using (var path = Theme.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), 12))
+        if (Width < 2 || Height < 2) return;
+        using (var path = Theme.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), 15))
         {
             using var b = new LinearGradientBrush(ClientRectangle, Theme.Mix(Theme.Card, Theme.Accent, 0.09f), Theme.Card, 90f);
             g.FillPath(b, path);
@@ -385,7 +387,7 @@ partial class MainForm
     readonly Button heroPlay = Theme.Button("Play game", true, Theme.GlyphPlay), heroFolder = Theme.Button("Open game folder", glyph: Theme.GlyphFolder),
                     heroSetup = Theme.Button("Go to Setup", true, Theme.GlyphSetup);
     readonly FlowLayoutPanel teamRow = new() { Dock = DockStyle.Top, AutoSize = true, BackColor = Theme.Back, WrapContents = true };
-    readonly Label teamTitle = Theme.Label("YOUR TEAM", 8.5f, muted: true, style: FontStyle.Bold);
+    readonly Label teamTitle = Theme.Label("Your current team", 15f, style: FontStyle.Bold);
 
     Control HelpCard()
     {
@@ -471,10 +473,12 @@ partial class MainForm
         teamTitle.Dock = DockStyle.Top;
         teamTitle.Text = "Your current team";
         teamTitle.Padding = new Padding(2, 0, 0, 12);
-        body.Controls.Add(facts);
-        body.Controls.Add(Spacer(24, Theme.Back));
-        body.Controls.Add(teamTitle);
+        body.Controls.Add(HelpCard());
+        body.Controls.Add(Spacer(16, Theme.Back));
         body.Controls.Add(teamRow);
+        body.Controls.Add(teamTitle);
+        body.Controls.Add(Spacer(24, Theme.Back));
+        body.Controls.Add(facts);
         page.Padding = new Padding(28, 24, 28, 0);
         page.Controls.Add(body);
         page.Controls.Add(hero);
@@ -578,23 +582,7 @@ partial class MainForm
             }
         }
         catch { foreach (var card in team) card.Dispose(); team.Clear(); }
-        if (team.Count == 0)
-        {
-            team.AddRange(new[]
-            {
-                new TeamCard { Nick = "Espeon", Level = "Lv. 62" },
-                new TeamCard { Nick = "Lucario", Level = "Lv. 60" },
-                new TeamCard { Nick = "Gardevoir", Level = "Lv. 58" },
-                new TeamCard { Nick = "Tinkaton", Level = "Lv. 57" },
-                new TeamCard { Nick = "Ceruledge", Level = "Lv. 55" },
-                new TeamCard { Nick = "Dragonite", Level = "Lv. 54" },
-            });
-            teamTitle.Text = "Your current team  ·  Sample preview";
-        }
-        else
-        {
-            teamTitle.Text = "Your current team";
-        }
+        teamTitle.Text = "Your current team";
         teamTitle.Visible = teamRow.Visible = team.Count > 0;
         teamRow.Controls.AddRange(team.ToArray());
         LayoutTeam();

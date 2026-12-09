@@ -2,13 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
-## Apply the home-screen mockup to both launchers (2026-12-08)
+## Apply the mockup visual style across launcher pages (2026-12-08)
 
-- Updated the Windows and Linux Home screens to use the mockup's hero copy, `Play game` action, three fact cards (`Game version`, `Additional content`, `Last played`), and six-card `Your current team` section. Both launchers now show an explicitly labeled illustrative team when no real save team is available, and the Linux Home view no longer adds a separate quick-help block that is absent from the mockup.
-- Changed: `launcher/Home.cs`, `launcher-linux/MainWindow.cs`, and this progress entry.
-- Verification: `git diff --check` passed. The Linux launcher project was build-checked successfully with zero warnings and zero errors; no launcher build was requested or retained for the Windows side.
-- Limitation: the requested 100% visual match cannot be pixel-identically confirmed without running the native launchers at the target display sizes. The mockup remains the reference for future visual review.
-- Next: open the updated Windows and Linux launchers and compare the Home page against `launcher/home-screen-mockup.html` at 1280×800 and at larger window sizes.
+- Applied the mockup's dark edition-aware surfaces, subtle gradients, rounded bordered cards, soft-accent primary buttons, input styling, and stronger page headings to the existing Windows and Linux launcher pages. Existing page content, settings, save actions, game setup flows, navigation, and platform-specific controls remain in place.
+- Corrected the Home screens to show only real save-backed team data; removed the invented party entries and kept the team section hidden when no team is available. Restored the Linux Home quick-help links, and retained its existing edition, update, and DLC information.
+- Changed: `launcher/Theme.cs`, `launcher/MainForm.cs`, `launcher/Home.cs`, `launcher/ControlsPage.cs`, `launcher/ModsPage.cs`, `launcher/SavesPage.cs`, `launcher-linux/MainWindow.cs`, and this entry.
+- Verification: `git diff --check` passed. No launcher build was run, as requested.
+- Limitation: visual matching still needs confirmation on Windows and Linux/Steam Deck displays; the platform-native layouts are not pixel-identical to the HTML mockup.
+- Next: review the updated pages on each platform and address any display-specific spacing or contrast issues without replacing their existing controls.
 
 ## Bring the launcher Home screens closer to the mockup (2026-12-08)
 
