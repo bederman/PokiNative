@@ -513,7 +513,7 @@ sealed class MainWindow : Window
     void Home()
     {
         bool installed = File.Exists(Install.Game(state.Target));
-        var play = Action(installed ? "▶  Play" : "Set up now", () =>
+        var play = Action(installed ? "▶  Play game" : "Set up now", () =>
         { StartGame(); return Task.CompletedTask; }, true);
         homePlay = play;
         var heroBody = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*") };
@@ -532,9 +532,11 @@ sealed class MainWindow : Window
             if (!Directory.Exists(state.Target)) throw new IOException("Set up the game first.");
             Install.Open(state.Target); return Task.CompletedTask;
         }));
-        var heroCopy = Stack(logo,
-            Text(installed ? "Your next adventure starts here." : "Build your PC version and play.", 22),
-            Text(installed ? "Your local game is ready to launch." : "Choose your own game files to get started.", 12, MutedText),
+        var heroCopy = Stack(
+            Text(installed ? "READY TO PLAY  ·  LOCAL BUILD" : "GET STARTED", 9, AccentBright),
+            logo,
+            Text(installed ? "Your next adventure\nstarts here." : "Build your PC version\nand play.", 22),
+            Text(installed ? "Your game is built and ready. Jump back in, or manage your installation." : "Choose your own game files to get started.", 12, MutedText),
             actions);
         heroCopy.Spacing = 8;
         heroCopy.VerticalAlignment = VerticalAlignment.Center;
@@ -555,57 +557,84 @@ sealed class MainWindow : Window
         var hasDlc = installed && Directory.Exists(Path.Combine(state.Target, "game", "dlc")) &&
             Directory.EnumerateDirectories(Path.Combine(state.Target, "game", "dlc")).Any();
         var facts = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 10 };
-        Border Fact(string label, string value)
+        Border Fact(string label, string value, string sub)
         {
             var fact = new Border
             {
                 Background = Brush.Parse(CardBackground), BorderBrush = Brush.Parse(Scarlet() ? "#412127" : "#302A40"),
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(13, 9),
-                Child = Stack(Text(label.ToUpperInvariant(), 9, MutedText), Text(value, 12)),
+                Child = Stack(Text(label, 9, MutedText), Text(value, 12), Text(sub, 9, MutedText)),
             };
-            ((StackPanel)fact.Child).Spacing = 3;
+            ((StackPanel)fact.Child).Spacing = 2;
             return fact;
         }
-        facts.Children.Add(Fact("Game edition", "Pokémon " + (Scarlet() ? "Scarlet" : "Violet")));
-        var updateFact = Fact("Game update", installed ? "Version 4.0.0" : "Selected during setup");
+        facts.Children.Add(Fact("Game version", installed ? "4.0.0" : "Not installed",
+            installed ? "Latest installed build" : "Selected during setup"));
+        var updateFact = Fact("Additional content", installed ? (hasDlc ? "DLC detected" : "No DLC found") : "Optional",
+            installed ? (hasDlc ? "Included in this installation" : "Not included in this installation") : "Additional content");
         Grid.SetColumn(updateFact, 1); facts.Children.Add(updateFact);
-        var dlcFact = Fact("Additional content", installed ? (hasDlc ? "DLC installed" : "No DLC found") : "Optional");
+        string lastPlayed = "Not recorded";
+        string lastPlayedSub = "No recent activity";
+        try
+        {
+            string log = Path.Combine(UserState.DirectoryPath, "launcher-start.log");
+            if (File.Exists(log))
+            {
+                string? line = File.ReadLines(log).LastOrDefault();
+                if (line != null)
+                {
+                    int separator = line.IndexOf("  ");
+                    if (separator > 0 && DateTime.TryParse(line[..separator], out var played))
+                    {
+                        lastPlayed = played.ToString("MMM dd · h:mm tt");
+                        lastPlayedSub = "Launched from PokiNative";
+                    }
+                }
+            }
+        }
+        catch { }
+        var dlcFact = Fact("Last played", lastPlayed, lastPlayedSub);
         Grid.SetColumn(dlcFact, 2); facts.Children.Add(dlcFact);
         content.Children.Add(facts);
         Control? team = TeamCards();
-        content.Children.Add(Card(team ?? Stack(Text("YOUR TEAM", 10, AccentBright),
-            Text("Your current party will appear here after the game saves.", 12, MutedText)), CardRaised));
-        var helpLinks = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        foreach (var (label, url) in new (string Label, string Url)[]
-        {
-            ("Requirements", RequirementsUrl),
-            ("Troubleshooting", TroubleshootingUrl),
-            ("Open GitHub issues", IssuesListUrl),
-            ("Contribute on GitHub", PullRequestsUrl),
-        })
-        {
-            var link = Action(label, () => { Install.Open(url); return Task.CompletedTask; });
-            link.Padding = new Thickness(12, 8);
-            link.Margin = new Thickness(0, 0, 8, 0);
-            helpLinks.Children.Add(link);
-        }
-        var help = Stack(Text("LINUX QUICK HELP", 9, AccentBright),
-            Text("Experimental · x86-64 · glibc 2.38+ · current Vulkan 1.3 · 16 GB RAM recommended · ~30 GB free. " +
-                "prod.keys required except for .nup-only installs.", 11, MutedText),
-            helpLinks);
-        help.Spacing = 6;
-        content.Children.Add(new Border
-        {
-            Background = Brush.Parse(CardBackground), BorderBrush = Brush.Parse(Scarlet() ? "#412127" : "#302A40"),
-            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(13), Padding = new Thickness(13, 10),
-            Child = help,
-        });
+        content.Children.Add(team ?? Stack(
+            Text("Your current team  ·  Sample preview", 14),
+            Text("Party from your latest in-game save", 9, MutedText)));
         page.Content = content;
     }
     Control? TeamCards()
     {
         string file = Path.Combine(Install.Profile(state.Target), "team.json");
-        if (!File.Exists(file)) return null;
+        if (!File.Exists(file))
+        {
+            var sample = new (string Name, string Level)[] {
+                ("Espeon", "62"), ("Lucario", "60"), ("Gardevoir", "58"),
+                ("Tinkaton", "57"), ("Ceruledge", "55"), ("Dragonite", "54"),
+            };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*,*,*"), ColumnSpacing = 8 };
+            for (int i = 0; i < sample.Length; i++)
+            {
+                var (name, level) = sample[i];
+                var box = Stack(
+                    Text(name[..1].ToUpperInvariant(), 30, Scarlet() ? "#FFC0B5" : "#D3C4FF"),
+                    Text(name, 12),
+                    Text("Level " + level, 10, MutedText));
+                box.HorizontalAlignment = HorizontalAlignment.Stretch;
+                box.Spacing = 5;
+                var card = new Border
+                {
+                    MinWidth = 0, MinHeight = 132, Padding = new Thickness(10),
+                    Background = Brush.Parse(CardRaised), BorderBrush = Brush.Parse(Scarlet() ? "#412127" : "#302A40"),
+                    BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Child = box,
+                };
+                Grid.SetColumn(card, i);
+                row.Children.Add(card);
+            }
+            return Stack(
+                Text("Your current team  ·  Sample preview", 14),
+                Text("Party from your latest in-game save", 9, MutedText),
+                row);
+        }
         try
         {
             var icons = new Dictionary<(int, int), string>();
@@ -638,12 +667,13 @@ sealed class MainWindow : Window
                 box.HorizontalAlignment = HorizontalAlignment.Stretch;
                 box.Children.Add(name);
                 box.Children.Add(Text("Lv. " + level, 12, AccentBright));
-                var card = new Border { MinWidth = 0, MinHeight = 145, Padding = new Thickness(8),
+                var card = new Border { MinWidth = 0, MinHeight = 132, Padding = new Thickness(8),
                     Background = Brush.Parse(CardRaised), CornerRadius = new CornerRadius(12), Child = box };
                 Grid.SetColumn(card, column++);
                 row.Children.Add(card);
             }
-            return row.Children.Count == 0 ? null : Stack(Text("Your current team", 14, AccentBright), row);
+            return row.Children.Count == 0 ? null : Stack(Text("Your current team", 14),
+                Text("Party from your latest in-game save", 9, MutedText), row);
         }
         catch { return null; }
     }

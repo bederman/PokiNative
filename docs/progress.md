@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Apply the home-screen mockup to both launchers (2026-12-08)
+
+- Updated the Windows and Linux Home screens to use the mockup's hero copy, `Play game` action, three fact cards (`Game version`, `Additional content`, `Last played`), and six-card `Your current team` section. Both launchers now show an explicitly labeled illustrative team when no real save team is available, and the Linux Home view no longer adds a separate quick-help block that is absent from the mockup.
+- Changed: `launcher/Home.cs`, `launcher-linux/MainWindow.cs`, and this progress entry.
+- Verification: `git diff --check` passed. The Linux launcher project was build-checked successfully with zero warnings and zero errors; no launcher build was requested or retained for the Windows side.
+- Limitation: the requested 100% visual match cannot be pixel-identically confirmed without running the native launchers at the target display sizes. The mockup remains the reference for future visual review.
+- Next: open the updated Windows and Linux launchers and compare the Home page against `launcher/home-screen-mockup.html` at 1280×800 and at larger window sizes.
+
 ## Bring the launcher Home screens closer to the mockup (2026-12-08)
 
 - Replaced the Windows Home banner layout with edition-positioned copy and real setup/play actions, and moved game version, DLC and last-played/save information into separate cards. The Windows Quick help block is centered within its card, with its text left-aligned. Linux now centers the hero content and sizes six party cards to the available width.

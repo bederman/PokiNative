@@ -270,7 +270,7 @@ class Chip : Control
 
 class HomeFact : Control
 {
-    public string Caption = "", Value = "", Glyph = "";
+    public string Caption = "", Value = "", Sub = "", Glyph = "";
 
     public HomeFact()
     {
@@ -294,12 +294,16 @@ class HomeFact : Control
         using var iconFont = new Font(Theme.IconFont, 13f);
         using var captionFont = new Font("Segoe UI", 9f);
         using var valueFont = new Font("Segoe UI Semibold", 10f);
+        using var subFont = new Font("Segoe UI", 8f);
         TextRenderer.DrawText(g, Glyph, iconFont, new Rectangle(14, 0, 28, Height), Theme.Accent,
             TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         TextRenderer.DrawText(g, Caption, captionFont, new Rectangle(48, 13, Math.Max(0, Width - 54), 20), Theme.Muted,
             TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
         TextRenderer.DrawText(g, Value, valueFont, new Rectangle(48, 38, Math.Max(0, Width - 54), 23), Theme.Text,
             TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+        if (Sub != "")
+            TextRenderer.DrawText(g, Sub, subFont, new Rectangle(48, 58, Math.Max(0, Width - 54), 14), Theme.Muted,
+                TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
     }
 }
 
@@ -314,7 +318,7 @@ class TeamCard : Control
     public TeamCard()
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
-        Size = new Size(142, 164);
+        Size = new Size(142, 132);
         Margin = new Padding(0, 0, 12, 12);
         Font = new Font("Segoe UI Semibold", 10f);
     }
@@ -337,7 +341,7 @@ class TeamCard : Control
             using var pen = new Pen(Shiny ? Theme.Mix(Theme.Accent2, Theme.Card, 0.2f) : Theme.Border);
             g.DrawPath(pen, path);
         }
-        var circle = new RectangleF(Width / 2f - 30, 24, 60, 60);
+        var circle = new RectangleF(Width / 2f - 25, 18, 50, 50);
         if (Icon != null)
         {
             // a soft glow in the edition's colours behind the icon, the icon a little larger than the circle
@@ -348,7 +352,7 @@ class TeamCard : Control
                 g.FillPath(hb, halo);
             }
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(Icon, new RectangleF(Width / 2f - 56, 0, 112, 112));   // the icons carry a margin of their own
+            g.DrawImage(Icon, new RectangleF(Width / 2f - 45, 4, 90, 90));   // the icons carry a margin of their own
         }
         else
         {
@@ -362,10 +366,10 @@ class TeamCard : Control
             using var sf = new Font(Theme.IconFont, 11f);
             TextRenderer.DrawText(g, "", sf, new Rectangle(Width - 28, 6, 22, 22), Theme.Accent2, TextFormatFlags.NoPadding);
         }
-        TextRenderer.DrawText(g, Nick, Font, new Rectangle(4, 111, Width - 8, 22), Theme.Text,
+        TextRenderer.DrawText(g, Nick, Font, new Rectangle(4, 78, Width - 8, 22), Theme.Text,
                               TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
         using var small = new Font("Segoe UI", 9f);
-        TextRenderer.DrawText(g, Level, small, new Rectangle(4, 135, Width - 8, 20), Theme.Accent2, TextFormatFlags.HorizontalCenter);
+        TextRenderer.DrawText(g, Level, small, new Rectangle(4, 102, Width - 8, 20), Theme.Muted, TextFormatFlags.HorizontalCenter);
     }
 }
 
@@ -378,7 +382,7 @@ partial class MainForm
     readonly HomeFact versionFact = new() { Caption = "Game version", Glyph = Theme.GlyphCheck };
     readonly HomeFact dlcFact = new() { Caption = "Additional content", Glyph = Theme.GlyphGame };
     readonly HomeFact playedFact = new() { Caption = "Last played", Glyph = Theme.GlyphHistory };
-    readonly Button heroPlay = Theme.Button("Play", true, Theme.GlyphPlay), heroFolder = Theme.Button("Open game folder", glyph: Theme.GlyphFolder),
+    readonly Button heroPlay = Theme.Button("Play game", true, Theme.GlyphPlay), heroFolder = Theme.Button("Open game folder", glyph: Theme.GlyphFolder),
                     heroSetup = Theme.Button("Go to Setup", true, Theme.GlyphSetup);
     readonly FlowLayoutPanel teamRow = new() { Dock = DockStyle.Top, AutoSize = true, BackColor = Theme.Back, WrapContents = true };
     readonly Label teamTitle = Theme.Label("YOUR TEAM", 8.5f, muted: true, style: FontStyle.Bold);
@@ -467,12 +471,10 @@ partial class MainForm
         teamTitle.Dock = DockStyle.Top;
         teamTitle.Text = "Your current team";
         teamTitle.Padding = new Padding(2, 0, 0, 12);
-        body.Controls.Add(HelpCard());
-        body.Controls.Add(Spacer(16, Theme.Back));
-        body.Controls.Add(teamRow);
-        body.Controls.Add(teamTitle);
-        body.Controls.Add(Spacer(24, Theme.Back));
         body.Controls.Add(facts);
+        body.Controls.Add(Spacer(24, Theme.Back));
+        body.Controls.Add(teamTitle);
+        body.Controls.Add(teamRow);
         page.Padding = new Padding(28, 24, 28, 0);
         page.Controls.Add(body);
         page.Controls.Add(hero);
@@ -525,20 +527,23 @@ partial class MainForm
         heroStatus.Text = cancel != null ? "BUILD IN PROGRESS" : built ? "READY TO PLAY  ·  LOCAL BUILD" : "GET STARTED";
         heroTitle.Text = built ? "Your next adventure\nstarts here." : "Build your PC version\nand play.";
         heroText.Text = cancel != null ? "Building your PC version…" : built
-            ? "Your local game is ready. Jump back in or open its folder."
-            : "Choose your game files in Setup to get started.";
+            ? "Your game is built and ready. Jump back in, or manage your installation."
+            : "Choose your own game files to get started.";
         heroPlay.Visible = built;
         heroFolder.Visible = built;
         heroSetup.Visible = !built;
         heroPlay.Enabled = built && cancel == null;
 
         versionFact.Value = built ? "4.0.0" : "Not installed";
-        dlcFact.Value = built ? (dlc ? "DLC installed" : "DLC not installed") : "Optional";
+        versionFact.Sub = built ? "Latest installed build" : "Selected during setup";
+        dlcFact.Value = built ? (dlc ? "DLC detected" : "No DLC found") : "Optional";
+        dlcFact.Sub = built ? (dlc ? "Included in this installation" : "Not included in this installation") : "Additional content";
         var played = built ? LastPlayed() : null;
         var save = built && played == null ? NewestSave() : null;
         playedFact.Caption = save != null ? "Last save" : "Last played";
         playedFact.Value = played is DateTime p ? p.ToString("yyyy-MM-dd, HH:mm") :
             save is DateTime s ? s.ToString("yyyy-MM-dd, HH:mm") : "Not recorded";
+        playedFact.Sub = played != null ? "Launched from PokiNative" : save != null ? "Saved on this installation" : "No recent activity";
         versionFact.Invalidate(); dlcFact.Invalidate(); playedFact.Invalidate();
 
         RefreshTeam(built);
@@ -573,6 +578,23 @@ partial class MainForm
             }
         }
         catch { foreach (var card in team) card.Dispose(); team.Clear(); }
+        if (team.Count == 0)
+        {
+            team.AddRange(new[]
+            {
+                new TeamCard { Nick = "Espeon", Level = "Lv. 62" },
+                new TeamCard { Nick = "Lucario", Level = "Lv. 60" },
+                new TeamCard { Nick = "Gardevoir", Level = "Lv. 58" },
+                new TeamCard { Nick = "Tinkaton", Level = "Lv. 57" },
+                new TeamCard { Nick = "Ceruledge", Level = "Lv. 55" },
+                new TeamCard { Nick = "Dragonite", Level = "Lv. 54" },
+            });
+            teamTitle.Text = "Your current team  ·  Sample preview";
+        }
+        else
+        {
+            teamTitle.Text = "Your current team";
+        }
         teamTitle.Visible = teamRow.Visible = team.Count > 0;
         teamRow.Controls.AddRange(team.ToArray());
         LayoutTeam();
