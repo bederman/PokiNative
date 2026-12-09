@@ -51,6 +51,9 @@ sealed class MainWindow : Window
     readonly Button cancel = new() { Content = "Cancel", IsVisible = false };
     CancellationTokenSource? buildCancellation;
     readonly DispatcherTimer padTimer = new() { Interval = TimeSpan.FromMilliseconds(30) };
+    readonly DispatcherTimer teamRefreshTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
+    FileSystemWatcher? teamWatcher;
+    ContentControl? homeTeam;
     LinuxGamepad? gamepad;
     Button? homePlay;
     int padIndex;
@@ -76,8 +79,8 @@ sealed class MainWindow : Window
         StartPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
         EndPoint = new RelativePoint(.35, 1, RelativeUnit.Relative),
         GradientStops = Scarlet()
-            ? new GradientStops { new(Color.Parse("#281B0B10"), 0), new(Color.Parse("#1717090C"), 1) }
-            : new GradientStops { new(Color.Parse("#28181222"), 0), new(Color.Parse("#17100E19"), 1) },
+            ? new GradientStops { new(Color.Parse("#FF351115"), 0), new(Color.Parse("#FF17090C"), 1) }
+            : new GradientStops { new(Color.Parse("#FF21192D"), 0), new(Color.Parse("#FF100E19"), 1) },
     };
 
     static TextBlock Text(string text, double size = 15, string color = "#F0ECFF") => new()
@@ -218,6 +221,11 @@ sealed class MainWindow : Window
         Grid.SetColumn(padLayer, 1); root.Children.Add(padLayer);   // above the content, not hit-testable
         padLayer.Children.Add(padCursor);
         cancel.Click += (_, _) => buildCancellation?.Cancel();
+        teamRefreshTimer.Tick += (_, _) =>
+        {
+            teamRefreshTimer.Stop();
+            if (homeTeam != null) homeTeam.Content = TeamCards();
+        };
         var statusRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
         statusRow.Children.Add(status);
         elapsedStatus.HorizontalAlignment = HorizontalAlignment.Right;
@@ -234,6 +242,8 @@ sealed class MainWindow : Window
         {
             if (e.Cancel) return;
             padTimer.Stop();
+            teamRefreshTimer.Stop();
+            teamWatcher?.Dispose();
             gamepad?.Dispose();
             gamepad = null;
         };
@@ -672,8 +682,9 @@ sealed class MainWindow : Window
             installed ? "Latest installed update" : "Select your own game files");
         Grid.SetColumn(dlcFact, 2); facts.Children.Add(dlcFact);
         content.Children.Add(facts);
-        Control? team = TeamCards();
-        if (team != null) content.Children.Add(team);
+        homeTeam = new ContentControl { Content = TeamCards() };
+        content.Children.Add(homeTeam);
+        WatchTeam();
         var helpLinks = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
         foreach (var (label, url) in new (string Label, string Url)[]
         {
@@ -741,14 +752,48 @@ sealed class MainWindow : Window
             return row.Children.Count == 0 ? null : Stack(Text("Your current team", 14),
                 Text("Party from your latest in-game save", 9, MutedText), row);
         }
-        catch { return null; }
+        catch (Exception e)
+        {
+            Report("Could not load saved team data: " + e.Message);
+            return null;
+        }
+    }
+    void ScheduleTeamRefresh() => Dispatcher.UIThread.Post(() =>
+    {
+        teamRefreshTimer.Stop();
+        teamRefreshTimer.Start();
+    });
+
+    void WatchTeam()
+    {
+        if (string.IsNullOrWhiteSpace(state.Target)) return;
+        string profile = Install.Profile(state.Target);
+        if (teamWatcher?.Path == profile) return;
+        teamWatcher?.Dispose();
+        teamWatcher = null;
+        if (!Directory.Exists(profile)) return;
+        teamWatcher = new FileSystemWatcher(profile, "team.json")
+        {
+            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName,
+        };
+        FileSystemEventHandler changed = (_, _) => ScheduleTeamRefresh();
+        teamWatcher.Changed += changed;
+        teamWatcher.Created += changed;
+        teamWatcher.Renamed += (_, _) => ScheduleTeamRefresh();
+        teamWatcher.EnableRaisingEvents = true;
     }
     void ProcessGame()
     {
+        Directory.CreateDirectory(Install.Profile(state.Target));
+        WatchTeam();
         var process = System.Diagnostics.Process.Start(Install.StartInfo(state.Target, state.DeckControls)) ?? throw new IOException("Could not start the game.");
         Report("PokiNative started.");
         process.EnableRaisingEvents = true;
-        process.Exited += (_, _) => Dispatcher.UIThread.Post(() => Report($"PokiNative exited (code {process.ExitCode})."));
+        process.Exited += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            Report($"PokiNative exited (code {process.ExitCode}).");
+            if (homeTeam != null) homeTeam.Content = TeamCards();
+        });
     }
 
     void StartGame()

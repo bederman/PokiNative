@@ -385,14 +385,19 @@ class Field : Panel
 // Buffered containers keep a page's paint and layout changes in one surface during scrolling and navigation.
 class Surface : Panel
 {
-    public Surface() => SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
-                                  ControlStyles.ResizeRedraw, true);
+    public Surface()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                 ControlStyles.ResizeRedraw, true);
+        BackColor = Theme.Back;
+    }
 
     protected override void OnPaintBackground(PaintEventArgs e)
     {
-        if (Width < 2 || Height < 2) { e.Graphics.Clear(Theme.Back); return; }
+        e.Graphics.Clear(BackColor);
+        if (Width < 2 || Height < 2) return;
         using var brush = new LinearGradientBrush(ClientRectangle,
-            Theme.Mix(Theme.Back, Theme.Glow, 0.1f), Theme.Back, 90f);
+            Theme.Mix(BackColor, Theme.Glow, 0.1f), BackColor, 90f);
         e.Graphics.FillRectangle(brush, ClientRectangle);
     }
 }

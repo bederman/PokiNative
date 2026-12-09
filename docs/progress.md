@@ -2,6 +2,16 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Restore opaque edition-tinted backgrounds and save-backed team lookup (2026-12-08)
+
+- Made Windows page surfaces paint an opaque edition-tinted gradient over their actual BackColor, and changed Linux page gradients from mostly transparent overlays to opaque Violet and Scarlet shades.
+- Fixed Windows `ProfileDir()` to use `build/profile`, which is the profile path passed to the game at launch. Home team loading, the team watcher, and the Saves page now read the same profile that contains the player's save and `team.json`. Existing team cards still render only real save-backed members; no sample roster was added.
+- Added Linux team refresh when `build/profile/team.json` changes during gameplay or when the game exits; team-file read errors are now reported instead of silently hiding the section.
+- Changed: `launcher/Theme.cs`, `launcher/SavesPage.cs`, `launcher-linux/MainWindow.cs`, and this entry.
+- Verification: `git diff --check` passed; source confirms Windows now reads the exact `build/profile` path passed to the game. No launcher package/build was run.
+- Limitation: this environment does not contain the player's save, so live team display and file-watcher behavior cannot be confirmed here. Linux shows real team data after the game writes `build/profile/team.json` on a save.
+- Next: on Linux, save in-game and confirm the Home team cards appear/update; confirm Windows reads the same active profile, then visually verify Violet and Scarlet backgrounds on both platforms.
+
 ## Fix Windows launcher gradient palette compile error (2026-12-08)
 
 - Added the missing shared `Theme.Glow` color and update it whenever the launcher switches palettes, allowing the Windows page surface gradient to compile and follow the selected game edition.

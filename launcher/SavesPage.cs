@@ -7,7 +7,7 @@ namespace KarPurLauncher;
 //   <profile>/save/<uid>/          the committed save (files main, backup, poke_trade)
 //   <profile>/save-tx/ready-<n>/   a finished commit the next start swaps in (newer than save/<uid>)
 //   <profile>/save-backup/<time>/  the runtime's backups of earlier saves
-// <profile> is build\game\profile when it exists (a portable folder), else build\profile. Export writes the committed
+// <profile> is build\profile, the path passed to the game at launch. Export writes the committed
 // save into a .zip; Import (and Restore) first moves the current save into save-backup\<time>-launcher, never deletes it.
 // Both refuse while the game runs.
 partial class MainForm
@@ -59,9 +59,7 @@ partial class MainForm
     string? ProfileDir()
     {
         if (targetBox.Text == "") return null;
-        string root = Builder.Root(targetBox.Text);
-        string portable = Path.Combine(root, "build", "game", "profile");
-        return Directory.Exists(portable) ? portable : Path.Combine(root, "build", "profile");
+        return Path.Combine(Builder.Root(targetBox.Text), "build", "profile");
     }
 
     // save\<uid>: the existing folder, else the name the runtime gives it (account.uid's 16 bytes, reversed, in hex)
