@@ -724,7 +724,7 @@ sealed class MainWindow : Window
         var content = Stack(hero);
         var hasDlc = installed && Directory.Exists(Path.Combine(state.Target, "game", "dlc")) &&
             Directory.EnumerateDirectories(Path.Combine(state.Target, "game", "dlc")).Any();
-        var facts = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 10 };
+        var facts = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 14 };
         Border Fact(string glyph, string label, string value, string sub)
         {
             var icon = new Border
@@ -803,7 +803,8 @@ sealed class MainWindow : Window
                     icons.TryAdd((species, form), Path.Combine(directory, parts[2] + ".png"));
             }
             using var json = JsonDocument.Parse(File.ReadAllText(file));
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*,*,*"), ColumnSpacing = 8 };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*,*,*"),
+                ColumnSpacing = 14, Margin = new Thickness(0, 8, 0, 0) };
             int column = 0;
             foreach (var member in json.RootElement.GetProperty("team").EnumerateArray().Take(6))
             {

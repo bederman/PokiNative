@@ -278,7 +278,7 @@ class HomeFact : Control
                  ControlStyles.ResizeRedraw, true);
         Height = 66;
         Dock = DockStyle.Fill;
-        Margin = new Padding(0, 0, 10, 0);
+        Margin = new Padding(0, 0, 14, 0);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -329,7 +329,7 @@ class TeamCard : Control
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
         Size = new Size(190, 112);
-        Margin = new Padding(0, 0, 10, 10);
+        Margin = new Padding(0, 0, 14, 10);
         Font = new Font("Segoe UI Semibold", 10f);
     }
 
@@ -488,7 +488,7 @@ partial class MainForm
         facts.Controls.Add(playedFact, 2, 0);
         teamTitle.Dock = DockStyle.Top;
         teamTitle.Text = "Your current team";
-        teamTitle.Padding = new Padding(2, 0, 0, 10);
+        teamTitle.Padding = new Padding(2, 0, 0, 18);
         body.Controls.Add(HelpCard());
         body.Controls.Add(Spacer(12, Theme.Back));
         body.Controls.Add(teamRow);
@@ -532,7 +532,7 @@ partial class MainForm
         for (int i = 0; i < n; i++)
         {
             teamRow.Controls[i].Width = width;
-            teamRow.Controls[i].Margin = new Padding(0, 0, 10, 10);
+            teamRow.Controls[i].Margin = new Padding(0, 0, 14, 10);
         }
     }
 

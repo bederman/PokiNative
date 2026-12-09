@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Add spacing to Home cards and team cards (2026-12-09)
+
+- Increased the horizontal gaps between Home information cards and saved-party cards on Windows and Linux. Added extra space between the team heading/details and the Pokémon cards so the cards no longer crowd the text above them.
+- Changed: `launcher/Home.cs`, `launcher-linux/MainWindow.cs`, `docs/launcher.md`, `docs/launcher-linux.md`, and this entry.
+- Verification: Windows and Linux Release launcher builds succeeded with 0 warnings and 0 errors; `git diff --check` passed.
+- Limitation: this host cannot visually verify the native Windows or Linux display rendering.
+- Next: review the updated Home layout at the standard launcher size on Windows and Linux.
+
 ## Match native launcher field and card surfaces to the mockup (2026-12-09)
 
 - Darkened the Windows Violet and Scarlet text-field surfaces and softened their border colours so inputs remain inset and clearly separated without using the old brighter field fill. Updated Windows cards to use edition-specific mockup-style top and bottom gradients with a stronger but still subtle border.
