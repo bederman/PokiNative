@@ -318,7 +318,7 @@ partial class MainForm : Form
         var title = Theme.Label("PokiNative", 17f, style: FontStyle.Bold);
         title.Location = new Point(62, 16);
         var version = Theme.Label($"Version {Program.DisplayVersion}", 11f, muted: true);
-        version.Location = new Point(63, 41);
+        version.Location = new Point(63, 47);
         version.AutoSize = false;
         version.AutoEllipsis = true;
         version.Size = new Size(side.Width - version.Left - 8, 18);

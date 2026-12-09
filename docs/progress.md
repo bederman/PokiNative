@@ -4,7 +4,7 @@ Older entries are preserved in [progress-archive.md](./progress-archive.md). Sea
 
 ## Improve sidebar version readability (2026-12-09)
 
-- Increased the Windows sidebar version label size and gave it a fixed, ellipsis-aware area so it remains readable without overflowing the sidebar.
+- Increased and lowered the Windows sidebar version label, and gave it a fixed, ellipsis-aware area so it remains readable without overflowing the sidebar.
 - Changed: `launcher/MainForm.cs` and this entry.
 - Verification: Windows Release build succeeded with 0 warnings and 0 errors; `git diff --check` passed.
 - Limitation: no native-display visual check was run.
