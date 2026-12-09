@@ -4,14 +4,14 @@ Older entries are preserved in [progress-archive.md](./progress-archive.md). Sea
 
 ## Trace FSR 3 Vulkan backend initialization (2026-12-09)
 
-- The three Windows logs reach FSR 3 backend-context creation but do not record its return. The Vulkan descriptor-pool array contains six entries, including storage buffers, while `poolSizeCount` was five; corrected the count so all declared descriptor types are included.
+- The three Windows logs reach FSR 3 backend-context creation and complete backend initialization, but crash before recording the callback/context-create return. They show a Vulkan descriptor pool created with six entries; inspection found that `VK_DESCRIPTOR_TYPE_SAMPLER` was listed twice. Vulkan descriptor pools must use one entry per descriptor type, so removed the duplicate and derive the count from the five-entry array, retaining the storage-buffer entry.
 - Added bounded `[fsr3] backend:` entries to `karpur.log` around extension enumeration, descriptor-pool creation, uniform-buffer setup, capability queries, and the breadcrumb probe. A missing return marker will now identify the last backend operation reached.
 - Added a core Vulkan 1.1 entry-point fallback for `vkGetBufferMemoryRequirements2KHR` and a guarded legacy-memory-requirements path when neither entry point is available, avoiding a null function-pointer call during breadcrumb setup.
-- The logs use equal 1920×1080 scene and output sizes, so that run was not actually upscaling; this is separate from the backend setup issue.
+- The three crashing logs use equal 1920×1080 scene and output sizes, so those runs were not actually upscaling. The access violation is repeatable at the same guest address, but the logs do not establish that the invalid descriptor-pool definition caused it.
 - Changed: `runtime/third_party/fsr3/src/backends/vk/ffx_vk.cpp`, `THIRD_PARTY_NOTICES.md`, and this entry.
 - Verification: `git diff --check` passed. `tools/check_compile.py` could not run because Clang is not installed; no game build or gameplay test was possible here.
-- Limitation: the logs stop at the requirements2 call but contain no fault code or stack, so it is not yet confirmed whether the missing-entry-point case caused the reported crash.
-- Next: compile the Windows runtime and test FSR 3; share the new entry-point availability and `[fsr3] backend:` lines if context creation still fails.
+- Limitation: the fix addresses a Vulkan-invalid descriptor-pool definition, but a rebuilt game run is required to confirm it resolves the access violation and to test a real upscale.
+- Next: build the Windows runtime, then test FSR 3 with render dimensions below the window dimensions and share the context-create return or the new final `[fsr3]` marker if it still fails.
 
 ## Clarify FSR 3 runtime requirements (2026-12-09)
 
