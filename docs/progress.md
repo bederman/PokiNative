@@ -6,11 +6,12 @@ Older entries are preserved in [progress-archive.md](./progress-archive.md). Sea
 
 - The three Windows logs reach FSR 3 backend-context creation but do not record its return. The Vulkan descriptor-pool array contains six entries, including storage buffers, while `poolSizeCount` was five; corrected the count so all declared descriptor types are included.
 - Added bounded `[fsr3] backend:` entries to `karpur.log` around extension enumeration, descriptor-pool creation, uniform-buffer setup, capability queries, and the breadcrumb probe. A missing return marker will now identify the last backend operation reached.
+- Added a core Vulkan 1.1 entry-point fallback for `vkGetBufferMemoryRequirements2KHR` and a guarded legacy-memory-requirements path when neither entry point is available, avoiding a null function-pointer call during breadcrumb setup.
 - The logs use equal 1920×1080 scene and output sizes, so that run was not actually upscaling; this is separate from the backend setup issue.
 - Changed: `runtime/third_party/fsr3/src/backends/vk/ffx_vk.cpp`, `THIRD_PARTY_NOTICES.md`, and this entry.
-- Verification: C++ editor diagnostics reported no errors and `git diff --check` passed. `tools/check_compile.py` could not run because Clang is not installed; no game build or gameplay test was possible here.
-- Limitation: the original logs contain no fault code or stack, so the pool-size omission is not yet confirmed as the crash's root cause.
-- Next: compile the Windows runtime and test FSR 3; share the new `[fsr3] backend:` lines if context creation still fails.
+- Verification: `git diff --check` passed. `tools/check_compile.py` could not run because Clang is not installed; no game build or gameplay test was possible here.
+- Limitation: the logs stop at the requirements2 call but contain no fault code or stack, so it is not yet confirmed whether the missing-entry-point case caused the reported crash.
+- Next: compile the Windows runtime and test FSR 3; share the new entry-point availability and `[fsr3] backend:` lines if context creation still fails.
 
 ## Clarify FSR 3 runtime requirements (2026-12-09)
 
