@@ -2,14 +2,15 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
-## Correct FSR 3 Vulkan descriptor pool (2026-12-09)
+## Trace FSR 3 Vulkan backend initialization (2026-12-09)
 
-- The three Windows logs reach FSR 3 backend-context creation but do not record its return. Source inspection found the Vulkan descriptor-pool array contains six entries, including storage buffers, while `poolSizeCount` was five; corrected the count so the backend creates the pool with all declared descriptor types.
-- The logs use equal 1920×1080 scene and output sizes, so this run was not actually upscaling. This is separate from the descriptor-pool correction.
+- The three Windows logs reach FSR 3 backend-context creation but do not record its return. The Vulkan descriptor-pool array contains six entries, including storage buffers, while `poolSizeCount` was five; corrected the count so all declared descriptor types are included.
+- Added bounded `[fsr3] backend:` entries to `karpur.log` around extension enumeration, descriptor-pool creation, uniform-buffer setup, capability queries, and the breadcrumb probe. A missing return marker will now identify the last backend operation reached.
+- The logs use equal 1920×1080 scene and output sizes, so that run was not actually upscaling; this is separate from the backend setup issue.
 - Changed: `runtime/third_party/fsr3/src/backends/vk/ffx_vk.cpp`, `THIRD_PARTY_NOTICES.md`, and this entry.
-- Verification: inspected the FSR 3 pool creation and descriptor allocation paths; runtime compilation and real Windows gameplay still need verification.
-- Limitation: the logs do not include a fault code or stack, so this pool-size omission is a concrete FSR backend defect but is not yet confirmed as the crash's root cause; a successful in-game retest is needed.
-- Next: compile the Windows runtime, then test FSR 3 with render size below 1920×1080 output and confirm the context-creation callback returns and dispatch completes.
+- Verification: C++ editor diagnostics reported no errors and `git diff --check` passed. `tools/check_compile.py` could not run because Clang is not installed; no game build or gameplay test was possible here.
+- Limitation: the original logs contain no fault code or stack, so the pool-size omission is not yet confirmed as the crash's root cause.
+- Next: compile the Windows runtime and test FSR 3; share the new `[fsr3] backend:` lines if context creation still fails.
 
 ## Clarify FSR 3 runtime requirements (2026-12-09)
 

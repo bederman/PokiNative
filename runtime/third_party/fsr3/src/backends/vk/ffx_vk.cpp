@@ -35,7 +35,25 @@
 
 #include <math.h>
 #include <new>
+#include <stdarg.h>
+#include <stdio.h>
 #include <vulkan/vulkan.h>
+
+extern "C" void rt_log(const char *fmt, ...);
+
+static void ffxBackendLog(const char *fmt, ...)
+{
+    char message[512];
+    va_list args;
+    va_start(args, fmt);
+    int length = vsnprintf(message, sizeof(message), fmt, args);
+    va_end(args);
+    if (length > 0) {
+        size_t end = (size_t)length < sizeof(message) ? (size_t)length : sizeof(message) - 1;
+        message[end] = 0;
+        rt_log("[fsr3] backend: %s", message);
+    }
+}
 
 // prototypes for functions in the interface
 FfxVersionNumber       GetSDKVersionVK(FfxInterface* backendInterface);
@@ -1387,6 +1405,9 @@ FfxErrorCode GetEffectGpuMemoryUsageVK(FfxInterface* backendInterface, FfxUInt32
 
 FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect effect, FfxEffectBindlessConfig* bindlessConfig, FfxUInt32* effectContextId)
 {
+    static uint32_t traceCount;
+    uint32_t traceId = ++traceCount;
+    bool trace = traceId <= 8;
     VkDeviceContext* vkDeviceContext = reinterpret_cast<VkDeviceContext*>(backendInterface->device);
 
     FFX_ASSERT(NULL != backendInterface);
@@ -1396,10 +1417,14 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
 
     // set up some internal resources we need (space for resource views and constant buffers)
     BackendContext_VK* backendContext = (BackendContext_VK*)backendInterface->scratchBuffer;
+    if (trace)
+        ffxBackendLog("context %u create begin (effect %u, contexts %u)", traceId, (unsigned)effect,
+                      backendContext->maxEffectContexts);
 
     // Set things up if this is the first invocation
     if (!backendContext->refCount) {
 
+        if (trace) ffxBackendLog("context %u backend reset begin", traceId);
         resetBackendContext(backendContext);
 
         new (&backendContext->uniformBufferMutex) std::mutex();
@@ -1451,6 +1476,8 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
         // Map extension array
         backendContext->extensionProperties = (VkExtensionProperties*)pMem;
 
+        if (trace) ffxBackendLog("context %u scratch layout ready", traceId);
+
         // if vkGetDeviceProcAddr is NULL, use the one from the vulkan header
         if (vkDeviceContext->vkDeviceProcAddr == NULL)
             vkDeviceContext->vkDeviceProcAddr = vkGetDeviceProcAddr;
@@ -1464,6 +1491,7 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
         }
 
         // load vulkan functions
+        if (trace) ffxBackendLog("context %u Vulkan function table load begin", traceId);
         backendContext->vkFunctionTable.vkSetDebugUtilsObjectNameEXT = (PFN_vkSetDebugUtilsObjectNameEXT)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkSetDebugUtilsObjectNameEXT");
         backendContext->vkFunctionTable.vkFlushMappedMemoryRanges = (PFN_vkFlushMappedMemoryRanges)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkFlushMappedMemoryRanges");
         backendContext->vkFunctionTable.vkCreateDescriptorPool = (PFN_vkCreateDescriptorPool)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkCreateDescriptorPool");
@@ -1513,10 +1541,21 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
         backendContext->vkFunctionTable.vkCmdBeginDebugUtilsLabelEXT = (PFN_vkCmdBeginDebugUtilsLabelEXT)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkCmdBeginDebugUtilsLabelEXT");
         backendContext->vkFunctionTable.vkCmdEndDebugUtilsLabelEXT = (PFN_vkCmdEndDebugUtilsLabelEXT)vkDeviceContext->vkDeviceProcAddr(backendContext->device, "vkCmdEndDebugUtilsLabelEXT");
 
+        if (trace) ffxBackendLog("context %u Vulkan function table loaded", traceId);
+
         // enumerate all the device extensions
         backendContext->numDeviceExtensions = 0;
-        vkEnumerateDeviceExtensionProperties(backendContext->physicalDevice, nullptr, &backendContext->numDeviceExtensions, nullptr);
-        vkEnumerateDeviceExtensionProperties(backendContext->physicalDevice, nullptr, &backendContext->numDeviceExtensions, backendContext->extensionProperties);
+        if (trace) ffxBackendLog("context %u extension count query begin", traceId);
+        VkResult extensionCountResult = vkEnumerateDeviceExtensionProperties(
+            backendContext->physicalDevice, nullptr, &backendContext->numDeviceExtensions, nullptr);
+        if (trace)
+            ffxBackendLog("context %u extension count query returned %d (%u extensions)", traceId,
+                          (int)extensionCountResult, backendContext->numDeviceExtensions);
+        if (trace) ffxBackendLog("context %u extension list query begin", traceId);
+        VkResult extensionListResult = vkEnumerateDeviceExtensionProperties(
+            backendContext->physicalDevice, nullptr, &backendContext->numDeviceExtensions, backendContext->extensionProperties);
+        if (trace)
+            ffxBackendLog("context %u extension list query returned %d", traceId, (int)extensionListResult);
 
         // create a global descriptor pool to hold all descriptors we'll need
         VkDescriptorPoolCreateInfo descriptorPoolCreateInfo = {};
@@ -1536,7 +1575,13 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
         descriptorPoolCreateInfo.pPoolSizes = poolSizes;
         descriptorPoolCreateInfo.maxSets = backendContext->maxEffectContexts * FFX_MAX_PASS_COUNT * MAX_PIPELINE_USAGE_PER_FRAME * FFX_MAX_QUEUED_FRAMES;
 
-        if (backendContext->vkFunctionTable.vkCreateDescriptorPool(backendContext->device, &descriptorPoolCreateInfo, nullptr, &backendContext->descriptorPool) != VK_SUCCESS) {
+        if (trace)
+            ffxBackendLog("context %u descriptor pool create begin (sets %u, types %u)", traceId,
+                          descriptorPoolCreateInfo.maxSets, descriptorPoolCreateInfo.poolSizeCount);
+        VkResult descriptorPoolResult = backendContext->vkFunctionTable.vkCreateDescriptorPool(
+            backendContext->device, &descriptorPoolCreateInfo, nullptr, &backendContext->descriptorPool);
+        if (trace) ffxBackendLog("context %u descriptor pool create returned %d", traceId, (int)descriptorPoolResult);
+        if (descriptorPoolResult != VK_SUCCESS) {
             return FFX_ERROR_BACKEND_API_ERROR;
         }
 
@@ -1547,7 +1592,9 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
         {
             // get alignment
             VkPhysicalDeviceProperties physicalDeviceProperties = {};
+            if (trace) ffxBackendLog("context %u physical device properties query begin", traceId);
             vkGetPhysicalDeviceProperties(backendContext->physicalDevice, &physicalDeviceProperties);
+            if (trace) ffxBackendLog("context %u physical device properties query returned", traceId);
             backendContext->uniformBufferAlignment = physicalDeviceProperties.limits.minUniformBufferOffsetAlignment;
 
             backendContext->uniformBufferSize =
@@ -1559,14 +1606,21 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
             bufferInfo.usage              = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
             bufferInfo.sharingMode        = VK_SHARING_MODE_EXCLUSIVE;
 
-            if (backendContext->vkFunctionTable.vkCreateBuffer(backendContext->device, &bufferInfo, NULL, &backendContext->uniformBuffer) != VK_SUCCESS)
-            {
+            if (trace)
+                ffxBackendLog("context %u uniform buffer create begin (%llu bytes)", traceId,
+                              (unsigned long long)backendContext->uniformBufferSize);
+            VkResult uniformBufferResult = backendContext->vkFunctionTable.vkCreateBuffer(
+                backendContext->device, &bufferInfo, NULL, &backendContext->uniformBuffer);
+            if (trace) ffxBackendLog("context %u uniform buffer create returned %d", traceId, (int)uniformBufferResult);
+            if (uniformBufferResult != VK_SUCCESS) {
                 return FFX_ERROR_BACKEND_API_ERROR;
             }
 
             // allocate memory block for all uniform buffers
             VkMemoryRequirements memRequirements = {};
+            if (trace) ffxBackendLog("context %u uniform buffer memory requirements query begin", traceId);
             backendContext->vkFunctionTable.vkGetBufferMemoryRequirements(backendContext->device, backendContext->uniformBuffer, &memRequirements);
+            if (trace) ffxBackendLog("context %u uniform buffer memory requirements query returned", traceId);
 
             // this is the real alignment
             backendContext->uniformBufferAlignment = memRequirements.alignment;
@@ -1576,14 +1630,18 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
             VkMemoryAllocateInfo allocInfo{};
             allocInfo.sType          = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
             allocInfo.allocationSize = backendContext->uniformBufferSize;
+            if (trace) ffxBackendLog("context %u uniform buffer memory type query begin", traceId);
             allocInfo.memoryTypeIndex =
                 findMemoryTypeIndex(backendContext->physicalDevice, memRequirements, requiredMemoryProperties, backendContext->uniformBufferMemoryProperties);
+            if (trace) ffxBackendLog("context %u uniform buffer memory type query returned %u", traceId, allocInfo.memoryTypeIndex);
 
             if (allocInfo.memoryTypeIndex == UINT32_MAX)
             {
                 requiredMemoryProperties = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
+                if (trace) ffxBackendLog("context %u host-visible memory type query begin", traceId);
                 allocInfo.memoryTypeIndex = findMemoryTypeIndex(
                     backendContext->physicalDevice, memRequirements, requiredMemoryProperties, backendContext->uniformBufferMemoryProperties);
+                if (trace) ffxBackendLog("context %u host-visible memory type query returned %u", traceId, allocInfo.memoryTypeIndex);
 
                 if (allocInfo.memoryTypeIndex == UINT32_MAX)
                 {
@@ -1591,7 +1649,10 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
                 }
             }
 
-            VkResult result = backendContext->vkFunctionTable.vkAllocateMemory(backendContext->device, &allocInfo, nullptr, &backendContext->uniformBufferMemory);
+            if (trace) ffxBackendLog("context %u uniform buffer memory allocation begin", traceId);
+            VkResult result = backendContext->vkFunctionTable.vkAllocateMemory(
+                backendContext->device, &allocInfo, nullptr, &backendContext->uniformBufferMemory);
+            if (trace) ffxBackendLog("context %u uniform buffer memory allocation returned %d", traceId, (int)result);
 
             if (result != VK_SUCCESS)
             {
@@ -1606,16 +1667,20 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
             }
 
             // map the memory block
-            if (backendContext->vkFunctionTable.vkMapMemory(
-                    backendContext->device, backendContext->uniformBufferMemory, 0, backendContext->uniformBufferSize, 0, &backendContext->uniformBufferMem) !=
-                VK_SUCCESS)
-            {
+            if (trace) ffxBackendLog("context %u uniform buffer map begin", traceId);
+            VkResult mapResult = backendContext->vkFunctionTable.vkMapMemory(
+                backendContext->device, backendContext->uniformBufferMemory, 0, backendContext->uniformBufferSize, 0,
+                &backendContext->uniformBufferMem);
+            if (trace) ffxBackendLog("context %u uniform buffer map returned %d", traceId, (int)mapResult);
+            if (mapResult != VK_SUCCESS) {
                 return FFX_ERROR_BACKEND_API_ERROR;
             }
 
-            if (backendContext->vkFunctionTable.vkBindBufferMemory(
-                    backendContext->device, backendContext->uniformBuffer, backendContext->uniformBufferMemory, 0) != VK_SUCCESS)
-            {
+            if (trace) ffxBackendLog("context %u uniform buffer bind begin", traceId);
+            VkResult bindResult = backendContext->vkFunctionTable.vkBindBufferMemory(
+                backendContext->device, backendContext->uniformBuffer, backendContext->uniformBufferMemory, 0);
+            if (trace) ffxBackendLog("context %u uniform buffer bind returned %d", traceId, (int)bindResult);
+            if (bindResult != VK_SUCCESS) {
                 return FFX_ERROR_BACKEND_API_ERROR;
             }
         }
@@ -1623,7 +1688,10 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
         // Setup Breadcrumbs data
         {
             FfxDeviceCapabilities devCaps = {};
-            if (GetDeviceCapabilitiesVK(backendInterface, &devCaps) != FFX_OK)
+            if (trace) ffxBackendLog("context %u device capabilities query begin", traceId);
+            FfxErrorCode capsResult = GetDeviceCapabilitiesVK(backendInterface, &devCaps);
+            if (trace) ffxBackendLog("context %u device capabilities query returned %d", traceId, (int)capsResult);
+            if (capsResult != FFX_OK)
                 return FFX_ERROR_BACKEND_API_ERROR;
 
             // Get info for memory used as Breadcrumbs buffer
@@ -1638,8 +1706,10 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
             bufferInfo.pQueueFamilyIndices = nullptr;
 
             VkBuffer testBuffer = VK_NULL_HANDLE;
-            if (vkCreateBuffer(backendContext->device, &bufferInfo, nullptr, &testBuffer) != VK_SUCCESS)
-            {
+            if (trace) ffxBackendLog("context %u breadcrumb probe buffer create begin", traceId);
+            VkResult breadcrumbBufferResult = vkCreateBuffer(backendContext->device, &bufferInfo, nullptr, &testBuffer);
+            if (trace) ffxBackendLog("context %u breadcrumb probe buffer create returned %d", traceId, (int)breadcrumbBufferResult);
+            if (breadcrumbBufferResult != VK_SUCCESS) {
                 FFX_ASSERT_FAIL("Cannot create test Breadcrumbs buffer to find memory requirements!");
                 return FFX_ERROR_BACKEND_API_ERROR;
             }
@@ -1663,7 +1733,9 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
                 memoryReq2.sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2;
                 memoryReq2.pNext = &dedicatedMemoryReq;
 
+                if (trace) ffxBackendLog("context %u breadcrumb memory requirements2 query begin", traceId);
                 backendContext->vkFunctionTable.vkGetBufferMemoryRequirements2KHR(backendContext->device, &bufferReq, &memoryReq2);
+                if (trace) ffxBackendLog("context %u breadcrumb memory requirements2 query returned", traceId);
                 if (dedicatedMemoryReq.requiresDedicatedAllocation)
                     backendContext->breadcrumbsFlags |= BackendContext_VK::BREADCRUMBS_DEDICATED_MEMORY_ENABLED;
                 memoryTypeBits = memoryReq2.memoryRequirements.memoryTypeBits;
@@ -1671,14 +1743,21 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
             else
             {
                 VkMemoryRequirements memoryReq = {};
+                if (trace) ffxBackendLog("context %u breadcrumb memory requirements query begin", traceId);
                 backendContext->vkFunctionTable.vkGetBufferMemoryRequirements(backendContext->device, testBuffer, &memoryReq);
+                if (trace) ffxBackendLog("context %u breadcrumb memory requirements query returned", traceId);
                 memoryTypeBits = memoryReq.memoryTypeBits;
             }
+            if (trace) ffxBackendLog("context %u breadcrumb probe buffer destroy begin", traceId);
             backendContext->vkFunctionTable.vkDestroyBuffer(backendContext->device, testBuffer, nullptr);
+            if (trace) ffxBackendLog("context %u breadcrumb probe buffer destroy returned", traceId);
 
             // Find proper memory index for created buffers
             VkPhysicalDeviceMemoryProperties memoryProps = {};
+            if (trace) ffxBackendLog("context %u physical memory properties query begin", traceId);
             vkGetPhysicalDeviceMemoryProperties(backendContext->physicalDevice, &memoryProps);
+            if (trace) ffxBackendLog("context %u physical memory properties query returned (%u types)", traceId,
+                                     memoryProps.memoryTypeCount);
 
             const VkMemoryPropertyFlags requiredMemoryFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
             VkMemoryPropertyFlags preferredFlags = VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
@@ -1725,6 +1804,7 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
 
     // Increment the ref count
     ++backendContext->refCount;
+    if (trace) ffxBackendLog("context %u backend initialization complete", traceId);
 
     // Get an available context id
     for (uint32_t i = 0; i < backendContext->maxEffectContexts; ++i) {
