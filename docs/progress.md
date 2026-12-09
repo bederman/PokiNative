@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Clarify Windows FSR 3 mode selection (2026-12-09)
+
+- Made the Windows launcher switch the Upscaling control to FSR 1 whenever FSR 3 is selected under Anti-aliasing, matching the setting that is saved. Clarified that FSR 3 Anti-aliasing and FSR 3 Upscaling are mutually exclusive modes: the former outputs at game resolution, while the latter outputs at window size and resets Anti-aliasing to the game's own.
+- Changed: `launcher/MainForm.cs`, `docs/launcher.md`, and this entry.
+- Verification: Windows launcher build and launcher source checks passed; `git diff --check` passed.
+- Limitation: this clarifies launcher selection state; the FSR 3 startup crash remains unresolved and the upscaler has not been tested in-game.
+- Next: keep FSR 3 disabled for normal play; run the diagnostic Windows build to capture context-creation callback logs.
+
 ## Trace FSR 3 context creation and expose Linux controls (2026-12-09)
 
 - Added bounded FSR 3.1.4 startup tracing around Vulkan backend-context creation, device-capability queries, resource creation and pipeline creation. The first eight resolve attempts now report the last completed setup boundary and named resource/pipeline, to identify where the Windows startup failure occurs without logging game data.

@@ -259,7 +259,8 @@ partial class MainForm : Form
                 string aa = Value(antiAliasing);
                 if (aa != "1" && Value(upscaler).StartsWith("dlss")) Select(upscaler, "fsr", "fsr");
                 if (aa != "2" && Value(upscaler) == "fsr2") Select(upscaler, "fsr", "fsr");
-                if (aa != "0" && Value(upscaler) == "fsr3") Select(upscaler, "fsr", "fsr");
+                if (aa == "3" || (aa != "0" && Value(upscaler) == "fsr3"))
+                    Select(upscaler, "fsr", "fsr");
                 if (aa != "1") Select(frameGen, "0", "0");
             }
             DlssStatus();
@@ -795,7 +796,8 @@ partial class MainForm : Form
         bool fsr3 = Value(antiAliasing) == "3" || up == "fsr3";
         upscalerNote.Text = fsr3
             ? "Experimental: FSR 3 has caused a crash in a test report and does not include frame generation. "
-              + "Anti-aliasing outputs at game resolution; Upscaling outputs at window size. To upscale, use a lower render scale. Keep it off for normal play."
+              + "The modes are mutually exclusive: Anti-aliasing keeps FSR 3 at game resolution and uses FSR 1 for final scaling; "
+              + "Upscaling sends FSR 3 to window size and returns Anti-aliasing to the game's own. Use a lower render scale to upscale. Keep it off for normal play."
             : "";
         ShowRow(upscalerNote, fsr3);
     }
