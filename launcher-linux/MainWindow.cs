@@ -1345,7 +1345,7 @@ sealed class MainWindow : Window
             Text("Frame sync", 14), present, Text("Graphics card (blank = automatic)", 14), gpu,
             Text("Upscaling", 14), scale, Text("FSR sharpness", 14), sharpness, fsr2, fsr2Window, fsr3, fsr3Window,
             Text("FSR 2 may leave trails on moving objects. It does not change the game's GPU pool or shadows.", 13, "#B9AECF"),
-            Text("FSR 3.1.4 is experimental upscaling only; frame generation is not included. It has crashed during startup in a test. Keep it off except when testing. Window output needs a render scale below the window size.", 13, "#B9AECF"),
+            Text("FSR 3.1.4 is built into the game; no separate FSR DLL download is needed. It is experimental upscaling only, with no frame generation, and has crashed during startup in a test. Keep it off except when testing. Window output needs a render scale below the window size.", 13, "#B9AECF"),
             fullscreen, handheld,
             Text("Performance overlay", 14), overlay, Text("Shadow quality (0 = original)", 14), shadow,
             Text("Ambient occlusion (0 = off; 1-3 quality)", 14), ao,

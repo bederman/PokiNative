@@ -259,7 +259,7 @@ partial class MainForm : Form
                 string aa = Value(antiAliasing);
                 if (aa != "1" && Value(upscaler).StartsWith("dlss")) Select(upscaler, "fsr", "fsr");
                 if (aa != "2" && Value(upscaler) == "fsr2") Select(upscaler, "fsr", "fsr");
-                if (aa == "3" || (aa != "0" && Value(upscaler) == "fsr3"))
+                if (aa != "0" && aa != "3" && Value(upscaler) == "fsr3")
                     Select(upscaler, "fsr", "fsr");
                 if (aa != "1") Select(frameGen, "0", "0");
             }
@@ -271,8 +271,9 @@ partial class MainForm : Form
             string selected = Value(upscaler);
             if (!loadingGame && selected.StartsWith("dlss")) Select(antiAliasing, "1", "0");
             if (!loadingGame && selected == "fsr2") Select(antiAliasing, "2", "0");
-            if (!loadingGame && selected == "fsr3") Select(antiAliasing, "0", "0");
+            if (!loadingGame && selected == "fsr3") Select(antiAliasing, "3", "0");
             if (!loadingGame && !selected.StartsWith("dlss")) Select(frameGen, "0", "0");   // frame generation needs DLSS's window-sized picture
+            UpdateAntiAliasingEnabled();
             DlssStatus();
             UpdateRows();
         };
@@ -795,9 +796,10 @@ partial class MainForm : Form
         ShowRow(dlssModel, Value(antiAliasing) == "1" || up.StartsWith("dlss"));
         bool fsr3 = Value(antiAliasing) == "3" || up == "fsr3";
         upscalerNote.Text = fsr3
-            ? "Experimental: FSR 3 has caused a crash in a test report and does not include frame generation. "
-              + "The modes are mutually exclusive: Anti-aliasing keeps FSR 3 at game resolution and uses FSR 1 for final scaling; "
-              + "Upscaling sends FSR 3 to window size and returns Anti-aliasing to the game's own. Use a lower render scale to upscale. Keep it off for normal play."
+            ? "FSR 3.1.4 is built into the game; no separate FSR DLL download is needed. "
+              + "Experimental: FSR 3 has caused a crash in a test report and does not include frame generation. "
+              + "FSR 3 Upscaling automatically selects and locks FSR 3 Anti-aliasing. FSR 3 Anti-aliasing alone keeps FSR 1 or Bilinear presentation scaling selectable. "
+              + "FSR 2 and DLSS upscaling are incompatible with FSR 3 Anti-aliasing. Use a lower render scale to upscale. Keep it off for normal play."
             : "";
         ShowRow(upscalerNote, fsr3);
     }
@@ -819,7 +821,7 @@ partial class MainForm : Form
         loadingGame = wasLoading;
         if (locked && Value(frameGen) != "0") Select(frameGen, "0", "0");
         bool built = targetBox.Text != "" && File.Exists(Builder.Exe(targetBox.Text));
-        antiAliasing.Enabled = built;
+        UpdateAntiAliasingEnabled();
         nvidiaPerformancePreset.Enabled = built && !locked;
         applyNvidiaPerformancePreset.Enabled = built && !locked;
         dlssModel.Enabled = frameGen.Enabled = built && !locked;
@@ -828,6 +830,12 @@ partial class MainForm : Form
             ? $"DLAA, DLSS and Frame Generation need an NVIDIA card: locked while \"{name}\" is selected above. AMD FSR 2 and experimental FSR 3 remain available."
             : "";
         UpdateRows();
+    }
+
+    void UpdateAntiAliasingEnabled()
+    {
+        bool built = targetBox.Text != "" && File.Exists(Builder.Exe(targetBox.Text));
+        antiAliasing.Enabled = built && Value(upscaler) != "fsr3";
     }
 
     // The graphics cards karpur.exe finds (vk_device.c pick_device logs "vk: gpu N: name (type T, ...)" on every
@@ -1512,7 +1520,7 @@ partial class MainForm : Form
         bool fsr3On = built && ini.Get("fsr3") == "1";
         bool fsr3ToWindow = fsr3On && ini.Get("fsr3_out") == "window";
         bool fsr2On = built && !fsr3On && ini.Get("fsr2") == "1";
-        Select(antiAliasing, fsr3On && !fsr3ToWindow ? "3" : fsr2On ? "2" : built ? ini.Get("dlaa") : null, "0");
+        Select(antiAliasing, fsr3On ? "3" : fsr2On ? "2" : built ? ini.Get("dlaa") : null, "0");
         string dlssOut = built ? ini.Get("dlss_out") ?? "game" : "game";
         string? savedUpscaler = built ? ini.Get("upscaler") : null;
         if (fsr3ToWindow) savedUpscaler = "fsr3";
@@ -1547,6 +1555,7 @@ partial class MainForm : Form
         sharpness.Value = int.TryParse(built ? ini.Get("sharpness") : null, out int s) ? Math.Clamp(s, 0, 100) : 80;
         foreach (Control c in new Control[] { fullscreen, windowSize, fpsLimit, present, opMode, upscaler, antiAliasing, addDlss, dlssModel, frameGen, addStreamline, overlay, population, peopleShown, peopleDetail, pokemonDetail, ao, indirectLight, noExclusives, noTradeEvo, shadowRes, stutter, runAhead, replayAsync, safeSubmit, keepHotMemory, sharpness, performancePreset, applyPerformancePreset, nvidiaPerformancePreset, applyNvidiaPerformancePreset, saveSettings })
             c.Enabled = built;
+        UpdateAntiAliasingEnabled();
         windowSize.Enabled = built && !fullscreen.Checked;
         renderScale.Enabled = built && Builder.HasRenderScale(targetBox.Text);
         settingsNote.Text = !built ? "Build the game first: the settings belong to its folder."
@@ -1691,7 +1700,7 @@ partial class MainForm : Form
             string up = Value(upscaler);
             string aa = Value(antiAliasing);
             bool fsr3 = aa == "3" || up == "fsr3";
-            string presentUpscaler = up.StartsWith("dlss") || up == "fsr2" || fsr3 ? "fsr" : up;
+            string presentUpscaler = up.StartsWith("dlss") || up == "fsr2" || up == "fsr3" ? "fsr" : up;
             ini.SetDefault("display", "upscaler", presentUpscaler, up != "fsr");
             ini.SetDefault("display", "operation_mode", Value(opMode), Value(opMode) != "docked");
             string dlaa = !fsr3 && aa == "1" ? "1" : "0";

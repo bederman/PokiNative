@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Clarify FSR 3 runtime requirements (2026-12-09)
+
+- Clarified in both launchers and their guides that AMD FSR 3.1.4 is compiled from the bundled source and shader blobs into the game build; players do not need to supply or download FSR DLLs, so no download button is needed.
+- Changed: `launcher/MainForm.cs`, `launcher-linux/MainWindow.cs`, `docs/launcher.md`, `docs/launcher-linux.md`, and this entry.
+- Verification: Windows and Linux launcher Release builds succeeded with 0 warnings and 0 errors; `tools/check_launcher.py` and `git diff --check` passed.
+- Limitation: the experimental FSR 3 startup failure remains unresolved; no in-game test was performed.
+- Next: keep FSR 3 disabled for normal play; run the diagnostic Windows build to capture context-creation callback logs.
+
 ## Clarify Windows FSR 3 mode selection (2026-12-09)
 
 - Made the Windows launcher switch the Upscaling control to FSR 1 whenever FSR 3 is selected under Anti-aliasing, matching the setting that is saved. Clarified that FSR 3 Anti-aliasing and FSR 3 Upscaling are mutually exclusive modes: the former outputs at game resolution, while the latter outputs at window size and resets Anti-aliasing to the game's own.
