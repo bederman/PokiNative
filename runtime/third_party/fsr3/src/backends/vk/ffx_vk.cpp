@@ -306,9 +306,10 @@ FFX_API size_t ffxGetScratchMemorySizeVK(VkPhysicalDevice physicalDevice, size_t
     uint32_t pipelineArraySize = FFX_ALIGN_UP(maxContexts * FFX_MAX_PASS_COUNT * sizeof(BackendContext_VK::PipelineLayout), sizeof(uint32_t));
     uint32_t resourceArraySize = FFX_ALIGN_UP(maxContexts * FFX_MAX_RESOURCE_COUNT * sizeof(BackendContext_VK::Resource), sizeof(uint32_t));
     uint32_t contextArraySize = FFX_ALIGN_UP(maxContexts * sizeof(BackendContext_VK::EffectContext), sizeof(uint32_t));
+    size_t contextAlignmentPadding = alignof(BackendContext_VK::EffectContext) - 1;
     
     return FFX_ALIGN_UP(sizeof(BackendContext_VK) + extensionPropArraySize + gpuJobDescArraySize + resourceViewArraySize + stagingRingBufferArraySize +
-                            pipelineArraySize + resourceArraySize + contextArraySize,
+                            pipelineArraySize + resourceArraySize + contextAlignmentPadding + contextArraySize,
                         sizeof(uint64_t));
 }
 
@@ -1469,6 +1470,9 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
         }
 
         // Map context array
+        uintptr_t contextAddress = reinterpret_cast<uintptr_t>(pMem);
+        contextAddress = FFX_ALIGN_UP(contextAddress, alignof(BackendContext_VK::EffectContext));
+        pMem = reinterpret_cast<uint8_t*>(contextAddress);
         backendContext->pEffectContexts = (BackendContext_VK::EffectContext*)pMem;
         memset(backendContext->pEffectContexts, 0, contextArraySize);
         pMem += contextArraySize;
@@ -1815,8 +1819,18 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
     if (trace) ffxBackendLog("context %u backend initialization complete", traceId);
 
     // Get an available context id
+    if (trace)
+        ffxBackendLog("context %u effect context scan begin (slots %p, count %u, id output %p)", traceId,
+                      static_cast<void*>(backendContext->pEffectContexts), backendContext->maxEffectContexts,
+                      static_cast<void*>(effectContextId));
     for (uint32_t i = 0; i < backendContext->maxEffectContexts; ++i) {
-        if (!backendContext->pEffectContexts[i].active) {
+        if (trace) ffxBackendLog("context %u effect context %u active query begin", traceId, i);
+        const bool active = backendContext->pEffectContexts[i].active;
+        if (trace)
+            ffxBackendLog("context %u effect context %u active query returned %u", traceId, i,
+                          active ? 1u : 0u);
+        if (!active) {
+            if (trace) ffxBackendLog("context %u effect context %u selection begin", traceId, i);
             *effectContextId = i;
 
             // Reset everything accordingly
@@ -1827,10 +1841,12 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
             effectContext.nextStaticResource = (i * FFX_MAX_RESOURCE_COUNT) + 1;
             effectContext.nextDynamicResource = getDynamicResourcesStartIndex(i);
             effectContext.nextStaticResourceView = (i * FFX_MAX_QUEUED_FRAMES * FFX_MAX_RESOURCE_COUNT * 2);
+            if (trace) ffxBackendLog("context %u effect context %u base fields initialized", traceId, i);
             for (uint32_t frameIndex = 0; frameIndex < FFX_MAX_QUEUED_FRAMES; ++frameIndex)
             {
                 effectContext.nextDynamicResourceView[frameIndex] = getDynamicResourceViewsStartIndex(i, frameIndex);
             }
+            if (trace) ffxBackendLog("context %u effect context %u dynamic view cursors initialized", traceId, i);
             effectContext.nextPipelineLayout = (i * FFX_MAX_PASS_COUNT);
             effectContext.frameIndex = 0;
 
@@ -2051,12 +2067,16 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
                 effectContext.bindlessTextureUavHeapStart = 0;
                 effectContext.bindlessTextureUavHeapSize  = 0;
                 effectContext.bindlessBufferUavHeapSize   = 0;
-            }   
+            }
+            if (trace)
+                ffxBackendLog("context %u effect context %u setup complete (bindless %u)", traceId, i,
+                              bindlessConfig ? 1u : 0u);
 
             break;
         }
     }
 
+    if (trace) ffxBackendLog("context %u backend context callback returning success", traceId);
     return FFX_OK;
 }
 

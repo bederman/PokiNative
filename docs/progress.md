@@ -2,6 +2,16 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Align FSR 3 Vulkan effect contexts (2026-12-09)
+
+- Mapped the repeated crash PC with the Windows build's linker map and object debug information to `CreateBackendContextVK`, in the no-bindless effect-context setup. The faulting instruction is an aligned SIMD store to `EffectContext` fields.
+- `EffectContext` is declared `alignas(32)`, but the scratch arena previously placed it after arrays rounded only to four-byte boundaries. The arena now aligns the effect-context array to its declared alignment and reserves the worst-case padding in the scratch-size calculation. Added bounded markers around slot selection to confirm the callback progresses on the next run.
+- The four FSR 3 crash logs show equal 1280×720 render/output dimensions, so they do not test upscaling. The `.4` log is a shader-census run, not an FSR 3 crash. The previous descriptor-pool and memory-requirements changes are present in the crash logs.
+- Changed: `runtime/third_party/fsr3/src/backends/vk/ffx_vk.cpp` and this entry.
+- Verification: `git diff --check` passed; `tools/check_compile.py` passed with 132 files checked and 0 failures using the configured UCRT Clang.
+- Limitation: the alignment fix matches the faulting instruction but still needs a Windows game run to confirm the crash is resolved.
+- Next: rebuild the Windows runtime, test FSR 3, and share the new `[fsr3] backend:` tail if context creation still fails. For an upscale test, use output dimensions larger than 1280×720.
+
 ## Trace FSR 3 Vulkan backend initialization (2026-12-09)
 
 - The three Windows logs reach FSR 3 backend-context creation and complete backend initialization, but crash before recording the callback/context-create return. They show a Vulkan descriptor pool created with six entries; inspection found that `VK_DESCRIPTOR_TYPE_SAMPLER` was listed twice. Vulkan descriptor pools must use one entry per descriptor type, so removed the duplicate and derive the count from the five-entry array, retaining the storage-buffer entry.
