@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Refine Home background and banner (2026-12-09)
+
+- Removed the Violet Home background glow and Linux background gradient to match the solid `#100E19` reference while retaining the Scarlet edition's dark red base. Rounded the full banner on both launchers and removed party-number labels from saved team cards.
+- Changed: `launcher/Theme.cs`, `launcher/Home.cs`, `launcher-linux/MainWindow.cs`, `docs/launcher.md`, `docs/launcher-linux.md`, and this entry.
+- Verification: Windows and Linux Release builds succeeded with 0 warnings and 0 errors; all 52 Linux launcher self-checks passed; no `PARTY` card labels remain in either Home implementation; `git diff --check` passed.
+- Limitation: no native-display visual check was run.
+- Next: review the updated Home backgrounds, rounded banners, and unlabeled team cards on native Windows and Linux displays.
+
 ## Add spacing to Home cards and team cards (2026-12-09)
 
 - Increased the horizontal gaps between Home information cards and saved-party cards on Windows and Linux. Added extra space between the team heading/details and the Pokémon cards so the cards no longer crowd the text above them.

@@ -394,6 +394,8 @@ class Field : Panel
 // Buffered containers keep a page's paint and layout changes in one surface during scrolling and navigation.
 class Surface : Panel
 {
+    public bool Glow { get; set; } = true;
+
     public Surface()
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
@@ -404,7 +406,7 @@ class Surface : Panel
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         e.Graphics.Clear(BackColor);
-        if (Width < 2 || Height < 2 || BackColor != Theme.Back) return;
+        if (!Glow || Width < 2 || Height < 2 || BackColor != Theme.Back) return;
         using var path = new GraphicsPath();
         path.AddEllipse(Width * 0.2f, -Height * 0.65f, Width * 1.2f, Height * 1.4f);
         using var brush = new PathGradientBrush(path)

@@ -674,8 +674,12 @@ sealed class MainWindow : Window
         { StartGame(); return Task.CompletedTask; }, true);
         homePlay = play;
         var heroBody = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*") };
-        var banner = new Image { Source = Art("banner-" + (Scarlet() ? "scarlet" : "violet") + ".jpg"),
-            Height = 620, Stretch = Stretch.UniformToFill, VerticalAlignment = VerticalAlignment.Top };
+        var banner = new Border
+        {
+            CornerRadius = new CornerRadius(22), ClipToBounds = true,
+            Child = new Image { Source = Art("banner-" + (Scarlet() ? "scarlet" : "violet") + ".jpg"),
+                Height = 620, Stretch = Stretch.UniformToFill, VerticalAlignment = VerticalAlignment.Top },
+        };
         Grid.SetColumnSpan(banner, 2);
         heroBody.Children.Add(banner);
         var logo = new Image { Source = Art("logo-" + (Scarlet() ? "scarlet" : "violet") + ".png"),
@@ -717,7 +721,7 @@ sealed class MainWindow : Window
         heroBody.Children.Add(heroPanel);
         var hero = new Border
         {
-            Height = 274, CornerRadius = new CornerRadius(18), ClipToBounds = true,
+            Height = 274, CornerRadius = new CornerRadius(22), ClipToBounds = true,
             BorderBrush = Brush.Parse(Scarlet() ? "#1AFFB8AB" : "#17E0D6FF"), BorderThickness = new Thickness(1),
             Child = heroBody,
         };
@@ -785,7 +789,11 @@ sealed class MainWindow : Window
             helpLinks);
         help.Spacing = 6;
         content.Children.Add(Card(help));
-        page.Content = PageShell("Home", content);
+        page.Content = new Border
+        {
+            Background = Brush.Parse(Scarlet() ? "#FF17090C" : "#FF100E19"),
+            Child = PageShell("Home", content),
+        };
     }
     Control? TeamCards()
     {
@@ -814,7 +822,6 @@ sealed class MainWindow : Window
                 int level = member.GetProperty("level").GetInt32();
                 bool shiny = member.TryGetProperty("shiny", out var shine) && shine.GetBoolean();
                 var box = new StackPanel { Spacing = 3, HorizontalAlignment = HorizontalAlignment.Stretch };
-                box.Children.Add(Text($"PARTY {column + 1:00}", 8, "#91899F"));
                 if ((icons.TryGetValue((species, form), out string? path) || icons.TryGetValue((species, 0), out path)) && File.Exists(path))
                     box.Children.Add(new Image { Source = new Bitmap(path), Width = 54, Height = 54,
                         Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left });

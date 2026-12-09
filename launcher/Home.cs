@@ -78,7 +78,7 @@ class Hero : Panel
         var p = Theme.Current;
         var r = new RectangleF(0, 0, Width - 1, Height - 1);
         using var clip = new GraphicsPath();
-        using var rounded = Theme.Rounded(r, 18);
+        using var rounded = Theme.Rounded(r, 22);
         clip.AddPath(rounded, false);
         g.SetClip(clip, CombineMode.Intersect);
         var banner = p.Name == "neutral" ? null : Banner(p.Name);
@@ -322,7 +322,6 @@ class TeamCard : Control
 {
     public string Nick = "", Level = "";
     public bool Shiny;
-    public int Slot;
     public Image? Icon;   // the Pokemon's icon from the player's own game files (build\game\icons), else the monogram
 
     public TeamCard()
@@ -352,10 +351,7 @@ class TeamCard : Control
             using var pen = new Pen(Shiny ? Theme.Mix(Theme.Accent2, Theme.Card, 0.2f) : Theme.Border);
             g.DrawPath(pen, path);
         }
-        using (var caption = new Font("Segoe UI", 7.5f))
-            TextRenderer.DrawText(g, $"PARTY {Slot:00}", caption, new Rectangle(12, 7, Width - 38, 15),
-                Theme.Muted, TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
-        var circle = new RectangleF(14, 28, 42, 42);
+        var circle = new RectangleF(14, 16, 42, 42);
         if (Icon != null)
         {
             using (var halo = new System.Drawing.Drawing2D.GraphicsPath())
@@ -365,7 +361,7 @@ class TeamCard : Control
                 g.FillPath(hb, halo);
             }
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(Icon, new RectangleF(7, 20, 56, 56));
+            g.DrawImage(Icon, new RectangleF(7, 8, 56, 56));
         }
         else
         {
@@ -463,7 +459,7 @@ partial class MainForm
 
     Control HomePage()
     {
-        var page = new Surface { BackColor = Theme.Back };
+        var page = new Surface { BackColor = Theme.Back, Glow = false };
         hero.Height = 274;
         heroText.BackColor = heroTitle.BackColor = heroStatus.BackColor = Color.Transparent;
         heroText.AutoSize = heroTitle.AutoSize = heroStatus.AutoSize = false;
@@ -479,7 +475,8 @@ partial class MainForm
         hero.Controls.AddRange(new Control[] { heroStatus, heroTitle, heroText, heroPlay, heroSetup, heroFolder });
         hero.Resize += (_, _) => PlaceHeroControls();
         foreach (var button in new[] { heroPlay, heroSetup, heroFolder }) button.VisibleChanged += (_, _) => PlaceHeroControls();
-        var body = new Surface { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 14, 0, 20), BackColor = Theme.Back };
+        var body = new Surface { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 14, 0, 20),
+            BackColor = Theme.Back, Glow = false };
         var facts = new TableLayoutPanel { Dock = DockStyle.Top, Height = 66, ColumnCount = 3, BackColor = Theme.Back };
         for (int i = 0; i < 3; i++) facts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
         playedFact.Margin = Padding.Empty;
@@ -599,7 +596,6 @@ partial class MainForm
         catch { foreach (var card in team) card.Dispose(); team.Clear(); }
         teamTitle.Text = "Your current team";
         teamTitle.Visible = teamRow.Visible = team.Count > 0;
-        for (int i = 0; i < team.Count; i++) team[i].Slot = i + 1;
         teamRow.Controls.AddRange(team.ToArray());
         LayoutTeam();
         teamRow.ResumeLayout(true);
