@@ -394,7 +394,6 @@ class TeamCard : Control
 partial class MainForm
 {
     readonly Hero hero = new() { Dock = DockStyle.Top, Height = 274 };
-    readonly Label homeEdition = Theme.Label("", 8.5f, muted: true, style: FontStyle.Bold);
     readonly Label heroText = Theme.Label("", 10.5f, muted: true);
     readonly Label heroTitle = Theme.Label("", 17f, style: FontStyle.Bold);
     readonly Label heroStatus = Theme.Label("", 9f, style: FontStyle.Bold);
@@ -468,20 +467,6 @@ partial class MainForm
         hero.Height = 274;
         heroText.BackColor = heroTitle.BackColor = heroStatus.BackColor = Color.Transparent;
         heroText.AutoSize = heroTitle.AutoSize = heroStatus.AutoSize = false;
-        var topbar = new Panel { Dock = DockStyle.Top, Height = 38, BackColor = Theme.Back };
-        var crumb = Theme.Label("LAUNCHER  /  HOME", 8.5f, muted: true, style: FontStyle.Bold);
-        crumb.Location = new Point(2, 0);
-        crumb.Height = 26;
-        crumb.TextAlign = ContentAlignment.MiddleLeft;
-        homeEdition.AutoSize = false;
-        homeEdition.Size = new Size(150, 26);
-        homeEdition.TextAlign = ContentAlignment.MiddleCenter;
-        homeEdition.BackColor = Theme.Card;
-        homeEdition.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        homeEdition.Location = new Point(Math.Max(0, topbar.ClientSize.Width - homeEdition.Width), 0);
-        topbar.Controls.Add(crumb);
-        topbar.Controls.Add(homeEdition);
-        topbar.Resize += (_, _) => homeEdition.Left = Math.Max(0, topbar.ClientSize.Width - homeEdition.Width);
         heroPlay.Font = new Font("Segoe UI Semibold", 13f);
         heroPlay.Size = new Size(145, 44);
         heroSetup.Size = new Size(160, 44);
@@ -510,10 +495,8 @@ partial class MainForm
         body.Controls.Add(teamTitle);
         body.Controls.Add(Spacer(20, Theme.Back));
         body.Controls.Add(facts);
-        page.Padding = new Padding(24, 16, 24, 0);
         page.Controls.Add(body);
         page.Controls.Add(hero);
-        page.Controls.Add(topbar);
         heroPlay.Click += (_, _) => Play();
         heroSetup.Click += (_, _) => Show("Setup");
         heroFolder.Click += (_, _) =>
@@ -530,13 +513,13 @@ partial class MainForm
         int copyWidth = Math.Max(1, Math.Min(430, hero.ClientSize.Width / 2 - 30));
         int x = Theme.Current.Name == "violet" ? hero.ClientSize.Width - copyWidth - 28 : 28;
         heroStatus.SetBounds(x, 12, copyWidth, 18);
-        heroTitle.SetBounds(x, 110, copyWidth, 52);
-        heroText.SetBounds(x, 165, copyWidth, 40);
+        heroTitle.SetBounds(x, 110, copyWidth, 60);
+        heroText.SetBounds(x, 174, copyWidth, 40);
         heroPlay.Width = copyWidth < 350 ? 110 : 145;
         heroFolder.Width = copyWidth < 350 ? 160 : 190;
         foreach (var button in new[] { heroPlay, heroSetup, heroFolder }.Where(b => b.Visible))
         {
-            button.Location = new Point(x, 216);
+            button.Location = new Point(x, 220);
             x += button.Width + 10;
         }
     }

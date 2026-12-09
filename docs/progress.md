@@ -2,6 +2,15 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Match every launcher page to the mockup (2026-12-09)
+
+- Added a shared breadcrumb and edition badge to every Windows and Linux page, constrained page content to a centered maximum width, and aligned the global background, heading typography, card spacing, and field spacing with the mockup. Refined common label, input, button, and navigation sizing to better match its typography and spacing. Removed the duplicate Home-only Windows header.
+- Reflowed Windows Feedback into two responsive cards while retaining automatic hardware/version fields, report text, optional log attachment, character count, and GitHub actions. No mockup sample values or copy were added.
+- Changed: `launcher/MainForm.cs`, `launcher/Home.cs`, `launcher/Theme.cs`, `launcher/Controls2.cs`, `launcher-linux/MainWindow.cs`, `docs/launcher.md`, `docs/launcher-linux.md`, and this entry.
+- Verification: Windows and Linux launcher source builds succeeded with 0 warnings and 0 errors; all 52 Linux launcher self-checks passed; smoke renders covered every Windows menu and every supported Linux page, and were compared against the mockup at desktop-sized viewports; `git diff --check` passed.
+- Limitation: the Linux Avalonia screens were smoke-rendered on this Windows host; WSL is unavailable because its virtual disk path is missing, so Linux-native font and window rendering remain unverified. Linux does not have Mods or Feedback pages, and none were added.
+- Next: run the packaged Linux launcher on a Linux desktop or Steam Deck and confirm platform-native text metrics and page widths.
+
 ## Match the Windows and Linux Home screens to the mockup (2026-12-09)
 
 - Added a compact breadcrumb and edition label, tightened the sidebar proportions, shortened the Home hero, and restyled the information cards with inset accent icons on both launchers. Linux now uses matching navigation icons and a bottom-aligned installation card.

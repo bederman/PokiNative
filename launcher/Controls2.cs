@@ -33,7 +33,7 @@ class RoundCombo : ComboBox
         ItemHeight = 34;
         BackColor = Theme.Field;
         ForeColor = Theme.Text;
-        Font = new Font("Segoe UI", 10f);
+        Font = new Font("Segoe UI", 8.5f);
         Cursor = Cursors.Hand;
         MaxDropDownItems = 14;
     }

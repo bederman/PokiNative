@@ -116,12 +116,13 @@ static class Theme
 
     public static TextBox TextBox() => new()
     {
-        BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10f),
+        BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.5f),
     };
 
     public static Label Label(string text, float size = 10f, bool muted = false, FontStyle style = FontStyle.Regular) => new()
     {
-        Text = text, AutoSize = true, UseMnemonic = false, ForeColor = muted ? Muted : Text, Font = new Font("Segoe UI", size, style),
+        Text = text, AutoSize = true, UseMnemonic = false, ForeColor = muted ? Muted : Text,
+        Font = new Font("Segoe UI", size <= 12f ? size * 0.85f : size, style),
         BackColor = Color.Transparent,
     };
 }
@@ -142,8 +143,8 @@ class RoundButton : Button
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
         Cursor = Cursors.Hand;
-        Font = new Font("Segoe UI Semibold", 10f);
-        Height = 44;
+        Font = new Font("Segoe UI Semibold", 9f);
+        Height = 36;
         Margin = new Padding(0, 0, 10, 0);
         AutoSize = false;
     }
@@ -395,16 +396,45 @@ class Surface : Panel
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         e.Graphics.Clear(BackColor);
-        if (Width < 2 || Height < 2) return;
-        using var brush = new LinearGradientBrush(ClientRectangle,
-            Theme.Mix(BackColor, Theme.Glow, 0.1f), BackColor, 90f);
-        e.Graphics.FillRectangle(brush, ClientRectangle);
+        if (Width < 2 || Height < 2 || BackColor != Theme.Back) return;
+        using var path = new GraphicsPath();
+        path.AddEllipse(Width * 0.2f, -Height * 0.65f, Width * 1.2f, Height * 1.4f);
+        using var brush = new PathGradientBrush(path)
+        {
+            CenterColor = Theme.Alpha(Theme.Glow, 38),
+            SurroundColors = new[] { Theme.Alpha(BackColor, 0) },
+        };
+        e.Graphics.FillPath(brush, path);
     }
 }
 
 class FlowSurface : FlowLayoutPanel
 {
     public FlowSurface() => SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+}
+
+class BadgeLabel : Label
+{
+    public BadgeLabel() => SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+        ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+
+    protected override void OnPaintBackground(PaintEventArgs e) =>
+        e.Graphics.Clear(Parent?.BackColor ?? Theme.Back);
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (Width < 2 || Height < 2) return;
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var path = Theme.Rounded(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 10);
+        using var background = new SolidBrush(Theme.Mix(Theme.Back, Theme.Card, 0.62f));
+        using var border = new Pen(Theme.Alpha(Theme.Border, 90));
+        g.FillPath(background, path);
+        g.DrawPath(border, path);
+        TextRenderer.DrawText(g, Text, Font, ClientRectangle, ForeColor,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |
+            TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+    }
 }
 
 // Freeze a visible content host while exchanging pages, then repaint the complete descendant tree once. Layout

@@ -98,7 +98,13 @@ partial class MainForm : Form
     Updater.Release? release;
 
     readonly LogoMark sidebarLogo = new();
-    readonly Panel content = new Surface { Dock = DockStyle.Fill, BackColor = Theme.Back, Padding = new Padding(28, 24, 28, 24) };
+    readonly Surface content = new() { Dock = DockStyle.Fill, BackColor = Theme.Back };
+    readonly Surface pageHost = new() { Dock = DockStyle.Fill, BackColor = Theme.Back };
+    readonly Surface pageHeader = new() { Dock = DockStyle.Top, Height = 58, BackColor = Theme.Back };
+    readonly Label pageCrumb = Theme.Label("Launcher", 9.5f, style: FontStyle.Bold);
+    readonly Label pageSeparator = Theme.Label("/", 9f, muted: true);
+    readonly Label pageName = Theme.Label("", 9f, muted: true);
+    readonly BadgeLabel pageEdition = new() { Font = new Font("Segoe UI Semibold", 8.5f), ForeColor = Theme.Muted };
     readonly Dictionary<string, (NavButton Nav, Control Page)> pages = new();
     string currentPage = "";
     CancellationTokenSource? cancel;
@@ -202,6 +208,18 @@ partial class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         try { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!); } catch { }
 
+        pageEdition.AutoSize = false;
+        pageEdition.Size = new Size(142, 30);
+        pageEdition.TextAlign = ContentAlignment.MiddleCenter;
+        pageEdition.BackColor = Color.Transparent;
+        pageHeader.Controls.Add(pageCrumb);
+        pageHeader.Controls.Add(pageSeparator);
+        pageHeader.Controls.Add(pageName);
+        pageHeader.Controls.Add(pageEdition);
+        pageHeader.Resize += (_, _) => LayoutPageHeader();
+        content.Controls.Add(pageHost);
+        content.Controls.Add(pageHeader);
+        content.Resize += (_, _) => LayoutPageHeader();
         Controls.Add(content);
         Controls.Add(Sidebar());
         AddPage("Home", HomePage());
@@ -346,17 +364,52 @@ partial class MainForm : Form
         page.Dock = DockStyle.Fill;
         if (page is ScrollableControl sc) sc.AutoScroll = true;   // pages taller than the window scroll
         DarkScroll.Apply(page);   // ... with Windows' dark scrollbars
+        FitPage(page, name == "Home");
         page.Visible = false;
-        content.Controls.Add(page);
+        pageHost.Controls.Add(page);
         pages[name] = (pages[name].Nav, page);
+    }
+
+    static int PageInset(int width) => Math.Max(24, (width - 1220) / 2);
+
+    static void FitPage(Control page, bool home)
+    {
+        void Apply()
+        {
+            int inset = PageInset(page.ClientSize.Width);
+            var padding = new Padding(inset, home ? 14 : 18, inset, home ? 20 : 24);
+            if (page.Padding != padding) page.Padding = padding;
+        }
+        page.SizeChanged += (_, _) => Apply();
+        Apply();
+    }
+
+    void LayoutPageHeader()
+    {
+        int inset = PageInset(pageHost.ClientSize.Width);
+        pageCrumb.Location = new Point(inset, 18);
+        pageCrumb.Height = 22;
+        pageSeparator.Location = new Point(pageCrumb.Right + 7, 18);
+        pageSeparator.Height = 22;
+        pageName.Location = new Point(pageSeparator.Right + 7, 18);
+        pageName.Height = 22;
+        pageEdition.Text = Theme.Current.Name switch
+        {
+            "scarlet" => "Scarlet edition  ⌄",
+            "violet" => "Violet edition  ⌄",
+            _ => "Edition  ⌄",
+        };
+        pageEdition.ForeColor = Theme.Muted;
+        pageEdition.Location = new Point(Math.Max(inset, pageHost.ClientSize.Width - inset - pageEdition.Width), 14);
     }
 
     void Show(string name)
     {
         if (currentPage == name) { PadMarkSidebar(); return; } // entering with A keeps unsaved edits and scroll position
         currentPage = name;
-        using var paint = new PagePaint(content);
-        content.Padding = name == "Home" ? Padding.Empty : new Padding(28, 24, 28, 24);
+        using var paint = new PagePaint(pageHost);
+        pageName.Text = name;
+        LayoutPageHeader();
         // Hide the old page before revealing the new one. Home used to paint while Setup still covered it.
         foreach (var (_, (_, page)) in pages) page.Visible = false;
         padInPage = false;
@@ -994,7 +1047,7 @@ partial class MainForm : Form
     readonly TextBox fbReport = new()
     {
         Multiline = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, BackColor = Theme.Field, ForeColor = Theme.Text,
-        BorderStyle = BorderStyle.None, MaxLength = Feedback.ReportLimit, Font = new Font("Segoe UI", 10f),
+        BorderStyle = BorderStyle.None, MaxLength = Feedback.ReportLimit, Font = new Font("Segoe UI", 8.5f),
         PlaceholderText = "How does it run? What went wrong? Where? Logs are welcome.",
     };
     readonly Label fbCount = Theme.Label($"0 / {Feedback.ReportLimit}", 9f, muted: true);
@@ -1015,49 +1068,142 @@ partial class MainForm : Form
         Fill(fbWindows, Windows);
         fbLauncher.ReadOnly = true;
         fbLauncher.Text = Program.DisplayVersion;
-        var grid = Grid(4);
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        void Pair(string a, Control ca, string b, Control cb)
+        var metadata = new TableLayoutPanel
         {
-            int row = grid.RowCount++;
-            foreach (var (label, c, col) in new[] { (a, ca, 0), (b, cb, 2) })
+            Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, BackColor = Theme.Card, Margin = Padding.Empty,
+        };
+        metadata.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        metadata.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        int metadataIndex = 0;
+        void AddMetadata(string label, Control control)
+        {
+            int row = metadataIndex / 2, column = metadataIndex % 2;
+            if (column == 0)
             {
-                var l = Theme.Label(label);
-                l.Margin = new Padding(col == 0 ? 0 : 18, 12, 14, 0);
-                grid.Controls.Add(l, col, row);
-                Control box = c is TextBox t ? new Field(t) : c;
-                box.Margin = new Padding(0, 4, 0, 4);
-                if (c is ComboBox cbx) { cbx.Width = 10; cbx.Dock = DockStyle.Fill; cbx.Margin = new Padding(0, 8, 0, 4); }
-                grid.Controls.Add(box, col + 1, row);
+                metadata.RowCount++;
+                metadata.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
             }
+            var cell = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, column == 0 ? 10 : 0, 6),
+                BackColor = Theme.Card };
+            var name = Theme.Label(label, 8.5f, muted: true);
+            name.Location = new Point(2, 0);
+            Control field = control is TextBox text ? new Field(text) : control;
+            field.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            field.Location = new Point(0, 20);
+            field.Height = 36;
+            void LayoutField() => field.Width = cell.ClientSize.Width;
+            cell.Resize += (_, _) => LayoutField();
+            cell.Controls.Add(field);
+            cell.Controls.Add(name);
+            LayoutField();
+            metadata.Controls.Add(cell, column, row);
+            metadataIndex++;
         }
-        Pair("Launcher version", fbLauncher, "Game", fbGame);
-        Pair("Update 4.0.0", fbUpdate, "DLC", fbDlc);
-        Pair("GPU", fbGpu, "CPU", fbCpu);
-        Pair("RAM (type, size)", fbRam, "Windows", fbWindows);
+        AddMetadata("Launcher version", fbLauncher);
+        AddMetadata("Game", fbGame);
+        AddMetadata("Update 4.0.0", fbUpdate);
+        AddMetadata("DLC", fbDlc);
+        AddMetadata("GPU", fbGpu);
+        AddMetadata("CPU", fbCpu);
+        AddMetadata("RAM (type, size)", fbRam);
+        AddMetadata("Windows", fbWindows);
 
-        var reportCard = new Card { Dock = DockStyle.Fill };
-        var reportField = new Field(fbReport) { Dock = DockStyle.Fill, Padding = new Padding(10, 8, 4, 8) };
-        var reportHead = new Panel { Dock = DockStyle.Top, Height = 30, BackColor = Theme.Card };
-        var rl = Theme.Label("Report");
-        reportHead.Controls.Add(rl);
-        fbCount.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        reportHead.Controls.Add(fbCount);
-        reportHead.Resize += (_, _) => fbCount.Location = new Point(reportHead.Width - fbCount.Width, 2);
+        static Panel CardHeading(string title, string description)
+        {
+            var heading = new Panel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Card };
+            var titleLabel = Theme.Label(title, 11f, style: FontStyle.Bold);
+            titleLabel.Location = new Point(0, 0);
+            var descriptionLabel = Theme.Label(description, 9f, muted: true);
+            descriptionLabel.MaximumSize = new Size(480, 0);
+            descriptionLabel.Location = new Point(0, 23);
+            heading.Controls.Add(titleLabel);
+            heading.Controls.Add(descriptionLabel);
+            heading.Resize += (_, _) =>
+            {
+                descriptionLabel.MaximumSize = new Size(Math.Max(1, heading.ClientSize.Width), 0);
+                descriptionLabel.Location = new Point(0, titleLabel.Bottom + 4);
+                heading.Height = descriptionLabel.Bottom + 3;
+            };
+            return heading;
+        }
+
+        var reportCard = new Card { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(0, 410), Padding = new Padding(16, 15, 16, 15) };
+        var reportField = new Field(fbReport) { Dock = DockStyle.Top, Height = 142, Padding = new Padding(10, 8, 4, 8),
+            Margin = new Padding(0, 0, 0, 0) };
+        var reportLabel = Theme.Label("Report", 9f, muted: true);
+        reportLabel.Dock = DockStyle.Top;
+        reportLabel.Height = 22;
         reportCard.Controls.Add(reportField);
-        reportCard.Controls.Add(reportHead);
+        reportCard.Controls.Add(reportLabel);
+        reportCard.Controls.Add(metadata);
+        reportCard.Controls.Add(Spacer(12, Theme.Card));
+        reportCard.Controls.Add(CardHeading("Your report", "Hardware and version details are filled in from your PC and remain editable."));
 
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, BackColor = Theme.Back, Padding = new Padding(0, 12, 0, 0) };
-        fbNote.Margin = new Padding(6, 10, 0, 0);
-        buttons.Controls.AddRange(new Control[] { fbSend, fbCopy, fbLog, fbNote });
+        var detailsCard = new Card { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(0, 410), Padding = new Padding(16, 15, 16, 15) };
+        var countRow = new Panel { Dock = DockStyle.Top, Height = 32, BackColor = Theme.Card };
+        var countTitle = Theme.Label("Report length", 9f, muted: true);
+        countTitle.Location = new Point(0, 5);
+        fbCount.Location = new Point(0, 5);
+        countRow.Controls.Add(countTitle);
+        countRow.Controls.Add(fbCount);
+        countRow.Resize += (_, _) => fbCount.Left = countRow.Width - fbCount.Width;
+        var warning = new Panel
+        {
+            Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(11), Margin = new Padding(0, 12, 0, 0),
+            BackColor = Theme.Mix(Theme.Card, Theme.Accent, 0.08f),
+        };
+        var warningText = Theme.Label(
+            "Reports are public on GitHub. Never attach game dumps, extracted game content, or prod.keys.", 9f, muted: true);
+        warningText.MaximumSize = new Size(440, 0);
+        warning.Controls.Add(warningText);
+        warning.SizeChanged += (_, _) =>
+            warningText.MaximumSize = new Size(Math.Max(1, warning.ClientSize.Width - warning.Padding.Horizontal), 0);
+        var actions = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true, BackColor = Theme.Card, Margin = new Padding(0, 12, 0, 0), Padding = Padding.Empty,
+        };
+        actions.Controls.AddRange(new Control[] { fbLog, fbCopy, fbSend });
+        fbNote.Margin = new Padding(0, 10, 0, 0);
+        fbNote.MaximumSize = new Size(440, 0);
+        fbNote.Dock = DockStyle.Top;
+        detailsCard.Controls.Add(fbNote);
+        detailsCard.Controls.Add(actions);
+        detailsCard.Controls.Add(warning);
+        detailsCard.Controls.Add(countRow);
+        detailsCard.Controls.Add(CardHeading("Attach diagnostic details", "Logs are optional; account folder names are removed."));
 
-        page.Controls.Add(reportCard);
-        page.Controls.Add(buttons);
-        page.Controls.Add(Spacer(14));
-        page.Controls.Add(CardOf(grid));
+        var cards = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = Theme.Back, Margin = Padding.Empty, Padding = Padding.Empty,
+        };
+        void ArrangeCards()
+        {
+            bool narrow = page.ClientSize.Width < 850;
+            cards.SuspendLayout();
+            cards.Controls.Clear();
+            cards.ColumnStyles.Clear();
+            cards.RowStyles.Clear();
+            cards.ColumnCount = narrow ? 1 : 2;
+            cards.RowCount = narrow ? 2 : 1;
+            cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            if (!narrow) cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            for (int row = 0; row < cards.RowCount; row++)
+                cards.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            reportCard.Margin = narrow ? new Padding(0, 0, 0, 12) : new Padding(0, 0, 10, 0);
+            detailsCard.Margin = Padding.Empty;
+            cards.Controls.Add(reportCard, 0, 0);
+            cards.Controls.Add(detailsCard, narrow ? 0 : 1, narrow ? 1 : 0);
+            cards.ResumeLayout(true);
+        }
+        page.SizeChanged += (_, _) => ArrangeCards();
+        ArrangeCards();
+
+        page.Controls.Add(cards);
         page.Controls.Add(Header("Feedback", "Tell us how PokiNative runs on your PC. It opens as a GitHub issue that you check and submit."));
 
         fbReport.TextChanged += (_, _) => fbCount.Text = $"{fbReport.TextLength} / {Feedback.ReportLimit}";
@@ -1283,8 +1429,7 @@ partial class MainForm : Form
         if (Program.PreviewColour != null) choice = Program.PreviewColour;   // --colour=scarlet: a look at a palette (design checks)
         string game = choice == "auto" ? (targetBox.Text != "" ? Builder.Game(targetBox.Text) : "unknown") : choice;
         Theme.SetPalette(Theme.PaletteFor(game), this);
-        homeEdition.Text = $"{Theme.Current.Name.ToUpperInvariant()} EDITION";
-        homeEdition.ForeColor = Theme.Muted;
+        LayoutPageHeader();
         sidebarLogo.Edition = File.Exists(Builder.Exe(targetBox.Text)) ? Theme.Current.Name : "neutral";
         sidebarLogo.Invalidate();
         hero.Invalidate(true);

@@ -85,7 +85,8 @@ sealed class MainWindow : Window
 
     static TextBlock Text(string text, double size = 15, string color = "#F0ECFF") => new()
     {
-        Text = text, FontSize = size, Foreground = Brush.Parse(color), TextWrapping = TextWrapping.Wrap,
+        Text = text, FontSize = size > 10 && size < 24 ? Math.Max(10, size * 0.85) : size,
+        Foreground = Brush.Parse(color), TextWrapping = TextWrapping.Wrap,
     };
     static StackPanel Stack(params Control[] controls) => new StackPanel { Spacing = 12 }.With(controls);
     IBrush CardSurface => new LinearGradientBrush
@@ -120,12 +121,12 @@ sealed class MainWindow : Window
         input.BorderBrush = Brush.Parse(Scarlet() ? "#1AFFB8AB" : "#17E0D6FF");
         input.BorderThickness = new Thickness(1);
         input.Padding = new Thickness(10, 8);
-        input.FontSize = 12;
+        input.FontSize = 10;
     }
     void StyleOption(CheckBox option)
     {
         option.Foreground = Brush.Parse("#E6DFEC");
-        option.FontSize = 12;
+        option.FontSize = 10;
     }
     ComboBox ChoiceBox(IEnumerable<string> items, string? selected = null)
     {
@@ -137,18 +138,18 @@ sealed class MainWindow : Window
             Background = Brush.Parse(Scarlet() ? "#28150D11" : "#28110E19"),
             Foreground = Brush.Parse("#DED7E6"),
             BorderBrush = Brush.Parse(Scarlet() ? "#1AFFB8AB" : "#17E0D6FF"),
-            BorderThickness = new Thickness(1), FontSize = 12,
+            BorderThickness = new Thickness(1), FontSize = 10,
         };
         return choice;
     }
     static Bitmap Art(string name) => new(AssetLoader.Open(new Uri("avares://KarPur-Launcher-Linux/Assets/" + name)));
     Button Action(string title, Func<Task> action, bool primary = false)
     {
-        var button = new Button { Content = title, Padding = new Thickness(15, 10), CornerRadius = new CornerRadius(10),
+        var button = new Button { Content = title, Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(9),
             Background = Brush.Parse(primary ? (Scarlet() ? "#FFD0C3" : "#D5C2FF") : (Scarlet() ? "#9C311117" : "#7520172D")),
             Foreground = Brush.Parse(primary ? (Scarlet() ? "#3B1A18" : "#251A39") : "#F4EDFF"),
             BorderBrush = Brush.Parse(primary ? (Scarlet() ? "#FFD0C3" : "#D5C2FF") : (Scarlet() ? "#1AFFB8AB" : "#17E0D6FF")),
-            BorderThickness = new Thickness(1), FontSize = 12, FontWeight = FontWeight.SemiBold, MinHeight = 39,
+            BorderThickness = new Thickness(1), FontSize = 10, FontWeight = FontWeight.SemiBold, MinHeight = 34,
             HorizontalContentAlignment = HorizontalAlignment.Center };
         operations.Add(button);
         button.IsEnabled = !busy;
@@ -178,22 +179,22 @@ sealed class MainWindow : Window
         Grid.SetColumn(brandText, 1); brand.Children.Add(brandText);
         sidebar.Children.Add(brand);
         sidebar.Children.Add(new Border { Height = 13 });
-        sidebar.Children.Add(Text("LIBRARY", 9, MutedText));
+        sidebar.Children.Add(Text("LIBRARY", 10, MutedText));
         sidebar.Children.Add(new Border { Height = 2 });
         foreach (var (title, glyph, render) in new (string, string, Action)[] {
             ("Home", "⌂", Home), ("Setup", "⇣", Setup), ("Settings", "⚙", Settings), ("Controls", "⊞", Controls),
             ("Saves", "▣", Saves), ("Update", "↻", UpdatePage), ("Logs", "≡", Logs), ("Tools", "⚒", Tools) })
         {
             int index = navigation.Count;
-            var navContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10,
+            var navContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12,
                 VerticalAlignment = VerticalAlignment.Center };
-            navContent.Children.Add(Text(glyph, 14, MutedText));
-            navContent.Children.Add(Text(title, 12, MutedText));
+            navContent.Children.Add(Text(glyph, 17, MutedText));
+            navContent.Children.Add(Text(title, 15, MutedText));
             var button = new Button { Content = navContent, HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Center,
                 Padding = new Thickness(11, 8), Background = Brushes.Transparent, Foreground = Brush.Parse(MutedText),
                 BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, CornerRadius = new CornerRadius(11),
-                MinHeight = 38 };
+                MinHeight = 43 };
             navigationPages.Add(render);
             button.Click += (_, _) =>
             {
@@ -335,12 +336,47 @@ sealed class MainWindow : Window
 
     void Page(string eyebrow, string title, params Control[] children)
     {
-        var body = Stack(Text(eyebrow.ToUpperInvariant(), 10, AccentBright), Text(title, 30));
+        var titleText = Text(title, 34);
+        titleText.FontWeight = FontWeight.Bold;
+        var body = Stack(Text(eyebrow.ToUpperInvariant(), 10, AccentBright), titleText);
         body.Spacing = 8;
         foreach (Control control in children) body.Children.Add(control);
         padCursorTarget = null;
         padCursor.IsVisible = false;
-        page.Content = body;
+        page.Content = PageShell(eyebrow, body);
+    }
+
+    Control PageShell(string pageName, Control body)
+    {
+        var shell = new StackPanel
+        {
+            Spacing = 14, MaxWidth = 1220, HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        var header = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            MinHeight = 68, Margin = new Thickness(0, 0, 0, 2),
+        };
+        var crumb = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 7, VerticalAlignment = VerticalAlignment.Center,
+        };
+        crumb.Children.Add(Text("Launcher", 14, "#F5F2FF"));
+        crumb.Children.Add(Text("/", 9, "#8C859B"));
+        crumb.Children.Add(Text(pageName, 14, "#8C859B"));
+        header.Children.Add(crumb);
+        var badge = new Border
+        {
+            Background = CardSurface, BorderBrush = Brush.Parse(Scarlet() ? "#1AFFB8AB" : "#17E0D6FF"),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(9), Padding = new Thickness(11, 6),
+            Child = Text((Scarlet() ? "Scarlet" : "Violet") + " edition  ⌄", 10, AccentBright),
+        };
+        Grid.SetColumn(badge, 1);
+        header.Children.Add(badge);
+        body.HorizontalAlignment = HorizontalAlignment.Stretch;
+        shell.Children.Add(header);
+        shell.Children.Add(body);
+        return shell;
     }
     void SelectNavigation(int index)
     {
@@ -637,19 +673,6 @@ sealed class MainWindow : Window
         var play = Action(installed ? "▶  Play game" : "Set up now", () =>
         { StartGame(); return Task.CompletedTask; }, true);
         homePlay = play;
-        var topbar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 0, 0, 2) };
-        topbar.Children.Add(Text("LAUNCHER  /  HOME", 9, "#8C859B"));
-        var editionBadge = new Border
-        {
-            Background = CardSurface,
-            BorderBrush = Brush.Parse(Scarlet() ? "#1AFFB8AB" : "#17E0D6FF"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(9),
-            Padding = new Thickness(11, 6),
-            Child = Text((Scarlet() ? "SCARLET" : "VIOLET") + " EDITION", 9, AccentBright),
-        };
-        Grid.SetColumn(editionBadge, 1);
-        topbar.Children.Add(editionBadge);
         var heroBody = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*") };
         var banner = new Image { Source = Art("banner-" + (Scarlet() ? "scarlet" : "violet") + ".jpg"),
             Height = 620, Stretch = Stretch.UniformToFill, VerticalAlignment = VerticalAlignment.Top };
@@ -698,8 +721,7 @@ sealed class MainWindow : Window
             BorderBrush = Brush.Parse(Scarlet() ? "#1AFFB8AB" : "#17E0D6FF"), BorderThickness = new Thickness(1),
             Child = heroBody,
         };
-        var content = Stack(topbar, hero);
-        content.Spacing = 10;
+        var content = Stack(hero);
         var hasDlc = installed && Directory.Exists(Path.Combine(state.Target, "game", "dlc")) &&
             Directory.EnumerateDirectories(Path.Combine(state.Target, "game", "dlc")).Any();
         var facts = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 10 };
@@ -763,7 +785,7 @@ sealed class MainWindow : Window
             helpLinks);
         help.Spacing = 6;
         content.Children.Add(Card(help));
-        page.Content = content;
+        page.Content = PageShell("Home", content);
     }
     Control? TeamCards()
     {
