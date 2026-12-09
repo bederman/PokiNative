@@ -359,6 +359,14 @@ static class SelfCheck
                 ini.Get("output_res") == "800x450" && ini.Get("svhost_test") == "1" && ini.Get("volume") == "75" &&
                 File.ReadAllText(iniPath).Contains("# keep this"),
                 "settings preserve values and comments, while aggressive stutter and other defaults stay out of the file");
+            File.WriteAllText(iniPath, "# keep this\n[display]\nfsr2 = 1\nfsr2_out = window\ndlaa = 1\nframegen = 2\nhot_cool = 0\n");
+            Install.SaveSettings(install, "60", "1280x800", true, "fsr", "fifo", "fps",
+                fsr2: true, fsr2Window: true, fsr3: true, fsr3Window: true);
+            var temporalUpscaling = new Ini(iniPath);
+            Check(temporalUpscaling.Get("fsr3") == "1" && temporalUpscaling.Get("fsr3_out") == "window" &&
+                temporalUpscaling.Get("fsr2") == "0" && temporalUpscaling.Get("fsr2_out") == "game" &&
+                temporalUpscaling.Get("dlaa") == "0" && temporalUpscaling.Get("framegen") == "0",
+                "FSR 3 window output is saved and disables conflicting FSR 2, DLAA and frame-generation settings");
             Install.SaveSettings(install, "60", "1280x800", true, "fsr", "fifo", "fps",
                 gpu: "Synthetic GPU", safeSubmit: true, keepHotMemory: false, stutter: "off",
                 runAhead: "1", replayAsync: true);
@@ -372,8 +380,9 @@ static class SelfCheck
             Check(saved.Get("hot_cool") == "300" && saved.Get("readback_guard") == "0" &&
                 saved.Get("run_ahead") == "1" && saved.Get("replay_async") == "1" &&
                 saved.Get("acquire_ahead") == "0" && saved.Get("core_lazy") == "0" &&
+                saved.Get("fsr3") == "0" && saved.Get("fsr3_out") == "game" &&
                 saved.Get("fps_limit") == null,
-                "saved stutter Off and run-ahead values, hot memory reset and readback guard opt-out are preserved");
+                "saved stutter Off and run-ahead values, disabled FSR 3, hot memory reset and readback guard opt-out are preserved");
             File.WriteAllText(iniPath, "# keep this\n[display]\nvolume = 75\n");
             Install.SaveSettings(install, "60", "1280x800", true, "fsr", "fifo", "fps", gpu: "Synthetic GPU");
             var pinnedOutput = new Ini(iniPath);

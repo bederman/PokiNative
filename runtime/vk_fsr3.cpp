@@ -31,6 +31,76 @@ static bool have;
 static void *scratch;
 static uint32_t cur_w, cur_h, cur_ow, cur_oh;
 static bool failed;
+static bool trace_context_creation;
+static FfxCreateBackendContextFunc create_backend_context;
+static FfxGetDeviceCapabilitiesFunc get_device_capabilities;
+static FfxCreateResourceFunc create_resource;
+static FfxCreatePipelineFunc create_pipeline;
+
+static void narrow_name(char *out, size_t cap, const wchar_t *in) {
+    size_t i = 0;
+    for (; in && in[i] && i + 1 < cap; i++)
+        out[i] = in[i] >= 32 && in[i] <= 126 ? (char)in[i] : '?';
+    if (cap) out[i] = 0;
+}
+
+static FfxErrorCode trace_create_backend_context(FfxInterface *interface, FfxEffect effect,
+                                                  FfxEffectBindlessConfig *config, FfxUInt32 *context_id) {
+    if (trace_context_creation) LOG("[fsr3] backend context create begin\n");
+    FfxErrorCode e = create_backend_context(interface, effect, config, context_id);
+    if (trace_context_creation) LOG("[fsr3] backend context create returned: %d\n", (int)e);
+    return e;
+}
+
+static FfxErrorCode trace_get_device_capabilities(FfxInterface *interface, FfxDeviceCapabilities *caps) {
+    if (trace_context_creation) LOG("[fsr3] device capabilities query begin\n");
+    FfxErrorCode e = get_device_capabilities(interface, caps);
+    if (trace_context_creation) {
+        LOG("[fsr3] device capabilities query returned: %d (fp16 %d, wave %u-%u)\n", (int)e,
+            e == FFX_OK && caps->fp16Supported, e == FFX_OK ? caps->waveLaneCountMin : 0,
+            e == FFX_OK ? caps->waveLaneCountMax : 0);
+    }
+    return e;
+}
+
+static FfxErrorCode trace_create_resource(FfxInterface *interface,
+                                           const FfxCreateResourceDescription *description,
+                                           FfxUInt32 context_id, FfxResourceInternal *resource_out) {
+    char name[128];
+    narrow_name(name, sizeof name, description ? description->name : NULL);
+    if (trace_context_creation) LOG("[fsr3] resource create begin: %s\n", name);
+    FfxErrorCode e = create_resource(interface, description, context_id, resource_out);
+    if (trace_context_creation) LOG("[fsr3] resource create returned: %s (%d)\n", name, (int)e);
+    return e;
+}
+
+static FfxErrorCode trace_create_pipeline(FfxInterface *interface, FfxEffect effect, FfxPass pass,
+                                           uint32_t permutation, const FfxPipelineDescription *description,
+                                           FfxUInt32 context_id, FfxPipelineState *pipeline_out) {
+    char name[64];
+    narrow_name(name, sizeof name, description ? description->name : NULL);
+    if (trace_context_creation)
+        LOG("[fsr3] pipeline create begin: %s (pass %u, permutation %#x)\n", name, (unsigned)pass, permutation);
+    FfxErrorCode e = create_pipeline(interface, effect, pass, permutation, description, context_id, pipeline_out);
+    if (trace_context_creation) LOG("[fsr3] pipeline create returned: %s (%d)\n", name, (int)e);
+    return e;
+}
+
+static bool trace_backend_callbacks(void) {
+    create_backend_context = backend.fpCreateBackendContext;
+    get_device_capabilities = backend.fpGetDeviceCapabilities;
+    create_resource = backend.fpCreateResource;
+    create_pipeline = backend.fpCreatePipeline;
+    if (!create_backend_context || !get_device_capabilities || !create_resource || !create_pipeline) {
+        LOG("[fsr3] Vulkan backend interface is missing a context, capabilities, resource, or pipeline callback\n");
+        return false;
+    }
+    backend.fpCreateBackendContext = trace_create_backend_context;
+    backend.fpGetDeviceCapabilities = trace_get_device_capabilities;
+    backend.fpCreateResource = trace_create_resource;
+    backend.fpCreatePipeline = trace_create_pipeline;
+    return true;
+}
 
 void vk_fsr3_version(char *buf, size_t cap) {
     if (buf && cap) snprintf(buf, cap, "%d.%d.%d",
@@ -120,6 +190,7 @@ bool vk_fsr3_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd, co
             LOG("[fsr3] no Vulkan backend interface\n");
             return false;
         }
+        if (!trace_backend_callbacks()) return false;
         FfxFsr3UpscalerContextDescription d = {};
         d.flags = (f->depth_inv ? FFX_FSR3UPSCALER_ENABLE_DEPTH_INVERTED : 0) |
                   FFX_FSR3UPSCALER_ENABLE_DEPTH_INFINITE;
@@ -128,7 +199,9 @@ bool vk_fsr3_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd, co
         d.fpMessage = message;
         d.backendInterface = backend;
         if (trace) LOG("[fsr3] resolve %u context creation begin\n", trace_call);
+        trace_context_creation = trace;
         FfxErrorCode e = ffxFsr3UpscalerContextCreate(&ctx, &d);
+        trace_context_creation = false;
         if (trace) LOG("[fsr3] resolve %u context creation returned: %d\n", trace_call, (int)e);
         if (e != FFX_OK) {
             LOG("[fsr3] context creation failed: %d\n", (int)e);

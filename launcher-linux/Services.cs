@@ -528,7 +528,8 @@ static class Install
         bool noTradeEvo = false, string stutter = "aggressive", int sharpness = 80, string gpu = "", bool safeSubmit = false,
         bool fsr2 = false, bool fsr2Window = false, string peopleDetail = "1", string pokemonDetail = "1",
         string peopleShown = "12", string ao = "0", string indirectLight = "0", bool keepHotMemory = false,
-        string outputRes = "1920x1080", string runAhead = "0", bool replayAsync = false)
+        string outputRes = "1920x1080", string runAhead = "0", bool replayAsync = false,
+        bool fsr3 = false, bool fsr3Window = false)
     {
         if (!File.Exists(Game(root))) throw new IOException("Select or create a Linux game installation first.");
         if (GameRunning) throw new IOException("Close the game before saving settings.");
@@ -549,9 +550,18 @@ static class Install
         ini.SetDefault("display", "fullscreen", fullscreen ? "1" : "0", fullscreen);
         ini.SetDefault("display", "operation_mode", handheld ? "handheld" : "docked", handheld);
         ini.SetDefault("display", "upscaler", upscaler, upscaler != "fsr");
-        ini.SetDefault("display", "fsr2", fsr2 ? "1" : "0", fsr2);
-        string fsr2Out = fsr2 && fsr2Window ? "window" : "game";
+        bool useFsr2 = fsr2 && !fsr3;
+        ini.SetDefault("display", "fsr2", useFsr2 ? "1" : "0", useFsr2);
+        string fsr2Out = useFsr2 && fsr2Window ? "window" : "game";
         ini.SetDefault("display", "fsr2_out", fsr2Out, fsr2Out != "game");
+        ini.SetDefault("display", "fsr3", fsr3 ? "1" : "0", fsr3);
+        string fsr3Out = fsr3 && fsr3Window ? "window" : "game";
+        ini.SetDefault("display", "fsr3_out", fsr3Out, fsr3Out != "game");
+        if (fsr3)
+        {
+            ini.SetDefault("display", "dlaa", "0", true);
+            ini.SetDefault("display", "framegen", "0", true);
+        }
         ini.SetDefault("display", "vk_present", present, present != "mailbox");
         ini.SetDefault("display", "gpu_name", gpu, gpu != "");
         ini.Set("display", "gpu_index", "");

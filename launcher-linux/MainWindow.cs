@@ -1308,12 +1308,27 @@ sealed class MainWindow : Window
         var noTradeEvo = new CheckBox { Content = "Trade evolutions without trading", IsChecked = ini.Get("no_trade_evo") == "1" };
         var safeSubmit = new CheckBox { Content = "Submit GPU work immediately (compatibility)", IsChecked = ini.Get("submit_defer") == "0" };
         var keepHotMemory = new CheckBox { Content = "Keep hot memory active (compatibility)", IsChecked = ini.Get("hot_cool") == "0" };
-        var fsr2 = new CheckBox { Content = "AMD FSR 2 (temporal anti-aliasing)", IsChecked = ini.Get("fsr2") == "1" };
+        bool fsr3Active = ini.Get("fsr3") == "1";
+        var fsr2 = new CheckBox { Content = "AMD FSR 2 (temporal anti-aliasing)",
+            IsChecked = ini.Get("fsr2") == "1" && !fsr3Active };
         var fsr2Window = new CheckBox { Content = "FSR 2 output at window size (when larger than the scene)",
-            IsChecked = ini.Get("fsr2_out") == "window", IsEnabled = fsr2.IsChecked == true };
-        foreach (var option in new[] { handheld, fullscreen, noExclusives, noTradeEvo, safeSubmit, keepHotMemory, fsr2, fsr2Window })
+            IsChecked = ini.Get("fsr2_out") == "window" && !fsr3Active, IsEnabled = fsr2.IsChecked == true };
+        var fsr3 = new CheckBox { Content = "AMD FSR 3.1.4 (experimental temporal upscaling)", IsChecked = fsr3Active };
+        var fsr3Window = new CheckBox { Content = "FSR 3 output at window size (when larger than the scene)",
+            IsChecked = ini.Get("fsr3_out") == "window", IsEnabled = fsr3Active };
+        foreach (var option in new[] { handheld, fullscreen, noExclusives, noTradeEvo, safeSubmit, keepHotMemory,
+                     fsr2, fsr2Window, fsr3, fsr3Window })
             StyleOption(option);
         fsr2.IsCheckedChanged += (_, _) => fsr2Window.IsEnabled = fsr2.IsChecked == true;
+        fsr2.IsCheckedChanged += (_, _) =>
+        {
+            if (fsr2.IsChecked == true) fsr3.IsChecked = false;
+        };
+        fsr3.IsCheckedChanged += (_, _) =>
+        {
+            fsr3Window.IsEnabled = fsr3.IsChecked == true;
+            if (fsr3.IsChecked == true) fsr2.IsChecked = false;
+        };
         Page("Settings", "Display and performance", Card(Stack(
             Text("Performance preset", 14), performancePreset,
             applyPresetButton,
@@ -1328,8 +1343,9 @@ sealed class MainWindow : Window
                 : "Render scale needs a Violet 4.0.0 build with the resolution patch.", 13, "#B9AECF"),
             Text("New game: use 1920 x 1080 through character creation, then change Render scale and restart. Other sizes can misplace the preview and ID photo.", 13, "#B9AECF"),
             Text("Frame sync", 14), present, Text("Graphics card (blank = automatic)", 14), gpu,
-            Text("Upscaling", 14), scale, Text("FSR sharpness", 14), sharpness, fsr2, fsr2Window,
+            Text("Upscaling", 14), scale, Text("FSR sharpness", 14), sharpness, fsr2, fsr2Window, fsr3, fsr3Window,
             Text("FSR 2 may leave trails on moving objects. It does not change the game's GPU pool or shadows.", 13, "#B9AECF"),
+            Text("FSR 3.1.4 is experimental upscaling only; frame generation is not included. It has crashed during startup in a test. Keep it off except when testing. Window output needs a render scale below the window size.", 13, "#B9AECF"),
             fullscreen, handheld,
             Text("Performance overlay", 14), overlay, Text("Shadow quality (0 = original)", 14), shadow,
             Text("Ambient occlusion (0 = off; 1-3 quality)", 14), ao,
@@ -1360,7 +1376,8 @@ sealed class MainWindow : Window
                         peopleLevels[peopleDetail.SelectedIndex], pokemonLevels[pokemonDetail.SelectedIndex],
                         (string)peopleShown.SelectedItem!, (string)ao.SelectedItem!, (string)indirectLight.SelectedItem!,
                         keepHotMemory.IsChecked == true, (string)renderScale.SelectedItem!,
-                        (string)runAhead.SelectedItem!, replayAsync.IsChecked == true);
+                        (string)runAhead.SelectedItem!, replayAsync.IsChecked == true,
+                        fsr3.IsChecked == true, fsr3Window.IsChecked == true);
                 state.Colour = (string)colour.SelectedItem!;
                 state.Save();
                 ApplyEdition();

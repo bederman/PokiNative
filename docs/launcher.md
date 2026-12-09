@@ -72,7 +72,7 @@ In Settings, **Download NVIDIA FG files** replaces the old folder-picking step. 
 
 ## Experimental AMD FSR 3.1.4 in the Windows launcher
 
-The Windows launcher offers FSR 3.1.4 in both **Anti-aliasing** and **Upscaling**. The Anti-aliasing choice outputs at the game's resolution (`FSR3_OUT=game`); the Upscaling choice outputs at the window size (`FSR3_OUT=window`). Both enable the runtime's existing `FSR3` option and apply after restarting the game. This is upscaling only—FSR 3 frame generation is not implemented. A crash has been reported in an RTX 3080 test, so keep FSR 3 off for normal play. To upscale, choose a render scale below the selected output resolution. The Linux launcher does not expose these options.
+The Windows launcher offers FSR 3.1.4 in both **Anti-aliasing** and **Upscaling**. The Anti-aliasing choice outputs at the game's resolution (`FSR3_OUT=game`); the Upscaling choice outputs at the window size (`FSR3_OUT=window`). Both enable the runtime's FSR 3.1.4 temporal upscaler and apply after restarting the game. This does not include frame generation. A Windows RTX 3080 test reaches FSR3 context creation but does not complete, so keep FSR 3 off except when testing. To actually upscale, use a render scale below the selected output resolution.
 
 ## If something goes wrong
 - The launcher explains the error. The full log is `KarPur\launcher.log` in the target folder; detailed tool output is in `KarPur\build\setup.log`.

@@ -2,6 +2,15 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Trace FSR 3 context creation and expose Linux controls (2026-12-09)
+
+- Added bounded FSR 3.1.4 startup tracing around Vulkan backend-context creation, device-capability queries, resource creation and pipeline creation. The first eight resolve attempts now report the last completed setup boundary and named resource/pipeline, to identify where the Windows startup failure occurs without logging game data.
+- Added opt-in FSR 3.1.4 temporal-upscaling and output-size controls to the Linux launcher. FSR 2 and FSR 3 are mutually exclusive in the UI and saved settings; saving FSR 3 also disables DLAA and frame-generation settings. Frame generation remains out of scope. Updated launcher and roadmap documentation to describe the startup failure and platform limitations.
+- Changed: `runtime/vk_fsr3.cpp`, `launcher-linux/MainWindow.cs`, `launcher-linux/Services.cs`, `launcher-linux/SelfCheck.cs`, `docs/launcher.md`, `docs/launcher-linux.md`, `docs/roadmap.md`, and this entry.
+- Verification: Linux launcher build succeeded with 0 warnings and 0 errors; all 53 Linux launcher self-checks passed; `tools/check_launcher.py` passed in `.venv`; `tools/check_content.py` and `git diff --check` passed.
+- Limitation: this adds diagnostics and Linux launcher controls, but does not yet fix the FSR 3 context-creation crash. Runtime C++ compilation and Windows gameplay could not be verified here; frame generation is not implemented.
+- Next: build the Windows runtime with the local Clang toolchain, enable Vulkan validation, test once with render dimensions below the window dimensions, and share the new `[fsr3]` lines around the last completed callback.
+
 ## Record read-only project checks (2026-12-09)
 
 - Reviewed repository checks and the CI Python tests without changing product code; no actionable bugs were identified in the checks completed.
