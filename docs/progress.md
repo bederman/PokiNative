@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Record read-only project checks (2026-12-09)
+
+- Reviewed repository checks and the CI Python tests without changing product code; no actionable bugs were identified in the checks completed.
+- Changed: this progress entry only.
+- Verification: `tools/check_content.py` and `tools/check_launcher.py` passed; extraction, RomFS, phase, launcher-version, NUP, setup, build-metadata, font-extraction, and CPU-march tests passed. The SIMD test was skipped as expected on this platform.
+- Limitation: `test_font_fallback.py` could not run because no C compiler is installed. `test_lifter.py` was not run because it requires Linux and Clang/LLVM tools.
+- Next: run the compiler-dependent font fallback test and Linux lifter differential test in the configured Linux CI environment.
+
 ## Match page backgrounds to Home (2026-12-09)
 
 - Removed the default accent glow from Windows page surfaces and replaced the Linux page-wide gradient with the same solid edition base colour used by Home. Violet and Scarlet retain their respective base colours.
