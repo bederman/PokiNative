@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Match native launcher field and card surfaces to the mockup (2026-12-09)
+
+- Darkened the Windows Violet and Scarlet text-field surfaces and softened their border colours so inputs remain inset and clearly separated without using the old brighter field fill. Updated Windows cards to use edition-specific mockup-style top and bottom gradients with a stronger but still subtle border.
+- Changed: `launcher/Theme.cs` and this entry.
+- Verification: the Windows and Linux Release launcher projects built successfully with 0 warnings and 0 errors; `git diff --check` passed.
+- Limitation: this environment cannot visually compare native Windows rendering at the exact target display; no Linux-specific source change was needed because its existing card/input colours already follow the mockup palette.
+- Next: open the Windows launcher in its normal size and compare Feedback and the Home cards against the shared mockup, changing only any remaining platform-native font or spacing differences.
+
 ## Match every launcher page to the mockup (2026-12-09)
 
 - Added a shared breadcrumb and edition badge to every Windows and Linux page, constrained page content to a centered maximum width, and aligned the global background, heading typography, card spacing, and field spacing with the mockup. Refined common label, input, button, and navigation sizing to better match its typography and spacing. Removed the duplicate Home-only Windows header.

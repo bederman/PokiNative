@@ -17,12 +17,12 @@ static class Theme
 
     public static readonly Palette VioletPalette = new("violet",
         Color.FromArgb(16, 14, 25), Color.FromArgb(21, 18, 31), Color.FromArgb(33, 27, 48),
-        new(Color.FromArgb(43, 37, 59), Color.FromArgb(59, 49, 81)), Color.FromArgb(245, 242, 255), Color.FromArgb(167, 160, 183),
+        new(Color.FromArgb(26, 23, 38), Color.FromArgb(50, 48, 64)), Color.FromArgb(245, 242, 255), Color.FromArgb(167, 160, 183),
         Color.FromArgb(180, 154, 255), Color.FromArgb(136, 112, 202), Color.FromArgb(16, 14, 25), Color.FromArgb(60, 37, 98),
         Color.FromArgb(180, 154, 255));
     public static readonly Palette ScarletPalette = new("scarlet",
         Color.FromArgb(23, 9, 12), Color.FromArgb(29, 11, 16), Color.FromArgb(40, 17, 22),
-        new(Color.FromArgb(53, 23, 29), Color.FromArgb(86, 48, 56)), Color.FromArgb(255, 242, 239), Color.FromArgb(180, 161, 161),
+        new(Color.FromArgb(33, 15, 19), Color.FromArgb(74, 52, 56)), Color.FromArgb(255, 242, 239), Color.FromArgb(180, 161, 161),
         Color.FromArgb(255, 128, 111), Color.FromArgb(244, 166, 133), Color.FromArgb(28, 9, 13), Color.FromArgb(105, 30, 38),
         Color.FromArgb(255, 128, 111));
     public static readonly Palette NeutralPalette = new("neutral",
@@ -344,9 +344,17 @@ class Card : Panel
         if (Width < 2 || Height < 2) return;
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         using var path = Theme.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), 15);
-        using var b = new LinearGradientBrush(ClientRectangle, Theme.Mix(Theme.Card, Theme.Accent, 0.045f), Theme.Card, 145f);
+        Color top = Theme.Current.Name == "scarlet" ? Color.FromArgb(51, 22, 29)
+            : Theme.Current.Name == "violet" ? Color.FromArgb(34, 29, 48)
+            : Color.FromArgb(38, 38, 48);
+        Color bottom = Theme.Current.Name == "scarlet" ? Color.FromArgb(31, 13, 17)
+            : Theme.Current.Name == "violet" ? Color.FromArgb(24, 21, 34)
+            : Color.FromArgb(28, 28, 38);
+        using var b = new LinearGradientBrush(ClientRectangle,
+            Theme.Mix(Theme.Card, top, 0.55f),
+            Theme.Mix(Theme.Card, bottom, 0.55f), 145f);
         e.Graphics.FillPath(b, path);
-        using var edge = new Pen(Theme.Mix(Theme.Card, Theme.Border, 0.24f));
+        using var edge = new Pen(Theme.Mix(Theme.Card, Theme.Border, 0.42f));
         e.Graphics.DrawPath(edge, path);
     }
 }
