@@ -2,6 +2,15 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Correct FSR 3 Vulkan descriptor pool (2026-12-09)
+
+- The three Windows logs reach FSR 3 backend-context creation but do not record its return. Source inspection found the Vulkan descriptor-pool array contains six entries, including storage buffers, while `poolSizeCount` was five; corrected the count so the backend creates the pool with all declared descriptor types.
+- The logs use equal 1920×1080 scene and output sizes, so this run was not actually upscaling. This is separate from the descriptor-pool correction.
+- Changed: `runtime/third_party/fsr3/src/backends/vk/ffx_vk.cpp`, `THIRD_PARTY_NOTICES.md`, and this entry.
+- Verification: inspected the FSR 3 pool creation and descriptor allocation paths; runtime compilation and real Windows gameplay still need verification.
+- Limitation: the logs do not include a fault code or stack, so this pool-size omission is a concrete FSR backend defect but is not yet confirmed as the crash's root cause; a successful in-game retest is needed.
+- Next: compile the Windows runtime, then test FSR 3 with render size below 1920×1080 output and confirm the context-creation callback returns and dispatch completes.
+
 ## Clarify FSR 3 runtime requirements (2026-12-09)
 
 - Clarified in both launchers and their guides that AMD FSR 3.1.4 is compiled from the bundled source and shader blobs into the game build; players do not need to supply or download FSR DLLs, so no download button is needed.
