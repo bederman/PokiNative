@@ -4222,9 +4222,25 @@ static FfxErrorCode executeGpuJobTimestamp(BackendContext_VK* backendContext, Ff
 
 static FfxErrorCode executeGpuJobClearFloat(BackendContext_VK* backendContext, FfxGpuJobDescription* job, VkCommandBuffer vkCommandBuffer, bool trace)
 {
-    uint32_t idx = job->clearJobDescriptor.target.internalIndex;
-    BackendContext_VK::Resource ffxResource = backendContext->pResources[idx];
     const bool traceClear = trace && wcscmp(job->jobLabel, L"Clear Reconstructed Previous Nearest Depth") == 0;
+    if (traceClear)
+        ffxBackendLog("clear image target lookup begin");
+
+    uint32_t idx = job->clearJobDescriptor.target.internalIndex;
+    uint32_t resourceCapacity = backendContext->maxEffectContexts * FFX_MAX_RESOURCE_COUNT;
+    if (traceClear)
+        ffxBackendLog("clear image target index %u (capacity %u)", idx, resourceCapacity);
+    if (backendContext->pResources == nullptr || idx >= resourceCapacity)
+    {
+        ffxBackendLog("clear image target rejected (index %u, capacity %u)", idx, resourceCapacity);
+        return FFX_ERROR_BACKEND_API_ERROR;
+    }
+
+    BackendContext_VK::Resource ffxResource = backendContext->pResources[idx];
+    if (traceClear)
+        ffxBackendLog("clear image target ready (type %u, format %u)",
+                      (unsigned)ffxResource.resourceDescription.type,
+                      (unsigned)ffxResource.resourceDescription.format);
 
     if (ffxResource.resourceDescription.type == FFX_RESOURCE_TYPE_BUFFER)
     {
@@ -4315,7 +4331,11 @@ FfxErrorCode ExecuteGpuJobsVK(FfxInterface* backendInterface, FfxCommandList com
 
         // If we have a label for the job, drop a marker for it
         if (gpuJob->jobLabel[0]) {
+            if (traceJob)
+                ffxBackendLog("GPU job %u debug label begin", i);
             beginMarkerVK(backendContext, vkCommandBuffer, gpuJob->jobLabel);
+            if (traceJob)
+                ffxBackendLog("GPU job %u debug label returned", i);
         }
 
         

@@ -2,6 +2,15 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Trace repeated FSR 3 depth-clear stop (2026-12-09)
+
+- Three supplied FSR 3 runs complete context and resource setup, then stop after beginning GPU job 11, `Clear Reconstructed Previous Nearest Depth`. They do not reach the existing image-barrier or clear-command markers. The fourth log is a shader-census run, not an FSR 3 attempt. All three FSR runs use matching 1920×1080 render and output sizes, so they do not test upscaling.
+- Added bounded trace points around the job's Vulkan debug-label call and target-resource lookup. The clear path now rejects an out-of-range resource index with a backend error instead of indexing beyond its resource table.
+- Changed: `runtime/third_party/fsr3/src/backends/vk/ffx_vk.cpp`, `THIRD_PARTY_NOTICES.md`, and this entry.
+- Verification: `git diff --check` passed. `tools/check_compile.py` could not run because Clang is not available on this host; no game run or crash dump is available in this checkout.
+- Limitation: the logs stop before identifying whether the fault is in the debug-label call, resource lookup, barrier recording, or Vulkan clear command.
+- Next: rebuild the Windows runtime and retry FSR 3; share the final `[fsr3] backend:` lines including the job-label and target-lookup markers.
+
 ## Trace FSR 3 first image clear (2026-12-09)
 
 - The five supplied logs show four FSR 3 runs complete context creation and resource setup. GPU jobs 0–10 return successfully; all four stop at the start of job 11, `Clear Reconstructed Previous Nearest Depth`. The corresponding FSR resource is `R32_UINT`, but the Vulkan backend passed its clear value through the float member of `VkClearColorValue`.
