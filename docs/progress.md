@@ -2,6 +2,15 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Keep the 60 FPS patch active with FSR 3 frame generation (2026-12-10)
+
+- FSR 3 frame generation now prefers Vulkan's V-Synced mailbox present mode instead of FIFO. This avoids FIFO back-pressure from presenting both an interpolated frame and its original, which could cut the configured 60 FPS game rate in half. If mailbox is unavailable, the runtime logs that FSR 3 is using FIFO.
+- `frame_step_init` now recognizes Violet's `fps_dt` patch set, reports whether its real-time step is on, and no longer incorrectly reports that the frame-rate patch table is missing for Violet builds.
+- Changed: `runtime/gfx_present.c`, `runtime/frame_rate.c`, `docs/roadmap.md`, and this entry. No generated game code changed.
+- Verification: `python tools/check_compile.py` passed (135 files, 0 failures; the checker excludes `frame_rate.c` because generated `layout.h` is unavailable), and `git diff --check` passed. No gameplay session is available on this host.
+- Limitation: FIFO fallback can still constrain two presents per source frame; generated-frame smoothness and physical scanout need testing on the maintainer's display.
+- Next: rebuild and verify `frame rate: fps_dt patch on`, a steady 60 FPS source with FSR 3 enabled, and generated output cadence on both mailbox and FIFO-capable setups.
+
 ## Stop Escape from opening the F1 menu (2026-12-10)
 
 - Removed Escape as an opening hotkey in both the Windows and Linux/SDL in-game menu adapters. Escape still releases mouse capture and closes the menu when it is already open; F1 remains the keyboard shortcut to open and close the menu, with the existing gamepad combination unchanged.

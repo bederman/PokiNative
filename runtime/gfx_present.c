@@ -250,7 +250,9 @@ static const char *g_present_got = "";   // the TOTK_VK_PRESENT value of the mod
 
 static VkPresentModeKHR pick_present_mode(VkPhysicalDevice pd) {
     const char *e = cfg_value("TOTK_VK_PRESENT");
-    VkPresentModeKHR want = cfg_bool("TOTK_FSR3_FG") && cfg_int("TOTK_FRAMEGEN") < 2 ? VK_PRESENT_MODE_FIFO_KHR
+    int fsr3_fg = cfg_bool("TOTK_FSR3_FG") && cfg_int("TOTK_FRAMEGEN") < 2;
+    // FIFO can block the source while the generated/original pair waits for two refreshes.
+    VkPresentModeKHR want = fsr3_fg ? VK_PRESENT_MODE_MAILBOX_KHR
                           : !strcmp(e, "mailbox") ? VK_PRESENT_MODE_MAILBOX_KHR
                           : !strcmp(e, "immediate") ? VK_PRESENT_MODE_IMMEDIATE_KHR : VK_PRESENT_MODE_FIFO_KHR;
     uint32_t n = 0;
@@ -267,6 +269,8 @@ static VkPresentModeKHR pick_present_mode(VkPhysicalDevice pd) {
         logged = (int)got;
         rt_log("gfx: present mode %s (TOTK_VK_PRESENT=%s)", name, e);
     }
+    if (fsr3_fg && got != VK_PRESENT_MODE_MAILBOX_KHR)
+        rt_log("gfx: mailbox unavailable; FSR 3 frame generation uses FIFO pacing");
     return got;
 }
 

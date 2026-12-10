@@ -68,10 +68,26 @@ static void step_store(float seconds) {
 
 static void frame_limit_live(void);
 
+static int dt_patch(void) {
+    static int set = -2;
+    if (set == -2) set = rt_patch_set("fps_dt");
+    return set;
+}
+
+static int dt_step(void) { return rt_patch_enabled(dt_patch()); }
+
 void frame_step_init(void) {
     int fps60 = rt_patch_set("fps60"), realtime = rt_patch_set("realtime"), cloth = rt_patch_set("cloth");
+    int fps_dt = dt_patch();
+    if (realtime < 0 && fps_dt < 0) {
+        rt_log("frame rate: no frame-rate patch set, shipping 30 fps whole-vsync steps");
+        return;
+    }
     if (realtime < 0) {
-        rt_log("frame rate: no patch table, shipping 30 fps whole-vsync steps");
+        frame_limit_live();
+        int realtime_step = dt_step();
+        rt_log("frame rate: fps_dt patch %s; %s", realtime_step ? "on" : "off",
+               realtime_step ? "real-time frame steps" : "whole-vsync steps");
         return;
     }
     if (!rt_patch_enabled(realtime) && rt_patch_enabled(cloth)) {
@@ -90,12 +106,6 @@ void frame_step_init(void) {
 
 // KarPur: Violet's patch set fps_dt (frame_dt.c) also gives the game the time that really passed, so the pacer then
 // holds frames to the limit as with the real-time step.
-static int dt_step(void) {
-    static int set = -2;
-    if (set == -2) set = rt_patch_set("fps_dt");
-    return rt_patch_enabled(set);
-}
-
 int frame_step_realtime(void) { return step_word != NULL || dt_step(); }
 
 // The frame limit (menu, TOTK_FPS_LIMIT, live): 30, 60, 90, 120, 144, any whole rate from 30 to 360, or display (the
