@@ -2,6 +2,15 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Add AMD FSR 3 frame generation to launcher settings (2026-12-10)
+
+- Windows Settings now labels the existing NVIDIA selector **DLSS frame generation**, identifies its 2× mode as **RTX 40**, and adds an independent experimental AMD FSR 3 frame-generation toggle. Selecting either generator disables the other; the FSR 3 setting saves as `fsr3_fg`.
+- Linux Settings now exposes the same experimental FSR 3 toggle and clears an old DLSS `framegen` value when FSR 3 frame generation is enabled. Its self-check covers the standalone toggle and conflict handling.
+- Updated the README, launcher guides, roadmap, and this entry. No runtime or generated game code changed.
+- Verification: Windows launcher `dotnet build` succeeded with 0 warnings and 0 errors; Linux launcher `--self-check` passed all 54 checks; `git diff --check` passed. `python tools/check_launcher.py` passed its other checks but its tool-prerequisite check could not run because `lz4` and `cryptography` are missing from the Python environment.
+- Limitation: FSR 3 frame generation remains experimental and has not been validated in Windows or Linux gameplay; leave it off except for testing.
+- Next: run the Windows/Linux gameplay checks after a corresponding runtime build, then rerun the full launcher checker with the project's Python dependencies installed.
+
 ## Snapshot FSR 3 inputs across the present thread (2026-12-10)
 
 - The three latest Windows logs confirm `FSR3_FG=1`, a 30 FPS limit, successful FSR 3 resolves, and a successful temporal composite, but no frame-interpolation dispatches or generated-frame presents. The present mode is FIFO as required.
