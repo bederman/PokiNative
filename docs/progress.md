@@ -2,13 +2,13 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
-## Fix FSR 3 frame-generation output size (2026-12-10)
+## Allow FSR 3 frame generation on cropped/overlaid presents (2026-12-10)
 
-- The supplied Windows logs show `FSR3_FG=1` and `FPS_LIMIT=30`, but only FSR 3 upscaler resolves; they contain no frame-interpolation dispatch or generated-image presentation messages. Their `window` output still resolves at 1280x720 while the swapchain is 1886x1061, so these logs are from a build that does not include the current frame-generation output sizing. The performance sample counts rendered game frames, not generated display frames, so its 30 FPS alone cannot verify the final presentation rate.
-- The current frame-generation output image was allocated at render size rather than display size. It now follows the display dimensions, matching FSR 3's interpolation output.
-- Changed: `runtime/vk_taa.c` and this entry.
-- Verification: `git diff --check` passed. `python tools/check_compile.py` could not run because Clang is not installed/on PATH. No Windows gameplay run is available here; the supplied logs do not verify the current presentation path.
-- Next: rebuild the current runtime, test with `FSR3_FG=1` and a 30 FPS game limit, and confirm the new `[fsr3-fg]` dispatch and generated-image presentation counters; measure display cadence separately from the game's FPS counter.
+- The supplied Windows logs already have `FSR3_FG=1`, `FPS_LIMIT=30`, successful FSR 3 resolves, and a successful temporal composite, but no interpolation dispatches. They also show the window shrinking below the 1280x720 render size before those resolves, so the 1280x720 output is the expected no-upscale fallback, not evidence of a stale build.
+- Frame generation was silently skipped unless the present had no KarPur overlay and used the full image crop. The interpolation input is the full composed image, while the KarPur overlay and crop are applied later during presentation; neither restriction is needed. Removed both gates so these presents can use frame interpolation too.
+- Changed: `runtime/gfx_present.c` and this entry.
+- Verification: `git diff --check` passed. `python tools/check_compile.py` could not run because Clang is not available on PATH. No Windows gameplay run is available here. The performance sample counts rendered game frames, not generated display frames, so its 30 FPS alone cannot verify a 60 Hz presentation cadence.
+- Next: build and run this source with the existing `FSR3_FG=1` and 30 FPS cap; verify `[fsr3-fg] successful dispatches` and generated-image presentation counters, then measure display cadence separately from the game's FPS counter.
 
 ## Wire FSR 3 frame generation into F1 menu (2026-12-10)
 

@@ -640,7 +640,7 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
         }
     }
     int generated = 0;
-    if (!repeat && defer && general && composed && !overlay && cx == 0 && cy == 0 && cw == w && ch == h) {
+    if (!repeat && defer && general && composed) {
         VkImage interpolation;
         if (vk_taa_fsr3_framegen_record(cb, src, fmt, w, h, &interpolation)) {
             g_fsr3_original = src, g_fsr3_original_format = fmt;
