@@ -33,7 +33,7 @@ static int save_ok = 1;                         // the last cfg_save_to wrote (o
 static const char *const known[] = {
     "PROCESS_PRIORITY", "LOCK_SPIN_US",
     "LIGHTING_HALF", "SHADOW_SOFT",
-    "AB", "ACQUIRE_AHEAD", "AO", "INDIRECT_LIGHT", "CAM_PROBE", "SHADOW_PROBE", "LIGHTING_TIME", "SHADOW_RES", "RES_PROBE", "DLAA", "DLAA_AT", "DLAA_DEPTH_INV", "DLAA_JITTER_BIAS", "DLAA_JX", "DLAA_JY", "DLAA_PRESET", "FSR2", "FSR2_OUT", "FSR3", "FSR3_OUT", "CAMERA_INVERT_X", "CAMERA_INVERT_Y", "SHADER_CENSUS", "STICK_SWAP", "DLSS_CONVERT", "DLSS_DEBUG", "FRAMEGEN", "FRAMEGEN_FEATURES", "FRAMEGEN_MODE", "FRAMEGEN_OBS", "FRAMEGEN_VERBOSE", "DLSS_HUD_DIFF", "DLSS_OUT", "APP_POOL", "ASPECT", "ASPECT_PATCH", "ASSUME_FOCUS", "ASTC", "ASTC_BC", "ASTC_TIME", "ASYNC_PREEMPT", "AUDIO", "AUDIO_DRIVER", "AUDIO_OFF", "AUDIO_PREFILL_MS",
+    "AB", "ACQUIRE_AHEAD", "AO", "INDIRECT_LIGHT", "CAM_PROBE", "SHADOW_PROBE", "LIGHTING_TIME", "SHADOW_RES", "RES_PROBE", "DLAA", "DLAA_AT", "DLAA_DEPTH_INV", "DLAA_JITTER_BIAS", "DLAA_JX", "DLAA_JY", "DLAA_PRESET",     "FSR2", "FSR2_OUT", "FSR3", "FSR3_FG", "FSR3_OUT", "CAMERA_INVERT_X", "CAMERA_INVERT_Y", "SHADER_CENSUS", "STICK_SWAP", "DLSS_CONVERT", "DLSS_DEBUG", "FRAMEGEN", "FRAMEGEN_FEATURES", "FRAMEGEN_MODE", "FRAMEGEN_OBS", "FRAMEGEN_VERBOSE", "DLSS_HUD_DIFF", "DLSS_OUT", "APP_POOL", "ASPECT", "ASPECT_PATCH", "ASSUME_FOCUS", "ASTC", "ASTC_BC", "ASTC_TIME", "ASYNC_PREEMPT", "AUDIO", "AUDIO_DRIVER", "AUDIO_OFF", "AUDIO_PREFILL_MS",
     "BACKGROUND_WINDOW", "BIND_A", "BIND_B", "BIND_DOWN", "BIND_L", "BIND_LCLICK", "BIND_LEFT", "BIND_LSTICK_DOWN", "BIND_LSTICK_LEFT",
     "BIND_LSTICK_RIGHT", "BIND_LSTICK_UP", "BIND_MINUS",
     "BIND_PLUS", "BIND_R", "BIND_RCLICK", "BIND_RIGHT", "BIND_RSTICK_DOWN", "BIND_RSTICK_LEFT", "BIND_RSTICK_RIGHT", "BIND_RSTICK_UP",
@@ -64,7 +64,7 @@ static const struct { const char *key, *section; } sections[] = {
     {"FULLSCREEN", "display"}, {"WINDOW_SIZE", "display"}, {"PERF_OVERLAY", "display"}, {"VK_PRESENT", "display"},
     {"GPU_INDEX", "display"}, {"GPU_NAME", "display"}, {"OUTPUT_RES", "display"}, {"SVHOST_TEST", "display"},
     {"RENDER_SCALE", "display"}, {"UPSCALER", "display"}, {"DLAA", "display"}, {"DLSS_OUT", "display"},
-    {"DLAA_PRESET", "display"}, {"FSR2", "display"}, {"FSR2_OUT", "display"}, {"FSR3", "display"}, {"FSR3_OUT", "display"}, {"FRAMEGEN", "display"},
+    {"DLAA_PRESET", "display"}, {"FSR2", "display"}, {"FSR2_OUT", "display"}, {"FSR3", "display"}, {"FSR3_FG", "display"}, {"FSR3_OUT", "display"}, {"FRAMEGEN", "display"},
     {"SHARPNESS", "display"}, {"ASPECT", "display"}, {"LOD", "display"}, {"LOD_BIAS", "display"}, {"ANISO", "display"}, {"FOV", "display"}, {"COLOR_PRESET", "display"}, {"SHADOW_RES", "display"}, {"LIGHTING_HALF", "display"},
     {"COLOR_BRIGHTNESS", "display"}, {"COLOR_CONTRAST", "display"}, {"COLOR_SATURATION", "display"},
     {"COLOR_GAMMA", "display"},
@@ -108,7 +108,8 @@ static const CfgMeta metas[] = {
     {"UPSCALER", "fsr", "fsr|bilinear", LIVE}, {"SHARPNESS", "80", "0..100", LIVE},
     {"DLAA", "0", "0|1", RESTART}, {"DLSS_OUT", "game", NULL, LIVE}, {"DLAA_PRESET", "5", "0|5|10|11", RESTART},
     {"FSR2", "0", "0|1", RESTART}, {"FSR2_OUT", "game", NULL, RESTART},
-    {"FSR3", "0", "0|1", RESTART}, {"FSR3_OUT", "game", NULL, RESTART}, {"FRAMEGEN", "0", "0|1|2|3|4", RESTART},
+    {"FSR3", "0", "0|1", RESTART}, {"FSR3_FG", "0", "0|1", RESTART},
+    {"FSR3_OUT", "game", NULL, RESTART}, {"FRAMEGEN", "0", "0|1|2|3|4", RESTART},
     {"AO", "0", "0|1|2|3", RESTART}, {"INDIRECT_LIGHT", "0", "0|1|2|3", RESTART},
     {"ASPECT", "fit", "fit|stretch", LIVE}, {"FOV", "100", "70..140", LIVE},
     {"SHADOW_RES", "0", "0|off|2048|3072|4096", RESTART}, {"LIGHTING_HALF", "0", "0|1", RESTART},   // resolution.c res_shadow_init; 0: the game's own (1024)

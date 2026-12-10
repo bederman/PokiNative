@@ -126,6 +126,10 @@ static VkDeviceSize g_cap_size;
 static int g_cap_w, g_cap_h, g_cap_valid;
 static int g_flip_on;            // vk_present_blit submitted the blit of swapchain image g_flip_idx; vk_present_flip presents it
 static uint32_t g_flip_idx;
+static int g_fsr3_repeat_ready, g_fsr3_repeat;
+static VkImage g_fsr3_original;
+static VkFormat g_fsr3_original_format;
+static int g_fsr3_original_w, g_fsr3_original_h, g_fsr3_original_crop[4];
 
 // ---- TOTK_FLIGHT thumbnails (flight.c; g_pl): each present also blits the swapchain image down into slot frame % g_th_n
 // of a host-visible ring. A slot's tag names the frame it holds complete; recording a new frame clears the tag first,
@@ -243,7 +247,8 @@ static const char *g_present_got = "";   // the TOTK_VK_PRESENT value of the mod
 
 static VkPresentModeKHR pick_present_mode(VkPhysicalDevice pd) {
     const char *e = cfg_value("TOTK_VK_PRESENT");
-    VkPresentModeKHR want = !strcmp(e, "mailbox") ? VK_PRESENT_MODE_MAILBOX_KHR
+    VkPresentModeKHR want = cfg_bool("TOTK_FSR3_FG") && cfg_int("TOTK_FRAMEGEN") < 2 ? VK_PRESENT_MODE_FIFO_KHR
+                          : !strcmp(e, "mailbox") ? VK_PRESENT_MODE_MAILBOX_KHR
                           : !strcmp(e, "immediate") ? VK_PRESENT_MODE_IMMEDIATE_KHR : VK_PRESENT_MODE_FIFO_KHR;
     uint32_t n = 0;
     vkGetPhysicalDeviceSurfacePresentModesKHR(pd, g_surface, &n, NULL);
@@ -562,6 +567,9 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
     gfx_window_start();
     VkCtx *c = vk_ctx();
     plat_rmutex_lock(&g_pl);
+    int repeat = g_fsr3_repeat;
+    g_fsr3_repeat = 0;
+    if (!repeat) g_fsr3_repeat_ready = 0;
     flip_locked();
     {   // backstop for a lost WM_SIZE: the client area changed since the swapchain was built
         int cw = 0, ch = 0;
@@ -617,16 +625,29 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
     vkBeginCommandBuffer(cb, &bi);
     uint64_t crumb = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED);
     vk_crumb(cb, VK_CRUMB_PRESENT, crumb);
-    {   // KarPur DLSS upscaling (vk_taa.c): DLSS's picture with the game's HUD over it takes the game image's place
+    int composed = 0;
+    if (!repeat) {   // KarPur DLSS upscaling (vk_taa.c): DLSS's picture with the game's HUD over it takes the game image's place
         VkImage up;
         int uw, uh;
-        int composed = general && vk_taa_compose(cb, slot, src, fmt, w, h, &up, &uw, &uh);
+        composed = general && vk_taa_compose(cb, slot, src, fmt, w, h, &up, &uw, &uh);
         if (!composed) slfg_frame(cb, NULL);   // KarPur TOTK_FRAMEGEN: a frame without the scene still gets its markers
         if (composed) {
             src = up, fmt = VK_FORMAT_R8G8B8A8_UNORM;
             if (cx == 0 && cy == 0 && cw == w && ch == h) cw = uw, ch = uh;
             else cx = cx * uw / w, cy = cy * uh / h, cw = cw * uw / w, ch = ch * uh / h;
             w = uw, h = uh;
+        }
+    }
+    int generated = 0;
+    if (!repeat && defer && general && composed && !overlay && cx == 0 && cy == 0 && cw == w && ch == h) {
+        VkImage interpolation;
+        if (vk_taa_fsr3_framegen_record(cb, src, fmt, w, h, &interpolation)) {
+            g_fsr3_original = src, g_fsr3_original_format = fmt;
+            g_fsr3_original_w = w, g_fsr3_original_h = h;
+            g_fsr3_original_crop[0] = cx, g_fsr3_original_crop[1] = cy;
+            g_fsr3_original_crop[2] = cw, g_fsr3_original_crop[3] = ch;
+            g_fsr3_repeat_ready = generated = 1;
+            src = interpolation, fmt = VK_FORMAT_R8G8B8A8_UNORM;
         }
     }
     VkImage dst = g_sc_img[idx];
@@ -686,7 +707,7 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
         last_stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
         last_write = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
     }
-    if (cap) {
+    if (cap && !generated) {
         sync_barrier(cb, dst, last, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, last_stage, last_write,
                      VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
         VkBufferImageCopy bc = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
@@ -696,7 +717,7 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
         last_stage = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
         last_write = 0;
     }
-    if (thumb) {
+    if (thumb && !generated) {
         if (last != VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
             sync_barrier(cb, dst, last, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, last_stage, last_write,
                          VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
@@ -728,9 +749,10 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
     } else {
         vk_device_fault_report(r);
         rt_log("gfx: present submit failed (%d)", (int)r);
+        g_fsr3_repeat_ready = 0;
     }
     g_frame++;
-    if (cap) {
+    if (cap && !generated) {
         vkWaitForFences(c->device, 1, &g_fence[slot], VK_TRUE, 5000000000ull);
         vmaInvalidateAllocation(c->vma, g_cap_alloc, 0, VK_WHOLE_SIZE);
         g_cap_w = (int)g_sc_ext.width;
@@ -758,6 +780,20 @@ void vk_present_flip(void) {
     plat_rmutex_unlock(&g_pl);
 }
 
+int vk_present_fsr3_take(VkImage *image, VkFormat *format, int *w, int *h, int crop[4]) {
+    plat_rmutex_lock(&g_pl);
+    int ready = g_fsr3_repeat_ready;
+    if (ready) {
+        *image = g_fsr3_original, *format = g_fsr3_original_format;
+        *w = g_fsr3_original_w, *h = g_fsr3_original_h;
+        memcpy(crop, g_fsr3_original_crop, sizeof g_fsr3_original_crop);
+        g_fsr3_repeat_ready = 0;
+        g_fsr3_repeat = 1;
+    }
+    plat_rmutex_unlock(&g_pl);
+    return ready;
+}
+
 void gfx_window_resize(int cw, int chh) {
     gfx_window_start();
     wsys_resize(cw, chh);
@@ -775,6 +811,7 @@ void gfx_window_release_vk(void) {
         vkDeviceWaitIdle(c->device);
         vk_queue_unlock();
         g_flip_on = 0;   // its blit is done (device idle); the swapchain goes away unpresented
+        g_fsr3_repeat_ready = g_fsr3_repeat = 0;
         menu_vk_release();
         vk_fsr_release();
         vk_color_release();

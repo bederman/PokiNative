@@ -931,7 +931,15 @@ static void tab_graphics(float scale) {
     static const char *const framegen_values[] = {"0", "2", "3", "4"};
     const char *framegen_names[] = {menu_text(UI_MENU_OFF), menu_text(UI_MENU_FRAMEGEN_2X),
                                     menu_text(UI_MENU_FRAMEGEN_3X), menu_text(UI_MENU_FRAMEGEN_4X)};
-    opt_choice_list("TOTK_FRAMEGEN", UI_MENU_FRAMEGEN, framegen_values, framegen_names, 4, UI_MENU_FRAMEGEN_DESC);
+    if (opt_choice_list("TOTK_FRAMEGEN", UI_MENU_FRAMEGEN, framegen_values, framegen_names, 4, UI_MENU_FRAMEGEN_DESC)) {
+        if (cfg_int("TOTK_FRAMEGEN") >= 2 && !cfg_from_env("TOTK_FSR3_FG")) cfg_set("TOTK_FSR3_FG", "0");
+        opt_save_soon();
+    }
+    if (opt_choice("TOTK_FSR3_FG", UI_MENU_FSR3_FRAMEGEN, on_off, 2, UI_MENU_FSR3_FRAMEGEN_DESC)) {
+        if (cfg_bool("TOTK_FSR3_FG") && cfg_int("TOTK_FRAMEGEN") >= 2 && !cfg_from_env("TOTK_FRAMEGEN"))
+            cfg_set("TOTK_FRAMEGEN", "0");
+        opt_save_soon();
+    }
 
     opt_group(UI_MENU_GROUP_DETAIL);
     static const UiTextId levels[] = {UI_MENU_OFF, UI_MENU_QUALITY_LOW, UI_MENU_QUALITY_MEDIUM, UI_MENU_QUALITY_HIGH};

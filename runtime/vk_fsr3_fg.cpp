@@ -1,4 +1,4 @@
-// AMD FSR 3.1.4 frame interpolation, currently disabled until presentation pacing is integrated.
+// AMD FSR 3.1.4 frame interpolation for the Vulkan present path.
 #include <float.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -117,7 +117,11 @@ void vk_fsr3_fg_destroy(VkDevice dev) {
 }
 
 bool vk_fsr3_fg_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd, const VkFsr3FgFrame *f) {
-    if (!f) return false;
+    if (!f || !f->color || !f->depth || !f->mv || !f->hudless || !f->out ||
+        !f->w || !f->h || !f->ow || !f->oh) {
+        log_fsr3_fg("[fsr3-fg] frame input is incomplete");
+        return false;
+    }
     bool sizes = f->w != cur_w || f->h != cur_h || f->ow != cur_ow || f->oh != cur_oh;
     if (failed && !sizes) return false;
 
@@ -150,7 +154,7 @@ bool vk_fsr3_fg_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd,
         d.maxRenderSize = {f->w, f->h};
         d.displaySize = {f->ow, f->oh};
         d.backBufferFormat = ffxGetSurfaceFormatVK(f->color_format);
-        d.previousInterpolationSourceFormat = d.backBufferFormat;
+        d.previousInterpolationSourceFormat = ffxGetSurfaceFormatVK(f->color_format);
         d.backendInterface = backend;
         e = ffxFrameInterpolationContextCreate(&ctx, &d);
         if (e != FFX_OK) {
@@ -184,6 +188,7 @@ bool vk_fsr3_fg_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd,
     prepare.motionVectors = resource(f->mv, VK_FORMAT_R16G16_SFLOAT, f->w, f->h,
                                      VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT,
                                      L"FSR3_FG_InputMotionVectors", FFX_RESOURCE_STATE_COMPUTE_READ);
+    bool output_ready = frame_id > 1 && !f->reset;
     prepare.frameID = frame_id++;
     prepare.dilatedDepth = shared_dilated_depth;
     prepare.dilatedMotionVectors = shared_dilated_motion_vectors;
@@ -203,10 +208,10 @@ bool vk_fsr3_fg_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd,
     dispatch.commandList = ffxGetCommandListVK(cmd);
     dispatch.displaySize = {f->ow, f->oh};
     dispatch.renderSize = {f->w, f->h};
-    dispatch.currentBackBuffer = resource(f->color, f->color_format, f->w, f->h,
+    dispatch.currentBackBuffer = resource(f->color, f->color_format, f->ow, f->oh,
                                           VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
                                           L"FSR3_FG_CurrentBackBuffer", FFX_RESOURCE_STATE_COMPUTE_READ);
-    dispatch.currentBackBuffer_HUDLess = resource(f->hudless, f->color_format, f->w, f->h,
+    dispatch.currentBackBuffer_HUDLess = resource(f->hudless, f->color_format, f->ow, f->oh,
                                                    VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT,
                                                    L"FSR3_FG_HUDLessBackBuffer", FFX_RESOURCE_STATE_COMPUTE_READ);
     dispatch.output = resource(f->out, f->out_format, f->ow, f->oh,
@@ -235,7 +240,8 @@ bool vk_fsr3_fg_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd,
     e = ffxFrameInterpolationDispatch(&ctx, &dispatch);
     if (e != FFX_OK) {
         log_fsr3_fg("[fsr3-fg] dispatch failed: %d", (int)e);
+        failed = true;
         return false;
     }
-    return true;
+    return output_ready;
 }

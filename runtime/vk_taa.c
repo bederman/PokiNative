@@ -20,6 +20,7 @@
 // so the recorder thread is drained first and what the replay had bound is forgotten afterwards.
 #include "vk_taa.h"
 
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,11 +35,13 @@
 #include "vk_dlaa.h"
 #include "vk_fsr2.h"
 #include "vk_fsr3.h"
+#include "vk_fsr3_fg.h"
 #include "vk_slfg.h"
 #include "platform/platform.h"
 
 static struct {
-    int mode;                           // 1 NVIDIA DLAA/DLSS, 2 AMD FSR 2, 3 AMD FSR 3
+    int mode;                           // 1 NVIDIA DLAA/DLSS, 2 AMD FSR 2, 3 AMD FSR 3, 4 frame-generation inputs only
+    int fg_enabled;
     int resolved_mode, shown_mode;
     int init, ok;                        // pipeline made (ok) or tried
     PFN_vkCmdPushDescriptorSetKHR push;
@@ -51,10 +54,11 @@ static struct {
     VkPipeline compose_pipe;
     // at w x h: 0 the picture (RGBA8), 1 motion vectors (RG16F), 3 base: the DLSS picture scaled to the game's size;
     // at ow x oh: 2 DLSS's output, 4 the composite, 5 DLSS's picture converted, without the HUD (RGBA8: frame generation)
-    VkImage img[6];
-    VmaAllocation alloc[6];
-    VkImageView view[6];
+    VkImage img[7];
+    VmaAllocation alloc[7];
+    VkImageView view[7];
     SlfgFrame fg;                        // this frame's inputs for DLSS Frame Generation (vk_slfg.cpp), at its resolve
+    VkFsr3FgFrame fsr3_fg;                // this frame's inputs for FSR 3 frame interpolation
     float proj[16];                      // this frame's projection (c5 +0x80)
     uint32_t w, h, ow, oh;               // their sizes
     int fresh;                           // the images were just made (UNDEFINED layout)
@@ -105,6 +109,8 @@ static void taa_name(int mode, int kind, char *buf, size_t cap) {
         char version[24];
         vk_fsr3_version(version, sizeof version);
         snprintf(buf, cap, "AMD FSR 3 %s", version);
+    } else if (mode == 4) {
+        snprintf(buf, cap, "AMD FSR 3 Frame Generation");
     } else {
         snprintf(buf, cap, "none");
     }
@@ -114,7 +120,11 @@ int vk_taa_on(void) {
     static int checked, on;
     if (!checked) {
         checked = 1;
-        T.mode = rt_knob("FSR3", "0") ? 3 : rt_knob("FSR2", "0") ? 2 : vk_dlaa_available() ? 1 : 0;
+        T.fg_enabled = rt_knob("FSR3_FG", "0") && cfg_int("TOTK_FRAMEGEN") < 2;
+        if (rt_knob("FSR3_FG", "0") && !T.fg_enabled)
+            rt_log("fsr3-fg: disabled because DLSS Frame Generation is enabled");
+        T.mode = rt_knob("FSR3", "0") ? 3 : rt_knob("FSR2", "0") ? 2
+               : vk_dlaa_available() ? 1 : T.fg_enabled ? 4 : 0;
         on = T.mode != 0;
         if (on) {
             const char *e = cfg_get("TOTK_DLAA_AT");
@@ -127,7 +137,7 @@ int vk_taa_on(void) {
             char selected[96];
             taa_name(T.mode, 0, selected, sizeof selected);
             rt_log("%s: selected %s; resolves after fragment shader %08x",
-                   T.mode == 2 ? "fsr2" : T.mode == 3 ? "fsr3" : "dlaa", selected, T.at);
+                   T.mode == 2 ? "fsr2" : T.mode == 3 ? "fsr3" : T.mode == 4 ? "fsr3-fg" : "dlaa", selected, T.at);
         } else {
             rt_log("taa: no temporal reconstruction selected");
             if (vk_dlaa_wanted())
@@ -176,20 +186,20 @@ static float halton(uint32_t i, uint32_t b) {
 
 int vk_taa_frame(void) {
     if (!vk_taa_on()) return 0;
-    int up = T.resolved && T.upscaled;
+    int up = T.resolved && (T.upscaled || T.fg_enabled);
     T.shown_kind = !T.resolved ? 0 : T.ow != T.w || T.oh != T.h ? 2 : 1;
     T.shown_mode = T.resolved_mode;
     T.shown_w = T.w, T.shown_h = T.h, T.shown_ow = T.ow, T.shown_oh = T.oh;
     if (T.have_cur) memcpy(T.prev, T.cur, sizeof T.prev);
     T.have_prev = T.have_cur;
-    T.jitter_on = T.resolved;
+    T.jitter_on = T.resolved && T.mode != 4;
     T.index++;
     uint32_t i = (uint32_t)(T.index % (T.phases ? T.phases : 8)) + 1;
     if (T.mode == 2) vk_fsr2_jitter((uint32_t)T.index, T.sw ? T.sw : 1920, T.ow ? T.ow : 1920, &T.jx, &T.jy);
     else if (T.mode == 3) {
         vk_fsr3_jitter((uint32_t)T.index, T.sw ? T.sw : 1920, T.ow ? T.ow : 1920, &T.jx, &T.jy);
         T.jx += T.bias, T.jy += T.bias;
-    } else T.jx = halton(i, 2) - 0.5f + T.bias, T.jy = halton(i, 3) - 0.5f + T.bias;
+    } else if (T.mode != 4) T.jx = halton(i, 2) - 0.5f + T.bias, T.jy = halton(i, 3) - 0.5f + T.bias;
     T.have_cur = T.resolved = T.upscaled = 0;
     return up;
 }
@@ -198,7 +208,8 @@ int vk_taa_frame(void) {
 // picture, as the present fits it), or <w>x<h>; at most 3 times the scene per side. Read every frame (window resizes).
 static void out_size(uint32_t w, uint32_t h, uint32_t *ow, uint32_t *oh) {
     *ow = w, *oh = h;
-    const char *e = cfg_value(T.mode == 2 ? "TOTK_FSR2_OUT" : T.mode == 3 ? "TOTK_FSR3_OUT" : "TOTK_DLSS_OUT");
+    const char *e = T.fg_enabled ? "window"
+                  : cfg_value(T.mode == 2 ? "TOTK_FSR2_OUT" : T.mode == 3 ? "TOTK_FSR3_OUT" : "TOTK_DLSS_OUT");
     unsigned x = 0, y = 0;
     // Frame generation needs the picture without the HUD at the size the present shows (vk_slfg.cpp): the window's
     if (T.mode == 1 && slfg_generating()) {
@@ -292,7 +303,7 @@ static int init(VkCtx *c) {
 }
 
 static void free_images(VkCtx *c) {
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 7; i++) {
         if (T.view[i]) vkDestroyImageView(c->device, T.view[i], NULL);
         if (T.img[i]) vmaDestroyImage(c->vma, T.img[i], T.alloc[i]);
         T.view[i] = VK_NULL_HANDLE, T.img[i] = VK_NULL_HANDLE;
@@ -308,9 +319,10 @@ static int ensure_images(VkCtx *c, uint32_t w, uint32_t h, uint32_t ow, uint32_t
         vk_queue_unlock();
         free_images(c);
     }
-    static const VkFormat fmt[6] = {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R8G8B8A8_UNORM,
-                                    VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM};
-    for (int i = 0; i < 6; i++) {
+    static const VkFormat fmt[7] = {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R8G8B8A8_UNORM,
+                                    VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM,
+                                    VK_FORMAT_R8G8B8A8_UNORM};
+    for (int i = 0; i < 7; i++) {
         int big = i == 2 || i == 4 || i == 5;
         VkImageCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D,
                                 .format = fmt[i], .extent = {big ? ow : w, big ? oh : h, 1}, .mipLevels = 1, .arrayLayers = 1,
@@ -347,8 +359,8 @@ static void full_barrier(VkCommandBuffer cb) {
 }
 
 static void to_general(VkCommandBuffer cb) {   // our new images: UNDEFINED -> GENERAL
-    VkImageMemoryBarrier2 b[6];
-    for (int i = 0; i < 6; i++)
+    VkImageMemoryBarrier2 b[7];
+    for (int i = 0; i < 7; i++)
         b[i] = (VkImageMemoryBarrier2){.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
                                        .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                                        .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
@@ -357,7 +369,7 @@ static void to_general(VkCommandBuffer cb) {   // our new images: UNDEFINED -> G
                                        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
                                        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = T.img[i],
                                        .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
-    VkDependencyInfo d = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 6, .pImageMemoryBarriers = b};
+    VkDependencyInfo d = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 7, .pImageMemoryBarriers = b};
     vkCmdPipelineBarrier2(cb, &d);
 }
 
@@ -471,27 +483,25 @@ void vk_taa_after_draw(VkExec *ex, uint32_t fs) {
                     .reset = reset, .depth_inv = T.depth_inv > 0};
     rec_drain();   // DLSS records into cb itself: the recorder has made every call queued before
     int ok, resolved_mode = T.mode;
+    int up = ow != w || oh != h;
+    uint64_t now = plat_now_ns();
+    float dt_ms = T.last_resolve_ns ? (float)((now - T.last_resolve_ns) / 1e6) : 16.7f;
+    T.last_resolve_ns = now;
+    dt_ms = fminf(fmaxf(dt_ms, 1.0f), 100.0f);
     if (T.mode == 2) {
-        uint64_t now = plat_now_ns();
-        float dt = T.last_resolve_ns ? (float)((now - T.last_resolve_ns) / 1e6) : 16.7f;
-        T.last_resolve_ns = now;
         float near_z = fabsf(T.proj[14] / (fabsf(T.proj[11]) > 1e-5f ? T.proj[11] : 1.0f));
         float scale_y = fabsf(T.proj[5]);
         VkFsr2Frame fr = {.color = f.color, .depth = f.depth, .mv = f.mv, .out = f.out,
                           .color_view = f.color_view, .depth_view = f.depth_view, .mv_view = f.mv_view, .out_view = f.out_view,
                           .color_format = f.color_format, .depth_format = f.depth_format, .out_format = f.out_format,
                           .w = w, .h = h, .ow = ow, .oh = oh, .jx = f.jx, .jy = f.jy,
-                          .dt_ms = fminf(fmaxf(dt, 1.0f), 100.0f), .near_z = near_z > 0.001f ? near_z : 0.1f,
+                          .dt_ms = dt_ms, .near_z = near_z > 0.001f ? near_z : 0.1f,
                           .fov_y = scale_y > 0.001f ? 2.0f * atanf(1.0f / scale_y) : 1.0f,
                           .reset = reset, .depth_inv = f.depth_inv};
         ok = vk_fsr2_record(c->phys, c->device, cb, &fr);
     } else if (T.mode == 3) {
-        uint64_t now = plat_now_ns();
-        float dt = T.last_resolve_ns ? (float)((now - T.last_resolve_ns) / 1e6) : 16.7f;
-        T.last_resolve_ns = now;
         float near_z = fabsf(T.proj[14] / (fabsf(T.proj[11]) > 1e-5f ? T.proj[11] : 1.0f));
         float scale_y = fabsf(T.proj[5]);
-        float dt_ms = fminf(fmaxf(dt, 1.0f), 100.0f);
         float camera_near = near_z > 0.001f ? near_z : 0.1f;
         float camera_fov = scale_y > 0.001f ? 2.0f * atanf(1.0f / scale_y) : 1.0f;
         VkFsr3Frame fr3 = {.color = f.color, .depth = f.depth, .mv = f.mv, .out = f.out,
@@ -522,9 +532,17 @@ void vk_taa_after_draw(VkExec *ex, uint32_t fs) {
                 }
             }
         }
+    } else if (T.mode == 4) {
+        if (up) {
+            VkImageBlit b = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                             .srcOffsets = {{0, 0, 0}, {(int)w, (int)h, 1}},
+                             .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                             .dstOffsets = {{0, 0, 0}, {(int)ow, (int)oh, 1}}};
+            vkCmdBlitImage(cb, T.img[0], VK_IMAGE_LAYOUT_GENERAL, T.img[2], VK_IMAGE_LAYOUT_GENERAL, 1, &b, VK_FILTER_LINEAR);
+        } else copy_image(cb, T.img[0], T.img[2], w, h);
+        ok = 1;
     } else ok = vk_dlaa_record(c->device, cb, &f);
     full_barrier(cb);
-    int up = ow != w || oh != h;
     if (ok && !up) copy_image(cb, T.img[2], ct->image, w, h);
     if (ok && up) {   // scaled down for the game's frame (base), kept for the composite at the present
         VkImageBlit b = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .srcOffsets = {{0, 0, 0}, {(int)ow, (int)oh, 1}},
@@ -541,7 +559,10 @@ void vk_taa_after_draw(VkExec *ex, uint32_t fs) {
         if (fsr3_trace) rt_log("fsr3: resolve %u produced no output", fsr3_trace);
         return;
     }
-    if (up) T.hud_view = vk_exec_target_view(ct->img, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1, 0);
+    if (up || T.fg_enabled)
+        T.hud_view = vk_exec_target_view(ct->img, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_VIEW_TYPE_2D,
+                                         VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1, 0);
+    if (T.fg_enabled && !up) copy_image(cb, T.img[2], T.img[3], w, h);
     T.resolved = 1, T.resolved_mode = resolved_mode, T.upscaled = up && T.hud_view, T.sw = w, T.sh = h, T.resolves++;
     if (fsr3_trace) {
         char version[24];
@@ -557,6 +578,34 @@ void vk_taa_after_draw(VkExec *ex, uint32_t fs) {
         T.fg.depth = T.depth_image, T.fg.depth_view = dv, T.fg.depth_format = T.depth_format, T.fg.depth_usage = T.depth->usage;
         T.fg.mv = T.img[1], T.fg.mv_view = T.view[1], T.fg.w = w, T.fg.h = h;
         T.fg.hudless = T.img[5], T.fg.hudless_view = T.view[5], T.fg.ow = ow, T.fg.oh = oh;
+    }
+    if (T.fg_enabled) {
+        float inv_proj[16], view[16];
+        if (inv4(T.proj, inv_proj)) {
+            mul4(inv_proj, T.cur, view);
+            T.fsr3_fg.camera_position[0] = -(view[0] * view[12] + view[1] * view[13] + view[2] * view[14]);
+            T.fsr3_fg.camera_position[1] = -(view[4] * view[12] + view[5] * view[13] + view[6] * view[14]);
+            T.fsr3_fg.camera_position[2] = -(view[8] * view[12] + view[9] * view[13] + view[10] * view[14]);
+            T.fsr3_fg.camera_right[0] = view[0], T.fsr3_fg.camera_right[1] = view[4], T.fsr3_fg.camera_right[2] = view[8];
+            T.fsr3_fg.camera_up[0] = view[1], T.fsr3_fg.camera_up[1] = view[5], T.fsr3_fg.camera_up[2] = view[9];
+            T.fsr3_fg.camera_forward[0] = -view[2], T.fsr3_fg.camera_forward[1] = -view[6],
+            T.fsr3_fg.camera_forward[2] = -view[10];
+        }
+        float p32 = T.proj[11], a = fabsf(p32) > 1e-5f ? T.proj[10] / p32 : 0.0f;
+        float near_z = fabsf(T.proj[14] / (fabsf(p32) > 1e-5f ? p32 : 1.0f));
+        float scale_y = fabsf(T.proj[5]);
+        T.fsr3_fg.color = VK_NULL_HANDLE;
+        T.fsr3_fg.hudless = T.img[5];
+        T.fsr3_fg.out = T.img[6];
+        T.fsr3_fg.depth = T.depth_image, T.fsr3_fg.mv = T.img[1];
+        T.fsr3_fg.color_format = VK_FORMAT_R8G8B8A8_UNORM;
+        T.fsr3_fg.depth_format = T.depth_format, T.fsr3_fg.out_format = VK_FORMAT_R8G8B8A8_UNORM;
+        T.fsr3_fg.w = w, T.fsr3_fg.h = h, T.fsr3_fg.ow = ow, T.fsr3_fg.oh = oh;
+        T.fsr3_fg.jx = f.jx, T.fsr3_fg.jy = f.jy, T.fsr3_fg.dt_ms = dt_ms;
+        T.fsr3_fg.near_z = near_z > 0.001f ? near_z : 0.1f;
+        T.fsr3_fg.far_z = fabsf(a) > 1e-9f ? fabsf(T.proj[14] / a) : FLT_MAX;
+        T.fsr3_fg.fov_y = scale_y > 0.001f ? 2.0f * atanf(1.0f / scale_y) : 1.0f;
+        T.fsr3_fg.reset = reset, T.fsr3_fg.depth_inv = T.depth_inv > 0;
     }
     float ratio = (float)ow / (float)w;
     T.phases = (uint32_t)ceilf(8.0f * ratio * ratio);
@@ -658,5 +707,15 @@ int vk_taa_compose(VkCommandBuffer cb, unsigned slot, VkImage shown, VkFormat fm
         taa_name(T.shown_mode, 2, active, sizeof active);
         rt_log("taa: the present shows the %ux%u %s scene with the game's HUD over it", T.ow, T.oh, active);
     }
+    return 1;
+}
+
+int vk_taa_fsr3_framegen_record(VkCommandBuffer cb, VkImage color, VkFormat format, int w, int h, VkImage *generated) {
+    if (!T.fg_enabled || !T.resolved || !color || !generated || w != (int)T.ow || h != (int)T.oh) return 0;
+    VkCtx *c = vk_ctx();
+    T.fsr3_fg.color = color;
+    T.fsr3_fg.color_format = format;
+    if (!vk_fsr3_fg_record(c->phys, c->device, cb, &T.fsr3_fg)) return 0;
+    *generated = T.img[6];
     return 1;
 }

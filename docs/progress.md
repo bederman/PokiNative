@@ -2,6 +2,23 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Wire FSR 3 frame generation into F1 menu (2026-12-10)
+
+- Added the restart-required `TOTK_FSR3_FG` graphics option to the in-game F1 menu only; neither launcher is changed. The renderer captures temporal scene inputs, records FSR 3.1.4 interpolation, and presents the generated image before the original image on a FIFO swapchain. Generation is skipped when composition, full-frame inputs, or interpolation are unavailable; DLSS frame generation takes precedence. Captures and flight thumbnails remain tied to the original frame.
+- Changed: `runtime/cfg.c`, `runtime/ui/menu.cpp`, `runtime/ui_text.c`, `runtime/ui_text.h`, `runtime/vk_taa.c`, `runtime/vk_taa.h`, `runtime/vk_fsr3_fg.cpp`, `runtime/gfx_present.c`, `runtime/vk_backend.c`, `runtime/vk.h`, `runtime/vk_device.c`, this file, and `docs/roadmap.md`. No launcher files changed.
+- Verification: `python tools/check_compile.py` passed with 133 source files checked using the installed UCRT Clang; `git diff --check` and `python tools/check_content.py` passed.
+- Limitation: the integration has not been linked or tested with Vulkan validation or in gameplay on Windows/Linux. The existing FSR 3 context-creation failure also remains unresolved, so frame generation cannot yet be claimed to work end-to-end.
+- Next: build with the repository's configured Clang toolchain, then test FSR 3 frame generation in-game on Windows and Linux with Vulkan validation; resolve any backend/context failures before enabling it in a release.
+
+## Map FSR 3 frame-generation integration (2026-12-10)
+
+- Confirmed that the FSR 3.1.4 frame-interpolation wrapper is not called by the renderer and has no launcher setting. The existing generic frame-generation setting and presentation callbacks are for NVIDIA Streamline/DLSS, so reusing them would incorrectly couple FSR frame generation to NVIDIA DLLs and hardware.
+- The runtime currently submits one swapchain image per game frame. FSR frame generation therefore needs a separate presentation schedule, generated-frame output composition, and safe behavior when the renderer has no valid scene inputs; the existing motion-vector, depth, camera, and HUD-less handoff is produced only by the temporal resolve path.
+- Changed: this progress entry only. No runtime or launcher behavior changed; no nonfunctional user-facing option was added.
+- Verification: inspected `runtime/vk_fsr3_fg.cpp`, `runtime/gfx_present.c`, `runtime/vk_taa.c`, `runtime/vk_slfg.cpp`, the FSR 3.1.4 frame-interpolation API, and both launchers' current settings.
+- Limitation: FSR 3 frame generation is still not usable. The FSR 3 upscaler also remains experimental and has a reported Windows context-creation failure.
+- Next: implement and validate a renderer-owned frame input/output handoff and generated-frame presentation cadence behind an internal opt-in; add launcher controls only after the runtime can fall back safely and has passed Windows/Linux build checks.
+
 ## Start FSR 3 frame-generation runtime work (2026-12-09)
 
 - Added a new, disabled-by-default Vulkan frame-interpolation wrapper for AMD FSR 3.1.4 using the SDK's vendored `FfxFrameInterpolation` API. It creates the frame-interpolation context, captures the backend context ID, allocates the three SDK shared resources, and records prepare/dispatch calls for depth, motion vectors, current/HUD-less color, camera vectors, timing, reset state, and an interpolated output.

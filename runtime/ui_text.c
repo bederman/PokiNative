@@ -114,6 +114,10 @@ static const char *const text_en[UI_TEXT_COUNT] = {
         "Requires supported NVIDIA RTX hardware and Streamline; 3x and 4x require RTX 50-series. Adds latency and "
         "does not increase the game's simulation rate.",
     [UI_MENU_FRAMEGEN_2X] = "2x (DLSS)", [UI_MENU_FRAMEGEN_3X] = "3x (RTX 50)", [UI_MENU_FRAMEGEN_4X] = "4x (RTX 50)",
+    [UI_MENU_FSR3_FRAMEGEN] = "AMD FSR 3 Frame Generation",
+    [UI_MENU_FSR3_FRAMEGEN_DESC] = "Experimental Vulkan frame interpolation for compatible AMD, NVIDIA and Intel GPUs. "
+        "Adds latency and may have visual artifacts. Requires a restart; the runtime falls back to normal presentation "
+        "when frame inputs or interpolation are unavailable. Conflicts with DLSS frame generation and uses VSync.",
     [UI_MENU_AO] = "Ambient occlusion", [UI_MENU_AO_DESC] = "Adds contact shadows; higher levels cost more GPU time.",
     [UI_MENU_INDIRECT_LIGHT] = "Indirect lighting", [UI_MENU_INDIRECT_LIGHT_DESC] = "Adds bounced light; higher levels "
         "cost more GPU time.",
@@ -507,6 +511,10 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_FRAMEGEN] = "Генерация кадров", [UI_MENU_FRAMEGEN_DESC] = "Создаёт дополнительные отображаемые кадры. "
         "Нужны совместимая NVIDIA RTX и Streamline; для 3x и 4x нужна RTX 50. Добавляет задержку и не ускоряет симуляцию игры.",
     [UI_MENU_FRAMEGEN_2X] = "2x (DLSS)", [UI_MENU_FRAMEGEN_3X] = "3x (RTX 50)", [UI_MENU_FRAMEGEN_4X] = "4x (RTX 50)",
+    [UI_MENU_FSR3_FRAMEGEN] = "Генерация кадров AMD FSR 3",
+    [UI_MENU_FSR3_FRAMEGEN_DESC] = "Экспериментальная интерполяция кадров Vulkan для совместимых видеокарт AMD, NVIDIA "
+        "и Intel. Добавляет задержку и может давать артефакты. Требуется перезапуск; при отсутствии входных данных "
+        "или интерполяции используется обычный вывод. Несовместима с DLSS Frame Generation и включает VSync.",
     [UI_MENU_AO] = "Затенение контакта", [UI_MENU_AO_DESC] = "Добавляет контактные тени; высокие уровни сильнее нагружают GPU.",
     [UI_MENU_INDIRECT_LIGHT] = "Отражённый свет", [UI_MENU_INDIRECT_LIGHT_DESC] = "Добавляет отражённый свет; высокие "
         "уровни сильнее нагружают GPU.",

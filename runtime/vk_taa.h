@@ -23,3 +23,4 @@ void vk_taa_present_arm(int up);
 // game/output size, with the backend name and version written to buf.
 int vk_taa_describe(char *buf, size_t cap);
 int vk_taa_compose(VkCommandBuffer cb, unsigned slot, VkImage shown, VkFormat fmt, int w, int h, VkImage *out, int *ow, int *oh);
+int vk_taa_fsr3_framegen_record(VkCommandBuffer cb, VkImage color, VkFormat format, int w, int h, VkImage *generated);

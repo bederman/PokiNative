@@ -62,6 +62,15 @@ static void present_main(void *arg) {
         if (flight_on) vk_thumbs_frame(j.frame);
         vk_taa_present_arm(j.taa_up);   // KarPur DLSS upscaling: this present composes (vk_taa.c)
         vk_present_blit(j.image, VK_IMAGE_LAYOUT_GENERAL, j.format, j.w, j.h, j.has_crop ? j.crop : NULL);
+        VkImage original;
+        VkFormat original_format;
+        int original_w, original_h, original_crop[4];
+        if (vk_present_fsr3_take(&original, &original_format, &original_w, &original_h, original_crop)) {
+            uint64_t midpoint = last && j.at > last ? last + (j.at - last) / 2 : kern_now_ns();
+            wait_until(midpoint);
+            vk_present_flip();
+            vk_present_blit(original, VK_IMAGE_LAYOUT_GENERAL, original_format, original_w, original_h, original_crop);
+        }
         uint64_t f = vk_sync_submit(NULL, 0);   // a timeline value after the blit: deferred destruction waits for the blit too
         if (j.value && f != j.value)
             rt_fatal("vk: the present of frame %llu signalled %llu, queued as %llu", (unsigned long long)j.frame,
