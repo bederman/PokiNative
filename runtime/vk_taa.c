@@ -123,6 +123,7 @@ int vk_taa_on(void) {
         T.fg_enabled = rt_knob("FSR3_FG", "0") && cfg_int("TOTK_FRAMEGEN") < 2;
         if (rt_knob("FSR3_FG", "0") && !T.fg_enabled)
             rt_log("fsr3-fg: disabled because DLSS Frame Generation is enabled");
+        if (T.fg_enabled) rt_log("fsr3-fg: enabled; waiting for a valid scene resolve");
         T.mode = rt_knob("FSR3", "0") ? 3 : rt_knob("FSR2", "0") ? 2
                : vk_dlaa_available() ? 1 : T.fg_enabled ? 4 : 0;
         on = T.mode != 0;

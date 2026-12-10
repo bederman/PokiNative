@@ -37,6 +37,7 @@ static FfxResource shared_dilated_depth;
 static FfxResource shared_dilated_motion_vectors;
 static FfxResource shared_reconstructed_prev_depth;
 static uint64_t frame_id;
+static uint64_t successful_dispatches, ready_outputs;
 
 static FfxErrorCode capture_backend_context(FfxInterface *interface, FfxEffect effect,
                                              FfxEffectBindlessConfig *config, FfxUInt32 *context_id) {
@@ -109,6 +110,7 @@ void vk_fsr3_fg_destroy(VkDevice dev) {
     memset(&backend, 0, sizeof backend);
     cur_w = cur_h = cur_ow = cur_oh = 0;
     frame_id = 0;
+    successful_dispatches = ready_outputs = 0;
     failed = false;
     backend_context_id = 0;
     memset(&shared_dilated_depth, 0, sizeof shared_dilated_depth);
@@ -243,5 +245,10 @@ bool vk_fsr3_fg_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd,
         failed = true;
         return false;
     }
+    successful_dispatches++;
+    if (output_ready) ready_outputs++;
+    if (successful_dispatches == 1 || successful_dispatches % 120 == 0)
+        log_fsr3_fg("[fsr3-fg] successful dispatches: %llu; outputs ready: %llu",
+                    (unsigned long long)successful_dispatches, (unsigned long long)ready_outputs);
     return output_ready;
 }
