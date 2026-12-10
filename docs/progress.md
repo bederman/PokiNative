@@ -2,6 +2,24 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Show FSR 3 frame generation as 2x (2026-12-10)
+
+- Replaced the FSR 3 frame-generation on/off checkbox with an explicit **Off / 2x** selector in the F1 settings menu and both launchers. The 2x description clarifies that one interpolated frame is generated per game-rendered frame. Existing `fsr3_fg=1` settings still select 2x; the runtime interpolation behavior is unchanged.
+- Updated the English and Russian in-game labels/descriptions and both launcher guides.
+- Changed: `runtime/ui/menu.cpp`, `runtime/ui_text.c`, `runtime/ui_text.h`, `launcher/MainForm.cs`, `launcher-linux/MainWindow.cs`, `docs/launcher.md`, `docs/launcher-linux.md`, and this entry. No generated game code changed.
+- Verification: Windows and Linux launcher Release builds passed with 0 warnings and 0 errors; the Linux launcher self-check passed all 55 checks; `git diff --check` passed. `python tools/check_compile.py` could not run because Clang is not available on PATH.
+- Limitation: this names the existing single-interpolated-frame mode; it does not add higher FSR multipliers or verify visual smoothness in gameplay.
+- Next: rebuild the game and confirm the selector shows Off / 2x and that 2x output is paced and visibly smooth on supported Windows and Linux GPUs.
+
+## Check FSR 3 frame-generation output on Windows (2026-12-10)
+
+- The attached Windows log confirms FSR 3.1.4 is selected, frame generation is enabled, and the renderer records successful interpolation dispatches and generated-frame present calls on a 60 Hz display. Counters reach 1,440; the full overlay's game-frame samples remain about 30 FPS. The FSR 3 resolve is 1280x720 to 1280x720, so this run does not test upscaling.
+- The log's generated-present counter measures successful Vulkan present calls, not physical scanout or interpolation quality. The maintainer reports that all motion still looks/feels like 30 FPS, unlike Lossless Scaling 2x with the same 30 FPS cap. The 30 FPS source rate means game simulation/input sampling is 30, but that alone does not explain why generated motion is not visibly smooth. Startup also reports that the frame-rate patch table is unavailable and the game remains on its shipping 30 FPS whole-vsync path, despite `FPS_LIMIT=60`.
+- Changed: `docs/roadmap.md` and this entry. No runtime behavior changed.
+- Verification: inspected the attached 1,380-line log's configuration, frame-rate, FSR initialization, dispatch, present, and performance sections. No FSR interpolation errors appear. `git diff --check` passed.
+- Limitation: logs cannot establish whether generated images contain useful motion or are actually scanned out at 60 Hz. The separate missing frame-rate patch-table issue may prevent raising the game's source rate, but does not account for the reported visual difference from Lossless Scaling.
+- Next: investigate whether generated images reach scanout as distinct, evenly paced frames; validate the FSR output and present timing before treating the frame-generation path as working.
+
 ## Make mouse capture optional in the launchers (2026-12-10)
 
 - Added **Capture mouse for the camera** to the Windows and Linux Controls pages. It is off by default; when enabled, the runtime captures the pointer while the game window is active, and Esc/click release and recapture behavior remains available. The runtime setting is restart-required.

@@ -48,11 +48,9 @@ partial class MainForm : Form
     // records the next frame's command buffers on a second thread (the game's Advanced tab changes both, too).
     readonly CheckBox replayAsync = new ChoiceBox { AutoSize = true, ForeColor = Theme.Text, BackColor = Theme.Card,
                                             Text = "Replay command buffers on a second thread (on by default on Windows)" };
-    readonly CheckBox fsr3FrameGen = new ChoiceBox { AutoSize = true, ForeColor = Theme.Text, BackColor = Theme.Card,
-                                            Text = "AMD FSR 3 frame generation (experimental)" };
     readonly ComboBox windowSize = Combo(), renderScale = Combo(), fpsLimit = Combo(), present = Combo(), upscaler = Combo(), overlay = Combo(),
                       population = Combo(), peopleShown = Combo(), peopleDetail = Combo(), pokemonDetail = Combo(), ao = Combo(), indirectLight = Combo(), colour = Combo(), antiAliasing = Combo(), dlssModel = Combo(), frameGen = Combo(),
-                      gpu = Combo(), opMode = Combo(), shadowRes = Combo(), stutter = Combo(), runAhead = Combo(),
+                      fsr3FrameGen = Combo(), gpu = Combo(), opMode = Combo(), shadowRes = Combo(), stutter = Combo(), runAhead = Combo(),
                       performancePreset = Combo(), nvidiaPerformancePreset = Combo();
     readonly Label gpuNote = Theme.Label("", 9.5f, muted: true);
     readonly Dictionary<Control, Label> rowLabels = new();
@@ -155,6 +153,8 @@ partial class MainForm : Form
           ("3", "AMD FSR 3.1.4 (game resolution, experimental)") };
     static readonly (string, string)[] FrameGens =
         { ("0", "Off"), ("2", "2x (RTX 40)"), ("3", "3x (RTX 50)"), ("4", "4x (RTX 50)") };
+    static readonly (string, string)[] Fsr3FrameGens =
+        { ("0", "Off"), ("1", "2x (AMD FSR 3)") };
     static readonly (string, string)[] GpuAuto = { ("", "Automatic (best card)") };
     // The console's own two output modes (runtime/ov_system.c): handheld renders at 1280x720, the console's own
     // lower-resolution mode, a real speed gain confirmed by the maintainer, no reverse engineering needed.
@@ -250,13 +250,13 @@ partial class MainForm : Form
             {
                 Select(antiAliasing, "1", "0");
                 Select(upscaler, "dlss", "fsr");
-                fsr3FrameGen.Checked = false;
+                Select(fsr3FrameGen, "0", "0");
             }
             FgStatus();
         };
-        fsr3FrameGen.CheckedChanged += (_, _) =>
+        fsr3FrameGen.SelectedIndexChanged += (_, _) =>
         {
-            if (!loadingGame && fsr3FrameGen.Checked) Select(frameGen, "0", "0");
+            if (!loadingGame && Value(fsr3FrameGen) != "0") Select(frameGen, "0", "0");
         };
         antiAliasing.SelectedIndexChanged += (_, _) =>
         {
@@ -578,6 +578,7 @@ partial class MainForm : Form
         Fill(antiAliasing, AntiAliasings);
         Fill(dlssModel, DlssModels);
         Fill(frameGen, FrameGens);
+        Fill(fsr3FrameGen, Fsr3FrameGens);
         Fill(overlay, Overlays);
         Fill(population, Populations);
         Fill(peopleShown, PeopleShown);
@@ -662,7 +663,7 @@ partial class MainForm : Form
         fgNote.MaximumSize = new Size(560, 0);
         fgNote.AutoSize = true;
         SettingRow(grid, "", fgNote);
-        SettingRow(grid, "", fsr3FrameGen);
+        SettingRow(grid, "AMD FSR 3 frame generation", fsr3FrameGen);
         fsr3FgNote.MaximumSize = new Size(560, 0);
         fsr3FgNote.AutoSize = true;
         SettingRow(grid, "", fsr3FgNote);
@@ -1539,9 +1540,9 @@ partial class MainForm : Form
         Select(opMode, built ? ini.Get("operation_mode") : null, "docked");
         Select(dlssModel, built ? ini.Get("dlaa_preset") : null, "5");
         Select(frameGen, built && !fsr3On ? ini.Get("framegen") : null, "0");
-        fsr3FrameGen.Checked = built && !dlssFrameGenOn && ini.Get("fsr3_fg") == "1";
+        Select(fsr3FrameGen, built && !dlssFrameGenOn ? ini.Get("fsr3_fg") : null, "0");
         fsr3FgNote.Text = built
-            ? "Experimental AMD frame interpolation. It is separate from DLSS and still needs Windows/Linux gameplay testing; keep it off except when testing."
+            ? "Experimental 2x output (one interpolated frame per game-rendered frame). Separate from DLSS; gameplay still needs testing."
             : "";
         loadingGame = false;
         UpdateRows();
@@ -1725,7 +1726,7 @@ partial class MainForm : Form
             ini.SetDefault("display", "dlss_out", dlssOut, dlssOut != "game");
             ini.SetDefault("display", "dlaa_preset", Value(dlssModel), Value(dlssModel) != "5");
             ini.SetDefault("display", "framegen", Value(frameGen), Value(frameGen) != "0");
-            bool useFsr3FrameGen = fsr3FrameGen.Checked && Value(frameGen) == "0";
+            bool useFsr3FrameGen = Value(fsr3FrameGen) != "0" && Value(frameGen) == "0";
             ini.SetDefault("display", "fsr3_fg", useFsr3FrameGen ? "1" : "0", useFsr3FrameGen);
             ini.SetDefault("display", "sharpness", sharpness.Value.ToString(), (int)sharpness.Value != 80);
             ini.SetDefault("display", "perf_overlay", Value(overlay), Value(overlay) != "off");

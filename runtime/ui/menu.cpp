@@ -936,7 +936,10 @@ static void tab_graphics(float scale) {
         if (cfg_int("TOTK_FRAMEGEN") >= 2 && !cfg_from_env("TOTK_FSR3_FG")) cfg_set("TOTK_FSR3_FG", "0");
         opt_save_soon();
     }
-    if (opt_choice("TOTK_FSR3_FG", UI_MENU_FSR3_FRAMEGEN, on_off, 2, UI_MENU_FSR3_FRAMEGEN_DESC)) {
+    static const char *const fsr3_framegen_values[] = {"0", "1"};
+    const char *fsr3_framegen_names[] = {menu_text(UI_MENU_OFF), menu_text(UI_MENU_FSR3_FRAMEGEN_2X)};
+    if (opt_choice_list("TOTK_FSR3_FG", UI_MENU_FSR3_FRAMEGEN, fsr3_framegen_values, fsr3_framegen_names, 2,
+                        UI_MENU_FSR3_FRAMEGEN_DESC)) {
         if (cfg_bool("TOTK_FSR3_FG") && cfg_int("TOTK_FRAMEGEN") >= 2 && !cfg_from_env("TOTK_FRAMEGEN"))
             cfg_set("TOTK_FRAMEGEN", "0");
         opt_save_soon();

@@ -98,8 +98,8 @@ static const char *const text_en[UI_TEXT_COUNT] = {
         "at the selected output size. Needs an RTX GPU and NVIDIA's nvngx_dlss.dll; has no effect if either is missing.",
     [UI_MENU_FSR2] = "AMD FSR 2", [UI_MENU_FSR2_DESC] = "Temporal upscaling for compatible AMD, NVIDIA and Intel GPUs. "
         "Turn this off to use the game's own image reconstruction or DLAA / DLSS.",
-    [UI_MENU_FSR3] = "AMD FSR 3.1.4", [UI_MENU_FSR3_DESC] = "Experimental Vulkan temporal upscaling. This test build "
-        "does not include frame generation yet; moving-object motion vectors are limited.",
+    [UI_MENU_FSR3] = "AMD FSR 3.1.4", [UI_MENU_FSR3_DESC] = "Experimental Vulkan temporal upscaling; frame generation "
+        "is a separate setting. Moving-object motion vectors are limited.",
     [UI_MENU_DLSS_OUT] = "DLSS output", [UI_MENU_DLSS_OUT_DESC] = "Game resolution uses DLAA; Window size upscales "
         "with DLSS; 4K renders above the window size and costs more GPU time and video memory. Frame generation forces "
         "the window size.",
@@ -114,10 +114,11 @@ static const char *const text_en[UI_TEXT_COUNT] = {
         "Requires supported NVIDIA RTX hardware and Streamline; 3x and 4x require RTX 50-series. Adds latency and "
         "does not increase the game's simulation rate.",
     [UI_MENU_FRAMEGEN_2X] = "2x (DLSS)", [UI_MENU_FRAMEGEN_3X] = "3x (RTX 50)", [UI_MENU_FRAMEGEN_4X] = "4x (RTX 50)",
-    [UI_MENU_FSR3_FRAMEGEN] = "AMD FSR 3 Frame Generation",
-    [UI_MENU_FSR3_FRAMEGEN_DESC] = "Experimental Vulkan frame interpolation for compatible AMD, NVIDIA and Intel GPUs. "
-        "Adds latency and may have visual artifacts. Requires a restart; the runtime falls back to normal presentation "
-        "when frame inputs or interpolation are unavailable. Conflicts with DLSS frame generation and uses VSync.",
+    [UI_MENU_FSR3_FRAMEGEN] = "AMD FSR 3 frame generation", [UI_MENU_FSR3_FRAMEGEN_2X] = "2x (AMD FSR 3)",
+    [UI_MENU_FSR3_FRAMEGEN_DESC] = "Experimental Vulkan interpolation for compatible AMD, NVIDIA and Intel GPUs. "
+        "2x creates one interpolated frame per game-rendered frame. Adds latency and may have visual artifacts. "
+        "Requires a restart; the runtime falls back to normal presentation when frame inputs or interpolation are "
+        "unavailable. Conflicts with DLSS frame generation and uses VSync.",
     [UI_MENU_AO] = "Ambient occlusion", [UI_MENU_AO_DESC] = "Adds contact shadows; higher levels cost more GPU time.",
     [UI_MENU_INDIRECT_LIGHT] = "Indirect lighting", [UI_MENU_INDIRECT_LIGHT_DESC] = "Adds bounced light; higher levels "
         "cost more GPU time.",
@@ -498,8 +499,8 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
         "в выбранном разрешении вывода. Нужны видеокарта RTX и nvngx_dlss.dll от NVIDIA; без них функция не работает.",
     [UI_MENU_FSR2] = "AMD FSR 2", [UI_MENU_FSR2_DESC] = "Временное масштабирование для совместимых видеокарт AMD, "
         "NVIDIA и Intel. Выключите, чтобы использовать обработку изображения игры или DLAA / DLSS.",
-    [UI_MENU_FSR3] = "AMD FSR 3.1.4", [UI_MENU_FSR3_DESC] = "Экспериментальное временное масштабирование Vulkan. "
-        "В этой тестовой сборке генерации кадров пока нет; векторы движения объектов ограничены.",
+    [UI_MENU_FSR3] = "AMD FSR 3.1.4", [UI_MENU_FSR3_DESC] = "Экспериментальное временное масштабирование Vulkan; "
+        "генерация кадров — отдельная настройка. Векторы движения объектов ограничены.",
     [UI_MENU_DLSS_OUT] = "Вывод DLSS", [UI_MENU_DLSS_OUT_DESC] = "Разрешение игры использует DLAA; размер окна — "
         "DLSS; 4K рисует изображение выше размера окна и требует больше времени GPU и видеопамяти. Генерация кадров "
         "всегда использует размер окна.",
@@ -511,10 +512,11 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_FRAMEGEN] = "Генерация кадров DLSS", [UI_MENU_FRAMEGEN_DESC] = "Создаёт дополнительные отображаемые кадры. "
         "Нужны совместимая NVIDIA RTX и Streamline; для 3x и 4x нужна RTX 50. Добавляет задержку и не ускоряет симуляцию игры.",
     [UI_MENU_FRAMEGEN_2X] = "2x (DLSS)", [UI_MENU_FRAMEGEN_3X] = "3x (RTX 50)", [UI_MENU_FRAMEGEN_4X] = "4x (RTX 50)",
-    [UI_MENU_FSR3_FRAMEGEN] = "Генерация кадров AMD FSR 3",
-    [UI_MENU_FSR3_FRAMEGEN_DESC] = "Экспериментальная интерполяция кадров Vulkan для совместимых видеокарт AMD, NVIDIA "
-        "и Intel. Добавляет задержку и может давать артефакты. Требуется перезапуск; при отсутствии входных данных "
-        "или интерполяции используется обычный вывод. Несовместима с DLSS Frame Generation и включает VSync.",
+    [UI_MENU_FSR3_FRAMEGEN] = "Генерация кадров AMD FSR 3", [UI_MENU_FSR3_FRAMEGEN_2X] = "2x (AMD FSR 3)",
+    [UI_MENU_FSR3_FRAMEGEN_DESC] = "Экспериментальная интерполяция Vulkan для совместимых видеокарт AMD, NVIDIA и "
+        "Intel. Режим 2x создаёт один интерполированный кадр на каждый кадр игры. Добавляет задержку и может давать "
+        "артефакты. Требуется перезапуск; при отсутствии входных данных или интерполяции используется обычный вывод. "
+        "Несовместима с DLSS Frame Generation и включает VSync.",
     [UI_MENU_AO] = "Затенение контакта", [UI_MENU_AO_DESC] = "Добавляет контактные тени; высокие уровни сильнее нагружают GPU.",
     [UI_MENU_INDIRECT_LIGHT] = "Отражённый свет", [UI_MENU_INDIRECT_LIGHT_DESC] = "Добавляет отражённый свет; высокие "
         "уровни сильнее нагружают GPU.",
