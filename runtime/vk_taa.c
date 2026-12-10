@@ -324,7 +324,7 @@ static int ensure_images(VkCtx *c, uint32_t w, uint32_t h, uint32_t ow, uint32_t
                                     VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM,
                                     VK_FORMAT_R8G8B8A8_UNORM};
     for (int i = 0; i < 7; i++) {
-        int big = i == 2 || i == 4 || i == 5;
+        int big = i == 2 || i == 4 || i == 5 || i == 6;
         VkImageCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D,
                                 .format = fmt[i], .extent = {big ? ow : w, big ? oh : h, 1}, .mipLevels = 1, .arrayLayers = 1,
                                 .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,

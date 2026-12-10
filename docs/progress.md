@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Fix FSR 3 frame-generation output size (2026-12-10)
+
+- The supplied Windows logs show `FSR3_FG=1` and `FPS_LIMIT=30`, but only FSR 3 upscaler resolves; they contain no frame-interpolation dispatch or generated-image presentation messages. Their `window` output still resolves at 1280x720 while the swapchain is 1886x1061, so these logs are from a build that does not include the current frame-generation output sizing. The performance sample counts rendered game frames, not generated display frames, so its 30 FPS alone cannot verify the final presentation rate.
+- The current frame-generation output image was allocated at render size rather than display size. It now follows the display dimensions, matching FSR 3's interpolation output.
+- Changed: `runtime/vk_taa.c` and this entry.
+- Verification: `git diff --check` passed. `python tools/check_compile.py` could not run because Clang is not installed/on PATH. No Windows gameplay run is available here; the supplied logs do not verify the current presentation path.
+- Next: rebuild the current runtime, test with `FSR3_FG=1` and a 30 FPS game limit, and confirm the new `[fsr3-fg]` dispatch and generated-image presentation counters; measure display cadence separately from the game's FPS counter.
+
 ## Wire FSR 3 frame generation into F1 menu (2026-12-10)
 
 - Added the restart-required `TOTK_FSR3_FG` graphics option to the in-game F1 menu only; neither launcher is changed. The renderer captures temporal scene inputs, records FSR 3.1.4 interpolation, and presents the generated image before the original image on a FIFO swapchain. Generation is skipped when composition, full-frame inputs, or interpolation are unavailable; DLSS frame generation takes precedence. Captures and flight thumbnails remain tied to the original frame. Added low-rate logs for successful interpolation dispatches and generated-image presentation submissions to diagnose runtime tests.
