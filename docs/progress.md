@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Show frame-generated output FPS in the simple overlay (2026-12-10)
+
+- The simple FPS overlay was sampling one callback per game-rendered frame, so it continued to show 30 FPS when frame generation presented additional frames. It now uses the DLSS/FSR frame-generation output-rate measurement when available, falling back to the game-frame rate when generation is inactive or unavailable. The full overlay already reports generated-output FPS separately.
+- Changed: `runtime/ui/menu.cpp` and this entry. No frame pacing, interpolation, or input-sampling behavior changed.
+- Verification: `python tools/check_compile.py` passed (135 files, 0 failures) with the installed UCRT Clang; `git diff --check` passed. No game session is available here to verify 60 FPS output on a 60 Hz display.
+- Limitation: frame generation increases displayed cadence, not game simulation or input-sampling rate; latency tied to the 30 FPS rendered frames remains.
+- Next: rebuild and verify that the simple overlay shows about 60 FPS with a 30 FPS cap and frame generation enabled; confirm the generated-present counter increases.
+
 ## Remove duplicate launcher page labels (2026-12-10)
 
 - Removed the repeated small coloured page name above each Windows/Linux menu title and removed the `Launcher / Page` breadcrumb row. The large page title, subtitle, and edition badge remain.

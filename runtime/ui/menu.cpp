@@ -1669,9 +1669,9 @@ static void layout_menu(uint32_t w, uint32_t h, float scale) {
 static int g_save_pending;   // a changed setting still waits for its write to totk.ini (opt_save_tick)
 
 // ---- the performance overlay (TOTK_PERF_OVERLAY), in the top right corner. "fps": the frame rate over the presents of
-// the last half second. "full": a panel of perfmon.c's numbers, in the style of SavageWindRecomp's perf_overlay_draw
-// (menu.mm): the machine's load and temperatures, the frame rate and frame times with a graph, the render thread's waits.
-// Off, it costs a cfg_version load per present.
+// the last half second, or the generated output rate while frame generation is active. "full": a panel of perfmon.c's
+// numbers, in the style of SavageWindRecomp's perf_overlay_draw (menu.mm): the machine's load and temperatures, the
+// frame rate and frame times with a graph, the render thread's waits. Off, it costs a cfg_version load per present.
 static unsigned g_perf_ver = ~0u;
 static int g_perf_mode;                  // 0 off, 1 fps, 2 full
 static std::atomic<int> g_perf_save;     // F10 changed the mode: totk.ini is written on the present thread
@@ -1725,6 +1725,15 @@ static void perf_tick(uint64_t now, const MenuTarget *t) {
         g_perf_mode = m;
     }
     if (g_perf_mode != 1) return;
+    float shown = slfg_shown_fps();
+    if (shown <= 0) shown = vk_present_fsr3_shown_fps();
+    if (shown > 0) {
+        snprintf(g_perf_text, sizeof g_perf_text, menu_text(UI_PERF_LINE_FPS), shown);
+        g_perf_last_ns = now;
+        g_perf_win_ns = g_perf_max_ns = 0;
+        g_perf_frames = 0;
+        return;
+    }
     uint64_t d = now - g_perf_last_ns;
     if (!g_perf_last_ns || d > 2000000000ull) {   // first frame, or a stall the window should not average in
         g_perf_win_ns = g_perf_max_ns = 0;
