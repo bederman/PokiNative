@@ -184,7 +184,7 @@ Translate the game code to C and compile it. **This takes 10–40 minutes**, and
 
 Expected output: a report containing `Compiled: 404 of 404 files (0 errors)` or similar, with 0 errors.
 
-Build `karpur.exe` (about 5 minutes):
+Build `karpur.exe` (up to 10 minutes):
 
 ```
 .venv\Scripts\python tools\build_game.py

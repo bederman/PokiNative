@@ -82,7 +82,7 @@ class Builder
         ["fps"] = ("Preparing the 60 FPS patches", 1),
         ["icon"] = ("Taking the game icon", 1),
         ["lift"] = ("Translating the game code (10-40 minutes)", 55),
-        ["build"] = ("Building karpur.exe (about 5 minutes)", 14),
+        ["build"] = ("Building karpur.exe (up to 10 minutes)", 14),
         ["selftest"] = ("Self-test", 1),
         ["shaders"] = ("Preparing all shaders (about 5 minutes)", 6),
         ["cleanup"] = ("Cleaning up", 1),

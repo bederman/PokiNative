@@ -173,7 +173,7 @@ static class Install
         ["fps"] = ("Preparing the 60 FPS patches", 1),
         ["icon"] = ("Taking the game icon", 1),
         ["lift"] = ("Translating the game code", 55),
-        ["build"] = ("Building karpur", 14),
+        ["build"] = ("Building karpur (up to 10 minutes)", 14),
         ["selftest"] = ("Running the game self-test", 1),
         ["shaders"] = ("Preparing shaders", 6),
         ["cleanup"] = ("Cleaning up", 1),

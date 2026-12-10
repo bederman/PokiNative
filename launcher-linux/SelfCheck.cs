@@ -111,6 +111,8 @@ static class SelfCheck
                 "Linux settings reuse normalized choices without duplicate formatted values");
             Check(MainWindow.FormatElapsed(new TimeSpan(27, 4, 5)) == "27:04:05",
                 "Linux build elapsed time formats runs longer than a day");
+            Check(MainWindow.FormatElapsed(TimeSpan.Zero) == "00:00:00",
+                "Linux build elapsed time starts with zero hours");
             string nupRoot = Path.Combine(root, "nup tools");
             Directory.CreateDirectory(nupRoot);
             string baseFile = Path.Combine(nupRoot, "base file.xci");

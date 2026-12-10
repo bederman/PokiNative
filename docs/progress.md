@@ -2,6 +2,22 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Remove duplicate launcher page labels (2026-12-10)
+
+- Removed the repeated small coloured page name above each Windows/Linux menu title and removed the `Launcher / Page` breadcrumb row. The large page title, subtitle, and edition badge remain.
+- Changed: `launcher/MainForm.cs`, `launcher-linux/MainWindow.cs`, and this entry. No navigation or page behavior changed.
+- Verification: both launcher projects rebuilt with 0 warnings and 0 errors; the Linux self-check passed all 55 checks, including elapsed-time formatting and navigation.
+- Limitation: no visual UI screenshot is available here to confirm spacing after the removed labels.
+- Next: rebuild and inspect each menu header at normal and controller-navigation sizes.
+
+## Update the native build estimate (2026-12-10)
+
+- Updated the Windows and Linux launcher build-step labels to say “up to 10 minutes” instead of relying on the older five-minute estimate. The Windows setup guide and its documentation copy now use the same estimate. Both launcher elapsed timers now explicitly format zero as `00:00:00`, with no leading colon.
+- Changed: `launcher/Builder.cs`, `launcher/MainForm.cs`, `launcher-linux/Services.cs`, `launcher-linux/MainWindow.cs`, `launcher-linux/SelfCheck.cs`, `docs/setup-windows.en.md`, `docs/docs/setup-windows.en.md`, and this entry. No build behavior or generated game code changed.
+- Verification: targeted text review, `git diff --check`, and both launcher builds passed. The Windows and Linux launcher projects each built with 0 warnings and 0 errors; the Linux self-check passed all 55 checks, including zero elapsed time.
+- Limitation: this is an estimate for the native build stage only; actual duration depends on the PC and cached build state.
+- Next: rebuild the launchers and confirm the updated label and zero timer in Windows and Linux.
+
 ## Keep FSR 3 frame-generation input in sRGB (2026-12-10)
 
 - The FSR 3 optical-flow and frame-interpolation effects were told their input used the sRGB transfer function but were given `T.img[5]`, which the compositor decodes to linear values by default. They now receive the untouched temporal resolve in `T.img[2]`; DLSS Frame Generation continues to use its existing converted HUD-less image.

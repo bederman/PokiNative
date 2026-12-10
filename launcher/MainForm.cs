@@ -104,9 +104,6 @@ partial class MainForm : Form
     readonly Surface content = new() { Dock = DockStyle.Fill, BackColor = Theme.Back };
     readonly Surface pageHost = new() { Dock = DockStyle.Fill, BackColor = Theme.Back };
     readonly Surface pageHeader = new() { Dock = DockStyle.Top, Height = 58, BackColor = Theme.Back };
-    readonly Label pageCrumb = Theme.Label("Launcher", 9.5f, style: FontStyle.Bold);
-    readonly Label pageSeparator = Theme.Label("/", 9f, muted: true);
-    readonly Label pageName = Theme.Label("", 9f, muted: true);
     readonly BadgeLabel pageEdition = new() { Font = new Font("Segoe UI Semibold", 8.5f), ForeColor = Theme.Muted };
     readonly Dictionary<string, (NavButton Nav, Control Page)> pages = new();
     string currentPage = "";
@@ -215,9 +212,6 @@ partial class MainForm : Form
         pageEdition.Size = new Size(142, 30);
         pageEdition.TextAlign = ContentAlignment.MiddleCenter;
         pageEdition.BackColor = Color.Transparent;
-        pageHeader.Controls.Add(pageCrumb);
-        pageHeader.Controls.Add(pageSeparator);
-        pageHeader.Controls.Add(pageName);
         pageHeader.Controls.Add(pageEdition);
         pageHeader.Resize += (_, _) => LayoutPageHeader();
         content.Controls.Add(pageHost);
@@ -404,12 +398,6 @@ partial class MainForm : Form
     void LayoutPageHeader()
     {
         int inset = PageInset(pageHost.ClientSize.Width);
-        pageCrumb.Location = new Point(inset, 18);
-        pageCrumb.Height = 22;
-        pageSeparator.Location = new Point(pageCrumb.Right + 7, 18);
-        pageSeparator.Height = 22;
-        pageName.Location = new Point(pageSeparator.Right + 7, 18);
-        pageName.Height = 22;
         pageEdition.Text = Theme.Current.Name switch
         {
             "scarlet" => "Scarlet edition  ⌄",
@@ -425,7 +413,6 @@ partial class MainForm : Form
         if (currentPage == name) { PadMarkSidebar(); return; } // entering with A keeps unsaved edits and scroll position
         currentPage = name;
         using var paint = new PagePaint(pageHost);
-        pageName.Text = name;
         LayoutPageHeader();
         // Hide the old page before revealing the new one. Home used to paint while Setup still covered it.
         foreach (var (_, (_, page)) in pages) page.Visible = false;
@@ -469,14 +456,10 @@ partial class MainForm : Form
     static Control Header(string title, string subtitle)
     {
         var p = new Surface { Dock = DockStyle.Top, Height = 108, BackColor = Theme.Back };
-        var kicker = Theme.Label(title.ToUpperInvariant(), 9f, style: FontStyle.Bold);
-        kicker.ForeColor = Theme.Accent2;
-        kicker.Location = new Point(2, 2);
         var t = Theme.Label(title, 27f, style: FontStyle.Bold);
-        t.Location = new Point(0, 22);
+        t.Location = new Point(0, 2);
         var s = Theme.Label(subtitle, 10f, muted: true);
         s.Location = new Point(3, 68);
-        p.Controls.Add(kicker);
         p.Controls.Add(t);
         p.Controls.Add(s);
         return p;
@@ -1391,8 +1374,13 @@ partial class MainForm : Form
         }
     }
 
-    internal static string FormatElapsed(TimeSpan elapsed) =>
-        $"{(long)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
+    internal static string FormatElapsed(TimeSpan elapsed)
+    {
+        var hours = ((long)elapsed.TotalHours).ToString("00");
+        var minutes = elapsed.Minutes.ToString("00");
+        var seconds = elapsed.Seconds.ToString("00");
+        return hours + ":" + minutes + ":" + seconds;
+    }
 
     async Task Cleanup()
     {

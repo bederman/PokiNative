@@ -331,7 +331,7 @@ sealed class MainWindow : Window
     {
         var titleText = Text(title, 34);
         titleText.FontWeight = FontWeight.Bold;
-        var body = Stack(Text(eyebrow.ToUpperInvariant(), 10, AccentBright), titleText);
+        var body = Stack(titleText);
         body.Spacing = 8;
         foreach (Control control in children) body.Children.Add(control);
         padCursorTarget = null;
@@ -350,14 +350,6 @@ sealed class MainWindow : Window
             ColumnDefinitions = new ColumnDefinitions("*,Auto"),
             MinHeight = 68, Margin = new Thickness(0, 0, 0, 2),
         };
-        var crumb = new StackPanel
-        {
-            Orientation = Orientation.Horizontal, Spacing = 7, VerticalAlignment = VerticalAlignment.Center,
-        };
-        crumb.Children.Add(Text("Launcher", 14, "#F5F2FF"));
-        crumb.Children.Add(Text("/", 9, "#8C859B"));
-        crumb.Children.Add(Text(pageName, 14, "#8C859B"));
-        header.Children.Add(crumb);
         var badge = new Border
         {
             Background = CardSurface, BorderBrush = Brush.Parse(Scarlet() ? "#1AFFB8AB" : "#17E0D6FF"),
@@ -1227,8 +1219,13 @@ sealed class MainWindow : Window
     static string NormalizeOptionValue(string value) =>
         string.Concat(value.Where(c => !char.IsWhiteSpace(c))).Replace('×', 'x').ToLowerInvariant();
 
-    internal static string FormatElapsed(TimeSpan elapsed) =>
-        $"{(long)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
+    internal static string FormatElapsed(TimeSpan elapsed)
+    {
+        var hours = ((long)elapsed.TotalHours).ToString("00");
+        var minutes = elapsed.Minutes.ToString("00");
+        var seconds = elapsed.Seconds.ToString("00");
+        return hours + ":" + minutes + ":" + seconds;
+    }
 
     void Settings()
     {
