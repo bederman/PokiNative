@@ -11,7 +11,10 @@
       "formats": [
         { "type": "file", "extensions": ["xci", "nsp"], "requires": ["keys"] },
         { "type": "file", "extensions": ["nup"] }
-      ]
+      ],
+      "check": {
+        "ids": ["0100A3D008C5C000", "01008F6008C5E000"]
+      }
     },
     {
       "id": "update",

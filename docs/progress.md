@@ -2,6 +2,23 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Diagnose FSR 3 frame-generation artifacts (2026-12-10)
+
+- The supplied Windows logs confirm frame interpolation is dispatching and generated images are presented: the 30 FPS run reports 1,560 successful dispatches and 1,560 generated presents. The `perfmon` FPS remains the game's frame rate, not the generated display rate.
+- Both runs report that no frame-rate patch table is available and the game uses its shipping 30 FPS whole-vsync steps. Frame generation inserts images between game frames; it does not run game simulation or sample input on those generated frames, so it cannot make 30 FPS input latency feel like 60 FPS.
+- The current interpolation inputs use camera-only motion vectors reconstructed from depth, not per-object motion vectors, and set the SDK optical-flow scale to zero. Moving objects therefore lack reliable motion data and can ghost badly.
+- Changed: this progress entry only. No runtime or generated game code changed. Verification: inspected both supplied logs and the frame-generation input path; no gameplay or visual test was possible here.
+- Limitation: this is an input-quality limitation, not a dispatch failure. Fixing it requires usable per-object motion vectors or an integrated optical-flow path, followed by gameplay validation.
+- Next: keep FSR 3 frame generation off for normal play; evaluate an optical-flow/per-object-motion implementation before recommending it again.
+
+## Add RecompLauncher copy identification (2026-12-10)
+
+- Added Switch title-ID checks for Scarlet and Violet to the `game` input in `recomplauncher.json`. RecompLauncher can identify either supported edition and mark the copy as verified; this checks the game identity, not the integrity of the dump or its exact update version.
+- No mod loader was declared: RecompLauncher’s manifest integrations require NRM, OTR, or HMM, while PokiNative currently builds its own enabled-mod replacement list from loose RomFS mods. Declaring one of those loaders before compatibility exists would misrepresent support.
+- Verification: Python parsed `recomplauncher.json` and checked both IDs against the schema's `ids` pattern; `git diff --check` needs `core.whitespace=cr-at-eol` for this CRLF manifest. The RecompLauncher Developer-tab check remains pending.
+- Limitation: the Mods integration still needs a compatible loader or a bridge from RecompLauncher-installed mods to PokiNative’s mod list. No known-good Switch dump CRC is available here for a `dumps` entry.
+- Next: validate the manifest, then select and implement a mod integration that matches PokiNative’s runtime.
+
 ## Add AMD FSR 3 frame generation to launcher settings (2026-12-10)
 
 - Windows Settings now labels the existing NVIDIA selector **DLSS frame generation**, identifies its 2× mode as **RTX 40**, and adds an independent experimental AMD FSR 3 frame-generation toggle. Selecting either generator disables the other; the FSR 3 setting saves as `fsr3_fg`.
