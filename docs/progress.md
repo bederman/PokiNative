@@ -2,6 +2,22 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Keep FSR 3 frame-generation input in sRGB (2026-12-10)
+
+- The FSR 3 optical-flow and frame-interpolation effects were told their input used the sRGB transfer function but were given `T.img[5]`, which the compositor decodes to linear values by default. They now receive the untouched temporal resolve in `T.img[2]`; DLSS Frame Generation continues to use its existing converted HUD-less image.
+- Changed: `runtime/vk_taa.c` and this entry. No generated game code changed.
+- Verification: pending targeted compile and content checks.
+- Limitation: the logs show successful FSR 3 dispatches and optical-flow jobs, but no visual capture is available here to measure the ghosting change.
+- Next: rebuild and compare the same moving-object scene with FSR 3 frame generation on and off.
+
+## Rename the NVIDIA F1 frame-generation option (2026-12-10)
+
+- Renamed the first frame-generation choice in the in-game F1 menu to "DLSS frame generation" in English and "Генерация кадров DLSS" in Russian, distinguishing it from the adjacent AMD FSR 3 frame-generation option.
+- Changed: `runtime/ui_text.c` and this entry. No setting, backend, or generated game code changed.
+- Verification: `git diff --check` passed; the catalog entry was confirmed in both supported text arrays. No gameplay UI run was available in this environment.
+- Limitation: no visual F1-menu check was available on this host.
+- Next: rebuild and open the F1 menu to confirm the English and Russian labels display as intended.
+
 ## Integrate optical flow for FSR 3 frame generation (2026-12-10)
 
 - Added AMD FSR 3.1.4's optical-flow effect to the frame-generation command path. It analyzes the HUD-less display-resolution image each game frame, then supplies its motion vectors and scene-change data to frame interpolation alongside the existing depth-derived camera vectors.

@@ -52,8 +52,8 @@ static struct {
     VkDescriptorSetLayout cdsl;          // the composite at the present
     VkPipelineLayout clayout;
     VkPipeline compose_pipe;
-    // at w x h: 0 the picture (RGBA8), 1 motion vectors (RG16F), 3 base: the DLSS picture scaled to the game's size;
-    // at ow x oh: 2 DLSS's output, 4 the composite, 5 DLSS's picture converted, without the HUD (RGBA8: frame generation)
+    // at w x h: 0 the picture (RGBA8), 1 motion vectors (RG16F), 3 base: the temporal picture scaled to the game's size;
+    // at ow x oh: 2 the temporal resolve, 4 the composite, 5 converted HUD-less copy for DLSS FG, 6 FSR3 FG output
     VkImage img[7];
     VmaAllocation alloc[7];
     VkImageView view[7];
@@ -599,7 +599,7 @@ void vk_taa_after_draw(VkExec *ex, uint32_t fs) {
         float near_z = fabsf(T.proj[14] / (fabsf(p32) > 1e-5f ? p32 : 1.0f));
         float scale_y = fabsf(T.proj[5]);
         T.fsr3_fg.color = VK_NULL_HANDLE;
-        T.fsr3_fg.hudless = T.img[5];
+        T.fsr3_fg.hudless = T.img[2];
         T.fsr3_fg.out = T.img[6];
         T.fsr3_fg.depth = T.depth_image, T.fsr3_fg.mv = T.img[1];
         T.fsr3_fg.color_format = VK_FORMAT_R8G8B8A8_UNORM;

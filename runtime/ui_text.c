@@ -110,7 +110,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_DLAA_PRESET] = "DLSS model", [UI_MENU_DLAA_PRESET_DESC] = "CNN is steadier; Transformer is sharper but "
         "can smear motion. Takes effect after a restart.",
     [UI_MENU_DLSS_CNN] = "CNN (steady)", [UI_MENU_DLSS_TRANSFORMER] = "Transformer (sharper)",
-    [UI_MENU_FRAMEGEN] = "Frame generation", [UI_MENU_FRAMEGEN_DESC] = "Creates additional displayed frames. "
+    [UI_MENU_FRAMEGEN] = "DLSS frame generation", [UI_MENU_FRAMEGEN_DESC] = "Creates additional displayed frames. "
         "Requires supported NVIDIA RTX hardware and Streamline; 3x and 4x require RTX 50-series. Adds latency and "
         "does not increase the game's simulation rate.",
     [UI_MENU_FRAMEGEN_2X] = "2x (DLSS)", [UI_MENU_FRAMEGEN_3X] = "3x (RTX 50)", [UI_MENU_FRAMEGEN_4X] = "4x (RTX 50)",
@@ -508,7 +508,7 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_DLAA_PRESET] = "Модель DLSS", [UI_MENU_DLAA_PRESET_DESC] = "CNN стабильнее; Transformer резче, но может "
         "размазывать движение. Действует после перезапуска.",
     [UI_MENU_DLSS_CNN] = "CNN (стабильная)", [UI_MENU_DLSS_TRANSFORMER] = "Transformer (резче)",
-    [UI_MENU_FRAMEGEN] = "Генерация кадров", [UI_MENU_FRAMEGEN_DESC] = "Создаёт дополнительные отображаемые кадры. "
+    [UI_MENU_FRAMEGEN] = "Генерация кадров DLSS", [UI_MENU_FRAMEGEN_DESC] = "Создаёт дополнительные отображаемые кадры. "
         "Нужны совместимая NVIDIA RTX и Streamline; для 3x и 4x нужна RTX 50. Добавляет задержку и не ускоряет симуляцию игры.",
     [UI_MENU_FRAMEGEN_2X] = "2x (DLSS)", [UI_MENU_FRAMEGEN_3X] = "3x (RTX 50)", [UI_MENU_FRAMEGEN_4X] = "4x (RTX 50)",
     [UI_MENU_FSR3_FRAMEGEN] = "Генерация кадров AMD FSR 3",
