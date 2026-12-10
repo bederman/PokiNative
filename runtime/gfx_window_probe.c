@@ -170,7 +170,7 @@ int probe_window(void) {
     wsys_probe_focus(0);
     wsys_probe_focus(1);
     int back = input_cursor_released();
-    if (menu_is_open()) menu_toggle();   // Esc opened the menu: the presents below compare the bare game image
+    if (menu_is_open()) menu_toggle();   // close the menu before presents compare the bare game image
     if (!esc || click || client || !caption || back) {
         printf("probe-window: released esc=%d click=%d client=%d caption=%d reactivated=%d\n", esc, click, client, caption, back);
         return fail("cursor release");

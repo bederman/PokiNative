@@ -18,7 +18,7 @@ Every milestone has a clear goal that can be checked. A milestone counts as done
 |---|---|---|
 | ✅ | 60 FPS (90 / 120 / 144 experimental) | Done |
 | ✅ | KarPur Launcher (build, repair, update, settings, controls, feedback) | Done, 0.2.0 released |
-| ✅ | Settings and controls in the game (F1 / Esc) | Done, with a Quit game button (#25) and the performance overlay choice |
+| ✅ | Settings and controls in the game (F1) | Done, with Esc closing the menu, a Quit game button (#25) and the performance overlay choice |
 | ✅ | More wild Pokémon (four levels) | Done |
 | ✅ | NVIDIA DLAA, DLSS, DLSS Frame Generation | Done |
 | ✅ | All shaders prepared during the build | Done (about 36,000; crash-safe against driver faults) |

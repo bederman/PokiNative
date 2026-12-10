@@ -1,8 +1,8 @@
 // Win32 adapter of the in-game menu: window messages to menu events (menu.h). The only Win32 code of the menu; the SDL3
 // window has its own (ui/menu_sdl.cpp). Window thread.
 //
-// F1 opens and closes the menu, Esc opens it (with the menu open, Esc goes to the menu, which closes). Esc also releases
-// the cursor (input_window_msg runs first; closing the menu gives the capture back). While the menu is open, its keys,
+// F1 opens and closes the menu. Esc closes the menu and releases the cursor (input_window_msg runs first). While the menu
+// is open, its keys,
 // the mouse and focus changes go to it; the game polls the keyboard on its own (input_win.c) and gets nothing while the
 // menu is open (input_menu).
 #include <windows.h>
@@ -46,8 +46,8 @@ extern "C" int menu_window_msg(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT *res)
     case WM_KEYDOWN:
     case WM_SYSKEYDOWN:
         // bit 30: auto-repeat
-        // Esc with the menu open (opened by F1 too) is not a toggle here: it goes to the menu, which closes itself
-        if (!(l & (1 << 30)) && (w == VK_F1 || (w == VK_ESCAPE && !menu_is_open()))) {
+        // F1 is the only keyboard shortcut that opens or closes the menu; Esc closes it through ImGui.
+        if (!(l & (1 << 30)) && w == VK_F1) {
             menu_toggle();
             *res = 0;
             return 1;

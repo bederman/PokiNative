@@ -3,7 +3,7 @@
 // present path (gfx_present.c). The UI core calls no window system: events come in through menu_event_*, the drawing
 // happens in the present path's command buffer.
 //
-// F1 or Esc on the keyboard and Minus and Plus held together (consumed in poll_merged, input_menu_gate in input.h) open it;
+// F1 on the keyboard and Minus and Plus held together (consumed in poll_merged, input_menu_gate in input.h) open it;
 // F1, Esc, B or "Continue" close it. While it is open the game gets no input (input_menu, input.h) and keeps running; the
 // cursor is released from the mouse camera. Tabs Graphics, Settings, Controls, Advanced, Developer and Logs (L / R or
 // Q / E switch them) hold option rows (ui/option_rows.h) over the cfg settings; the bottom row has "Continue" and
@@ -27,7 +27,7 @@ extern "C" {
 
 // ---- state, any thread
 int menu_is_open(void);
-void menu_toggle(void);                   // F1 / Esc on the keyboard, Minus+Plus on the pad
+void menu_toggle(void);                   // F1 on the keyboard, Minus+Plus on the pad
 void menu_lock(void);                     // menu_toggle opens only Controls after the game's PC settings page is ready;
                                           // TOTK_MENU_LOCK=0 keeps the full menu (default). Esc still releases the cursor.
 void menu_open_controls(void);            // opens the Controls page, locked or not: the PC settings page's "Controls"

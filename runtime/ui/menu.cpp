@@ -84,7 +84,7 @@ static std::atomic<int> g_open;     // the menu is open
 static std::atomic<int> g_reset;    // opened or closed since the last laid-out frame: drop stale input
 
 // g_open, the input block and the log line change together under open_lock, so they cannot disagree when the window thread
-// (F1, Esc), the polling thread (combo) and the present path (Continue, B) race.
+// (F1), the polling thread (combo) and the present path (Continue, B) race.
 static PlatMutex open_lock = PLAT_MUTEX_INIT;
 
 // want 0 or 1 sets the state; -1 flips it. Returns the new state.
@@ -109,7 +109,7 @@ static std::atomic<int> g_locked;
 extern "C" void menu_lock(void) { g_locked.store(1); }
 extern "C" int rt_knob(const char *name, const char *def);
 extern "C" void menu_open_controls(void);
-// F1 / Esc opens the full settings menu; TOTK_MENU_LOCK=1 limits it to Controls for compatibility.
+// F1 opens the full settings menu; TOTK_MENU_LOCK=1 limits it to Controls for compatibility.
 extern "C" void menu_toggle(void) {
     if (g_failed_flag() || menu_text_entry_active()) return;
     static int lock = -1;

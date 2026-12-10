@@ -2,8 +2,8 @@
 // ui/menu_win.cpp does for Win32.
 // Window thread (gfx_window_sdl.c's event loop, after input_sdl_event).
 //
-// F1 opens and closes the menu, Esc opens it (with the menu open, Esc goes to the menu, which closes). Esc also releases
-// the cursor (input_sdl.c sees the event first; closing the menu gives the capture back). While the menu or text-entry
+// F1 opens and closes the menu. Esc closes the menu and releases the cursor (input_sdl.c sees the event first). While the
+// menu or text-entry
 // modal is open, keys, text, mouse and focus changes go to ImGui; the game reads nothing while input_block is active.
 // Mouse positions come in window units and go to the menu in pixels.
 #include <SDL3/SDL.h>
@@ -44,10 +44,9 @@ extern "C" void menu_sdl_event(const SDL_Event *e) {
     float d = (float)gfx_window_sdl_density();
     switch (e->type) {
     case SDL_EVENT_KEY_DOWN:
-        // Esc with the menu open (opened by F1 too) is not a toggle here: it goes to the menu, which closes itself
-        if (!menu_text_entry_active() && !e->key.repeat && ((e->key.scancode == SDL_SCANCODE_F1 &&
-                                (!input_deck_mode() || !input_deck_paddle_available())) ||
-                               (e->key.scancode == SDL_SCANCODE_ESCAPE && !input_deck_mode() && !menu_is_open()))) {
+        // F1 is the only keyboard shortcut that opens or closes the menu; Esc closes it through ImGui.
+        if (!menu_text_entry_active() && !e->key.repeat && e->key.scancode == SDL_SCANCODE_F1 &&
+            (!input_deck_mode() || !input_deck_paddle_available())) {
             menu_toggle();
             return;
         }

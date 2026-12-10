@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Stop Escape from opening the F1 menu (2026-12-10)
+
+- Removed Escape as an opening hotkey in both the Windows and Linux/SDL in-game menu adapters. Escape still releases mouse capture and closes the menu when it is already open; F1 remains the keyboard shortcut to open and close the menu, with the existing gamepad combination unchanged.
+- Changed: `runtime/ui/menu_win.cpp`, `runtime/ui/menu_sdl.cpp`, `runtime/ui/menu.h`, `runtime/ui/menu.cpp`, `runtime/input_win.h`, `runtime/input_win.c`, `runtime/input_sdl.c`, `runtime/gfx_window_probe.c`, `runtime/data_patch.c`, `docs/launcher.md`, `docs/roadmap.md`, and this entry. No generated game code changed.
+- Verification: `git diff --check` passed. The targeted source checks confirm neither Windows nor SDL adapter can open the menu on Escape; no gameplay session is available here to verify the live window behavior.
+- Limitation: the runtime has not been rebuilt or exercised in-game on this host.
+- Next: rebuild and confirm that Escape with the menu closed only releases mouse capture and does not open it, while F1 and Escape still close an open menu as expected.
+
 ## Show FSR 3 frame generation as 2x (2026-12-10)
 
 - Replaced the FSR 3 frame-generation on/off checkbox with an explicit **Off / 2x** selector in the F1 settings menu and both launchers. The 2x description clarifies that one interpolated frame is generated per game-rendered frame. Existing `fsr3_fg=1` settings still select 2x; the runtime interpolation behavior is unchanged.
