@@ -154,7 +154,7 @@ def main():
         byte_array_include(RUNTIME / 'lua' / 'menu_mod.lua', 'menu_mod.inc', inc)
         byte_array_include(RUNTIME / 'ui' / 'fonts' / 'Roboto-Medium.ttf', 'roboto_ttf.inc', inc)
         flags = ['clang', '-fsyntax-only', '-Wall', '-fno-strict-aliasing',
-                 '-DFFX_FSR3UPSCALER', '-DFFX_FI', '-DFFX_GCC',
+                 '-DFFX_FSR3UPSCALER', '-DFFX_FI', '-DFFX_OF', '-DFFX_GCC',
                  '-I', str(RUNTIME), '-I', str(RUNTIME / 'third_party' / 'imgui'),
                  '-I', str(inc)]
         for p in ('include', 'src/shared', 'src/backends/shared', 'src/backends/shared/blob_accessors',

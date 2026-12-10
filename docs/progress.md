@@ -2,14 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
-## Diagnose FSR 3 frame-generation artifacts (2026-12-10)
+## Integrate optical flow for FSR 3 frame generation (2026-12-10)
 
-- The supplied Windows logs confirm frame interpolation is dispatching and generated images are presented: the 30 FPS run reports 1,560 successful dispatches and 1,560 generated presents. The `perfmon` FPS remains the game's frame rate, not the generated display rate.
-- Both runs report that no frame-rate patch table is available and the game uses its shipping 30 FPS whole-vsync steps. Frame generation inserts images between game frames; it does not run game simulation or sample input on those generated frames, so it cannot make 30 FPS input latency feel like 60 FPS.
-- The current interpolation inputs use camera-only motion vectors reconstructed from depth, not per-object motion vectors, and set the SDK optical-flow scale to zero. Moving objects therefore lack reliable motion data and can ghost badly.
-- Changed: this progress entry only. No runtime or generated game code changed. Verification: inspected both supplied logs and the frame-generation input path; no gameplay or visual test was possible here.
-- Limitation: this is an input-quality limitation, not a dispatch failure. Fixing it requires usable per-object motion vectors or an integrated optical-flow path, followed by gameplay validation.
-- Next: keep FSR 3 frame generation off for normal play; evaluate an optical-flow/per-object-motion implementation before recommending it again.
+- Added AMD FSR 3.1.4's optical-flow effect to the frame-generation command path. It analyzes the HUD-less display-resolution image each game frame, then supplies its motion vectors and scene-change data to frame interpolation alongside the existing depth-derived camera vectors.
+- The optical-flow and interpolation effects now have separate backend context IDs and shared resources. Both contexts are recreated on size changes; optical flow resets on the first frame and camera cuts, uses the SDK's display-normalized scale, and selects FP16 shader permutations when supported.
+- Changed: `runtime/vk_fsr3_fg.cpp`, `runtime/third_party/fsr3/` optical-flow sources, shader headers and blob accessor, `tools/build_game.py`, `tools/check_compile.py`, `THIRD_PARTY_NOTICES.md`, and this entry. No generated game code changed.
+- Verification: all 56 imported optical-flow shader headers match the pinned SHA256SUMS; `python tools/check_compile.py` passed (135 files, 0 failures) with the UCRT Clang; `python tools/check_content.py` and targeted `git diff --check` passed. No Windows gameplay run or visual comparison is available in this environment.
+- Limitation: this adds image-derived motion data to address moving-object ghosting but is not yet validated in-game. Frame generation does not run game simulation or sample input on generated frames, so it cannot turn 30 FPS input response into 60 FPS response.
+- Next: rebuild and test on Windows with FSR 3 frame generation enabled; compare ghosting and generated display cadence separately from the game's input latency.
 
 ## Add RecompLauncher copy identification (2026-12-10)
 

@@ -1,4 +1,4 @@
-// AMD FSR 3.1.4 frame interpolation for the Vulkan present path.
+// AMD FSR 3.1.4 optical flow and frame interpolation for the Vulkan present path.
 #include <float.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -7,6 +7,7 @@
 #include <wchar.h>
 
 #include "third_party/fsr3/include/FidelityFX/host/ffx_frameinterpolation.h"
+#include "third_party/fsr3/include/FidelityFX/host/ffx_opticalflow.h"
 #include "third_party/fsr3/include/FidelityFX/host/backends/vk/ffx_vk.h"
 #include "vk_fsr3_fg.h"
 
@@ -26,13 +27,16 @@ static void log_fsr3_fg(const char *fmt, ...) {
 }
 
 static FfxFrameInterpolationContext ctx;
+static FfxOpticalflowContext optical_flow_ctx;
 static FfxInterface backend;
-static bool have;
+static bool have_frame_interpolation, have_optical_flow;
 static void *scratch;
 static uint32_t cur_w, cur_h, cur_ow, cur_oh;
 static bool failed;
 static FfxCreateBackendContextFunc create_backend_context;
-static FfxUInt32 backend_context_id;
+static FfxUInt32 frame_interpolation_context_id, optical_flow_context_id;
+static FfxResource shared_optical_flow_vector;
+static FfxResource shared_optical_flow_scd;
 static FfxResource shared_dilated_depth;
 static FfxResource shared_dilated_motion_vectors;
 static FfxResource shared_reconstructed_prev_depth;
@@ -42,7 +46,11 @@ static uint64_t successful_dispatches, ready_outputs;
 static FfxErrorCode capture_backend_context(FfxInterface *interface, FfxEffect effect,
                                              FfxEffectBindlessConfig *config, FfxUInt32 *context_id) {
     FfxErrorCode e = create_backend_context(interface, effect, config, context_id);
-    if (e == FFX_OK) backend_context_id = *context_id;
+    if (e == FFX_OK) {
+        if (effect == FFX_EFFECT_OPTICALFLOW) optical_flow_context_id = *context_id;
+        else if (effect == FFX_EFFECT_FRAMEINTERPOLATION) frame_interpolation_context_id = *context_id;
+        else return FFX_ERROR_INVALID_ENUM;
+    }
     return e;
 }
 
@@ -63,8 +71,15 @@ static FfxResource resource(VkImage image, VkFormat format, uint32_t w, uint32_t
 }
 
 static bool create_shared_resources(void) {
+    FfxOpticalflowSharedResourceDescriptions optical_flow_descriptions = {};
+    FfxErrorCode e = ffxOpticalflowGetSharedResourceDescriptions(&optical_flow_ctx, &optical_flow_descriptions);
+    if (e != FFX_OK) {
+        log_fsr3_fg("[fsr3-fg] optical-flow resource description query failed: %d", (int)e);
+        return false;
+    }
+
     FfxFrameInterpolationSharedResourceDescriptions descriptions = {};
-    FfxErrorCode e = ffxFrameInterpolationGetSharedResourceDescriptions(&ctx, &descriptions);
+    e = ffxFrameInterpolationGetSharedResourceDescriptions(&ctx, &descriptions);
     if (e != FFX_OK) {
         log_fsr3_fg("[fsr3-fg] shared resource description query failed: %d", (int)e);
         return false;
@@ -73,18 +88,24 @@ static bool create_shared_resources(void) {
     struct SharedResource {
         const FfxCreateResourceDescription *description;
         FfxResource *resource;
+        FfxUInt32 context_id;
         const char *name;
     };
     const SharedResource resources[] = {
-        {&descriptions.dilatedDepth, &shared_dilated_depth, "dilated depth"},
-        {&descriptions.dilatedMotionVectors, &shared_dilated_motion_vectors, "dilated motion vectors"},
+        {&optical_flow_descriptions.opticalFlowVector, &shared_optical_flow_vector,
+         optical_flow_context_id, "optical-flow vectors"},
+        {&optical_flow_descriptions.opticalFlowSCD, &shared_optical_flow_scd,
+         optical_flow_context_id, "optical-flow scene-change data"},
+        {&descriptions.dilatedDepth, &shared_dilated_depth, frame_interpolation_context_id, "dilated depth"},
+        {&descriptions.dilatedMotionVectors, &shared_dilated_motion_vectors,
+         frame_interpolation_context_id, "dilated motion vectors"},
         {&descriptions.reconstructedPrevNearestDepth, &shared_reconstructed_prev_depth,
-         "reconstructed previous nearest depth"},
+         frame_interpolation_context_id, "reconstructed previous nearest depth"},
     };
 
     for (const SharedResource &shared : resources) {
         FfxResourceInternal internal = {};
-        e = backend.fpCreateResource(&backend, shared.description, backend_context_id, &internal);
+        e = backend.fpCreateResource(&backend, shared.description, shared.context_id, &internal);
         if (e != FFX_OK) {
             log_fsr3_fg("[fsr3-fg] shared resource creation failed (%s): %d", shared.name, (int)e);
             return false;
@@ -99,23 +120,41 @@ static bool create_shared_resources(void) {
 }
 
 void vk_fsr3_fg_destroy(VkDevice dev) {
-    if (have) {
+    if (have_frame_interpolation || have_optical_flow) {
         vkDeviceWaitIdle(dev);
+    }
+    if (have_frame_interpolation) {
         FfxErrorCode e = ffxFrameInterpolationContextDestroy(&ctx);
-        if (e != FFX_OK) log_fsr3_fg("[fsr3-fg] context destroy failed: %d", (int)e);
-        have = false;
+        if (e != FFX_OK) log_fsr3_fg("[fsr3-fg] frame-interpolation context destroy failed: %d", (int)e);
+        have_frame_interpolation = false;
+    }
+    if (have_optical_flow) {
+        FfxErrorCode e = ffxOpticalflowContextDestroy(&optical_flow_ctx);
+        if (e != FFX_OK) log_fsr3_fg("[fsr3-fg] optical-flow context destroy failed: %d", (int)e);
+        have_optical_flow = false;
     }
     free(scratch);
     scratch = NULL;
     memset(&backend, 0, sizeof backend);
+    memset(&ctx, 0, sizeof ctx);
+    memset(&optical_flow_ctx, 0, sizeof optical_flow_ctx);
     cur_w = cur_h = cur_ow = cur_oh = 0;
     frame_id = 0;
     successful_dispatches = ready_outputs = 0;
     failed = false;
-    backend_context_id = 0;
+    create_backend_context = NULL;
+    frame_interpolation_context_id = optical_flow_context_id = 0;
+    memset(&shared_optical_flow_vector, 0, sizeof shared_optical_flow_vector);
+    memset(&shared_optical_flow_scd, 0, sizeof shared_optical_flow_scd);
     memset(&shared_dilated_depth, 0, sizeof shared_dilated_depth);
     memset(&shared_dilated_motion_vectors, 0, sizeof shared_dilated_motion_vectors);
     memset(&shared_reconstructed_prev_depth, 0, sizeof shared_reconstructed_prev_depth);
+}
+
+static void fail_initialization(VkDevice dev, const VkFsr3FgFrame *f) {
+    vk_fsr3_fg_destroy(dev);
+    cur_w = f->w, cur_h = f->h, cur_ow = f->ow, cur_oh = f->oh;
+    failed = true;
 }
 
 bool vk_fsr3_fg_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd, const VkFsr3FgFrame *f) {
@@ -127,11 +166,11 @@ bool vk_fsr3_fg_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd,
     bool sizes = f->w != cur_w || f->h != cur_h || f->ow != cur_ow || f->oh != cur_oh;
     if (failed && !sizes) return false;
 
-    if (!have || sizes) {
+    if (!have_optical_flow || !have_frame_interpolation || sizes) {
         vk_fsr3_fg_destroy(dev);
         cur_w = f->w, cur_h = f->h, cur_ow = f->ow, cur_oh = f->oh;
         failed = true;
-        size_t sz = ffxGetScratchMemorySizeVK(phys, 1);
+        size_t sz = ffxGetScratchMemorySizeVK(phys, 2);
         scratch = calloc(1, sz);
         if (!scratch) {
             log_fsr3_fg("[fsr3-fg] scratch allocation failed");
@@ -139,17 +178,31 @@ bool vk_fsr3_fg_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd,
         }
         VkDeviceContext vk = {dev, phys, vkGetDeviceProcAddr};
         FfxDevice ffxDevice = ffxGetDeviceVK(&vk);
-        FfxErrorCode e = ffxGetInterfaceVK(&backend, ffxDevice, scratch, sz, 1);
+        FfxErrorCode e = ffxGetInterfaceVK(&backend, ffxDevice, scratch, sz, 2);
         if (e != FFX_OK) {
             log_fsr3_fg("[fsr3-fg] Vulkan backend interface failed: %d", (int)e);
+            fail_initialization(dev, f);
             return false;
         }
         create_backend_context = backend.fpCreateBackendContext;
         if (!create_backend_context) {
             log_fsr3_fg("[fsr3-fg] Vulkan backend context callback is missing");
+            fail_initialization(dev, f);
             return false;
         }
         backend.fpCreateBackendContext = capture_backend_context;
+
+        FfxOpticalflowContextDescription optical_flow_description = {};
+        optical_flow_description.resolution = {f->ow, f->oh};
+        optical_flow_description.backendInterface = backend;
+        e = ffxOpticalflowContextCreate(&optical_flow_ctx, &optical_flow_description);
+        if (e != FFX_OK) {
+            log_fsr3_fg("[fsr3-fg] optical-flow context creation failed: %d", (int)e);
+            fail_initialization(dev, f);
+            return false;
+        }
+        have_optical_flow = true;
+
         FfxFrameInterpolationContextDescription d = {};
         d.flags = FFX_FRAMEINTERPOLATION_ENABLE_DEPTH_INFINITE |
                   (f->depth_inv ? FFX_FRAMEINTERPOLATION_ENABLE_DEPTH_INVERTED : 0);
@@ -160,18 +213,35 @@ bool vk_fsr3_fg_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd,
         d.backendInterface = backend;
         e = ffxFrameInterpolationContextCreate(&ctx, &d);
         if (e != FFX_OK) {
-            log_fsr3_fg("[fsr3-fg] context creation failed: %d", (int)e);
+            log_fsr3_fg("[fsr3-fg] frame-interpolation context creation failed: %d", (int)e);
+            fail_initialization(dev, f);
             return false;
         }
-        have = true;
+        have_frame_interpolation = true;
         if (!create_shared_resources()) {
-            vk_fsr3_fg_destroy(dev);
-            cur_w = f->w, cur_h = f->h, cur_ow = f->ow, cur_oh = f->oh;
-            failed = true;
+            fail_initialization(dev, f);
             return false;
         }
         failed = false;
         frame_id = 1;
+    }
+
+    FfxOpticalflowDispatchDescription optical_flow = {};
+    optical_flow.commandList = ffxGetCommandListVK(cmd);
+    optical_flow.color = resource(f->hudless, f->color_format, f->ow, f->oh,
+                                  VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT,
+                                  L"FSR3_FG_OpticalFlowInput", FFX_RESOURCE_STATE_COMPUTE_READ);
+    optical_flow.opticalFlowVector = shared_optical_flow_vector;
+    optical_flow.opticalFlowSCD = shared_optical_flow_scd;
+    bool reset = f->reset || frame_id == 1;
+    optical_flow.reset = reset;
+    optical_flow.backbufferTransferFunction = FFX_BACKBUFFER_TRANSFER_FUNCTION_SRGB;
+    optical_flow.minMaxLuminance = {0, 1};
+    FfxErrorCode e = ffxOpticalflowContextDispatch(&optical_flow_ctx, &optical_flow);
+    if (e != FFX_OK) {
+        log_fsr3_fg("[fsr3-fg] optical-flow dispatch failed: %d", (int)e);
+        failed = true;
+        return false;
     }
 
     FfxFrameInterpolationPrepareDescription prepare = {};
@@ -190,7 +260,7 @@ bool vk_fsr3_fg_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd,
     prepare.motionVectors = resource(f->mv, VK_FORMAT_R16G16_SFLOAT, f->w, f->h,
                                      VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT,
                                      L"FSR3_FG_InputMotionVectors", FFX_RESOURCE_STATE_COMPUTE_READ);
-    bool output_ready = frame_id > 1 && !f->reset;
+    bool output_ready = frame_id > 1 && !reset;
     prepare.frameID = frame_id++;
     prepare.dilatedDepth = shared_dilated_depth;
     prepare.dilatedMotionVectors = shared_dilated_motion_vectors;
@@ -200,9 +270,10 @@ bool vk_fsr3_fg_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd,
     memcpy(prepare.cameraRight, f->camera_right, sizeof prepare.cameraRight);
     memcpy(prepare.cameraForward, f->camera_forward, sizeof prepare.cameraForward);
 
-    FfxErrorCode e = ffxFrameInterpolationPrepare(&ctx, &prepare);
+    e = ffxFrameInterpolationPrepare(&ctx, &prepare);
     if (e != FFX_OK) {
         log_fsr3_fg("[fsr3-fg] prepare failed: %d", (int)e);
+        failed = true;
         return false;
     }
 
@@ -223,14 +294,18 @@ bool vk_fsr3_fg_record(VkPhysicalDevice phys, VkDevice dev, VkCommandBuffer cmd,
     dispatch.interpolationRect.top = 0;
     dispatch.interpolationRect.width = (int32_t)f->ow;
     dispatch.interpolationRect.height = (int32_t)f->oh;
-    dispatch.opticalFlowScale = {0, 0};
+    dispatch.opticalFlowVector = shared_optical_flow_vector;
+    dispatch.opticalFlowSceneChangeDetection = shared_optical_flow_scd;
+    dispatch.opticalFlowBufferSize = {shared_optical_flow_vector.description.width,
+                                      shared_optical_flow_vector.description.height};
+    dispatch.opticalFlowScale = {1.0f / (float)f->ow, 1.0f / (float)f->oh};
     dispatch.opticalFlowBlockSize = 8;
     dispatch.cameraNear = f->near_z;
     dispatch.cameraFar = f->far_z > f->near_z ? f->far_z : FLT_MAX;
     dispatch.viewSpaceToMetersFactor = 1;
     dispatch.cameraFovAngleVertical = f->fov_y;
     dispatch.frameTimeDelta = f->dt_ms;
-    dispatch.reset = f->reset;
+    dispatch.reset = reset;
     dispatch.backBufferTransferFunction = FFX_BACKBUFFER_TRANSFER_FUNCTION_SRGB;
     dispatch.minMaxLuminance[0] = 0;
     dispatch.minMaxLuminance[1] = 1;

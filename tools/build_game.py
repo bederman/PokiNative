@@ -73,7 +73,7 @@ WINDOWS_TARGET = '--target=x86_64-w64-windows-gnu'
 GEN_FLAGS = ['-O1', '-fno-strict-aliasing', '-w', '-fvisibility=hidden',
              '-march=x86-64-v3']
 RT_FLAGS = ['-O2', '-g', '-Wall', '-fno-strict-aliasing', '-march=x86-64-v3']
-RT_FLAGS += ['-DFFX_FSR3UPSCALER', '-DFFX_FI']
+RT_FLAGS += ['-DFFX_FSR3UPSCALER', '-DFFX_FI', '-DFFX_OF']
 if WIN:
     # Select the Windows GNU target explicitly so the compiler and UCRT headers agree on Windows predefined macros.
     GEN_FLAGS.insert(0, WINDOWS_TARGET)
@@ -273,7 +273,7 @@ def runtime_sources(skip=()):
     # AMD FSR 2.2's MIT core and Vulkan backend. Its shaders are embedded as precompiled SPIR-V.
     fsr2 = RUNTIME / 'third_party' / 'fsr2'
     sources += [fsr2 / 'ffx_fsr2.cpp', fsr2 / 'vk' / 'ffx_fsr2_vk.cpp']
-    # AMD FSR 3.1.4 upscaler and frame-interpolation effects, their Vulkan backend and generated SPIR-V accessors.
+    # AMD FSR 3.1.4 upscaler, frame-interpolation and optical-flow effects, their Vulkan backend and SPIR-V accessors.
     fsr3 = RUNTIME / 'third_party' / 'fsr3'
     sources += [
         fsr3 / 'src' / 'shared' / 'ffx_assert.cpp',
@@ -283,9 +283,11 @@ def runtime_sources(skip=()):
         fsr3 / 'src' / 'backends' / 'shared' / 'ffx_shader_blobs.cpp',
         fsr3 / 'src' / 'backends' / 'shared' / 'blob_accessors' / 'ffx_fsr3upscaler_shaderblobs.cpp',
         fsr3 / 'src' / 'backends' / 'shared' / 'blob_accessors' / 'ffx_frameinterpolation_shaderblobs.cpp',
+        fsr3 / 'src' / 'backends' / 'shared' / 'blob_accessors' / 'ffx_opticalflow_shaderblobs.cpp',
         fsr3 / 'src' / 'backends' / 'vk' / 'ffx_vk.cpp',
         fsr3 / 'src' / 'components' / 'fsr3upscaler' / 'ffx_fsr3upscaler.cpp',
         fsr3 / 'src' / 'components' / 'frameinterpolation' / 'ffx_frameinterpolation.cpp',
+        fsr3 / 'src' / 'components' / 'opticalflow' / 'ffx_opticalflow.cpp',
     ]
     return sorted(sources)
 
