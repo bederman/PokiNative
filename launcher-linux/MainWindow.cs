@@ -1316,8 +1316,10 @@ sealed class MainWindow : Window
         var fsr3 = new CheckBox { Content = "AMD FSR 3.1.4 (experimental temporal upscaling)", IsChecked = fsr3Active };
         var fsr3Window = new CheckBox { Content = "FSR 3 output at window size (when larger than the scene)",
             IsChecked = ini.Get("fsr3_out") == "window", IsEnabled = fsr3Active };
+        var fsr3FrameGen = new CheckBox { Content = "AMD FSR 3 frame generation (experimental)",
+            IsChecked = ini.Get("fsr3_fg") == "1" };
         foreach (var option in new[] { handheld, fullscreen, noExclusives, noTradeEvo, safeSubmit, keepHotMemory,
-                     fsr2, fsr2Window, fsr3, fsr3Window })
+                     fsr2, fsr2Window, fsr3, fsr3Window, fsr3FrameGen })
             StyleOption(option);
         fsr2.IsCheckedChanged += (_, _) => fsr2Window.IsEnabled = fsr2.IsChecked == true;
         fsr2.IsCheckedChanged += (_, _) =>
@@ -1345,7 +1347,8 @@ sealed class MainWindow : Window
             Text("Frame sync", 14), present, Text("Graphics card (blank = automatic)", 14), gpu,
             Text("Upscaling", 14), scale, Text("FSR sharpness", 14), sharpness, fsr2, fsr2Window, fsr3, fsr3Window,
             Text("FSR 2 may leave trails on moving objects. It does not change the game's GPU pool or shadows.", 13, "#B9AECF"),
-            Text("FSR 3.1.4 is built into the game; no separate FSR DLL download is needed. It is experimental upscaling only, with no frame generation, and has crashed during startup in a test. Keep it off except when testing. Window output needs a render scale below the window size.", 13, "#B9AECF"),
+            fsr3FrameGen,
+            Text("FSR 3.1.4 is built into the game; no separate FSR DLL download is needed. Upscaling and frame generation are experimental; frame generation still needs Linux gameplay testing. Keep them off except when testing. Window output needs a render scale below the window size.", 13, "#B9AECF"),
             fullscreen, handheld,
             Text("Performance overlay", 14), overlay, Text("Shadow quality (0 = original)", 14), shadow,
             Text("Ambient occlusion (0 = off; 1-3 quality)", 14), ao,
@@ -1377,7 +1380,8 @@ sealed class MainWindow : Window
                         (string)peopleShown.SelectedItem!, (string)ao.SelectedItem!, (string)indirectLight.SelectedItem!,
                         keepHotMemory.IsChecked == true, (string)renderScale.SelectedItem!,
                         (string)runAhead.SelectedItem!, replayAsync.IsChecked == true,
-                        fsr3.IsChecked == true, fsr3Window.IsChecked == true);
+                        fsr3.IsChecked == true, fsr3Window.IsChecked == true,
+                        fsr3FrameGen: fsr3FrameGen.IsChecked == true);
                 state.Colour = (string)colour.SelectedItem!;
                 state.Save();
                 ApplyEdition();

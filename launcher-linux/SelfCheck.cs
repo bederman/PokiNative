@@ -361,12 +361,20 @@ static class SelfCheck
                 "settings preserve values and comments, while aggressive stutter and other defaults stay out of the file");
             File.WriteAllText(iniPath, "# keep this\n[display]\nfsr2 = 1\nfsr2_out = window\ndlaa = 1\nframegen = 2\nhot_cool = 0\n");
             Install.SaveSettings(install, "60", "1280x800", true, "fsr", "fifo", "fps",
-                fsr2: true, fsr2Window: true, fsr3: true, fsr3Window: true);
+                fsr2: true, fsr2Window: true, fsr3: true, fsr3Window: true, fsr3FrameGen: true);
             var temporalUpscaling = new Ini(iniPath);
             Check(temporalUpscaling.Get("fsr3") == "1" && temporalUpscaling.Get("fsr3_out") == "window" &&
                 temporalUpscaling.Get("fsr2") == "0" && temporalUpscaling.Get("fsr2_out") == "game" &&
-                temporalUpscaling.Get("dlaa") == "0" && temporalUpscaling.Get("framegen") == "0",
-                "FSR 3 window output is saved and disables conflicting FSR 2, DLAA and frame-generation settings");
+                temporalUpscaling.Get("dlaa") == "0" && temporalUpscaling.Get("framegen") == "0" &&
+                temporalUpscaling.Get("fsr3_fg") == "1",
+                "FSR 3 upscaling and frame generation are saved while conflicting FSR 2, DLAA and DLSS frame generation are disabled");
+            temporalUpscaling.Set("display", "framegen", "2");
+            temporalUpscaling.Save();
+            Install.SaveSettings(install, "60", "1280x800", true, "fsr", "fifo", "fps", fsr3FrameGen: true);
+            var standaloneFrameGen = new Ini(iniPath);
+            Check(standaloneFrameGen.Get("fsr3") == "0" && standaloneFrameGen.Get("fsr3_fg") == "1" &&
+                standaloneFrameGen.Get("framegen") == "0",
+                "FSR 3 frame generation works as a separate launcher option and clears conflicting DLSS frame generation");
             Install.SaveSettings(install, "60", "1280x800", true, "fsr", "fifo", "fps",
                 gpu: "Synthetic GPU", safeSubmit: true, keepHotMemory: false, stutter: "off",
                 runAhead: "1", replayAsync: true);
@@ -381,6 +389,7 @@ static class SelfCheck
                 saved.Get("run_ahead") == "1" && saved.Get("replay_async") == "1" &&
                 saved.Get("acquire_ahead") == "0" && saved.Get("core_lazy") == "0" &&
                 saved.Get("fsr3") == "0" && saved.Get("fsr3_out") == "game" &&
+                saved.Get("fsr3_fg") == "0" &&
                 saved.Get("fps_limit") == null,
                 "saved stutter Off and run-ahead values, disabled FSR 3, hot memory reset and readback guard opt-out are preserved");
             File.WriteAllText(iniPath, "# keep this\n[display]\nvolume = 75\n");

@@ -48,6 +48,8 @@ partial class MainForm : Form
     // records the next frame's command buffers on a second thread (the game's Advanced tab changes both, too).
     readonly CheckBox replayAsync = new ChoiceBox { AutoSize = true, ForeColor = Theme.Text, BackColor = Theme.Card,
                                             Text = "Replay command buffers on a second thread (on by default on Windows)" };
+    readonly CheckBox fsr3FrameGen = new ChoiceBox { AutoSize = true, ForeColor = Theme.Text, BackColor = Theme.Card,
+                                            Text = "AMD FSR 3 frame generation (experimental)" };
     readonly ComboBox windowSize = Combo(), renderScale = Combo(), fpsLimit = Combo(), present = Combo(), upscaler = Combo(), overlay = Combo(),
                       population = Combo(), peopleShown = Combo(), peopleDetail = Combo(), pokemonDetail = Combo(), ao = Combo(), indirectLight = Combo(), colour = Combo(), antiAliasing = Combo(), dlssModel = Combo(), frameGen = Combo(),
                       gpu = Combo(), opMode = Combo(), shadowRes = Combo(), stutter = Combo(), runAhead = Combo(),
@@ -56,6 +58,7 @@ partial class MainForm : Form
     readonly Dictionary<Control, Label> rowLabels = new();
     readonly Button addStreamline = Theme.Button("Download NVIDIA FG files", glyph: Theme.GlyphSetup);
     readonly Label fgNote = Theme.Label("", 9.5f, muted: true);
+    readonly Label fsr3FgNote = Theme.Label("", 9.5f, muted: true);
     readonly Label stutterNote = Theme.Label(
         "Timing changes that can smooth out hitches when the game streams in Pokémon and objects. Standard "
         + "starts the next frame earlier; Aggressive also lets threads share processor cores more freely than "
@@ -154,7 +157,7 @@ partial class MainForm : Form
         { ("0", "Game's own"), ("1", "NVIDIA DLAA (RTX)"), ("2", "AMD FSR 2"),
           ("3", "AMD FSR 3.1.4 (game resolution, experimental)") };
     static readonly (string, string)[] FrameGens =
-        { ("0", "Off"), ("2", "2x (DLSS Frame Generation)"), ("3", "3x (RTX 50)"), ("4", "4x (RTX 50)") };
+        { ("0", "Off"), ("2", "2x (RTX 40)"), ("3", "3x (RTX 50)"), ("4", "4x (RTX 50)") };
     static readonly (string, string)[] GpuAuto = { ("", "Automatic (best card)") };
     // The console's own two output modes (runtime/ov_system.c): handheld renders at 1280x720, the console's own
     // lower-resolution mode, a real speed gain confirmed by the maintainer, no reverse engineering needed.
@@ -249,8 +252,17 @@ partial class MainForm : Form
         frameGen.SelectedIndexChanged += (_, _) =>
         {
             // frame generation runs on DLAA's picture at the window's size: both follow when it is switched on
-            if (!loadingGame && Value(frameGen) != "0") { Select(antiAliasing, "1", "0"); Select(upscaler, "dlss", "fsr"); }
+            if (!loadingGame && Value(frameGen) != "0")
+            {
+                Select(antiAliasing, "1", "0");
+                Select(upscaler, "dlss", "fsr");
+                fsr3FrameGen.Checked = false;
+            }
             FgStatus();
+        };
+        fsr3FrameGen.CheckedChanged += (_, _) =>
+        {
+            if (!loadingGame && fsr3FrameGen.Checked) Select(frameGen, "0", "0");
         };
         antiAliasing.SelectedIndexChanged += (_, _) =>
         {
@@ -663,10 +675,14 @@ partial class MainForm : Form
         addStreamline.Margin = new Padding(0);
         fg.Controls.Add(frameGen);
         fg.Controls.Add(addStreamline);
-        SettingRow(grid, "Frame generation", fg);
+        SettingRow(grid, "DLSS frame generation", fg);
         fgNote.MaximumSize = new Size(560, 0);
         fgNote.AutoSize = true;
         SettingRow(grid, "", fgNote);
+        SettingRow(grid, "", fsr3FrameGen);
+        fsr3FgNote.MaximumSize = new Size(560, 0);
+        fsr3FgNote.AutoSize = true;
+        SettingRow(grid, "", fsr3FgNote);
         SettingRow(grid, "Performance overlay", overlay);
         SettingRow(grid, "Shadow quality", shadowRes);
         SettingRow(grid, "Ambient occlusion", ao);
@@ -827,7 +843,7 @@ partial class MainForm : Form
         dlssModel.Enabled = frameGen.Enabled = built && !locked;
         addStreamline.Enabled = addDlss.Enabled = built && !locked && !dlssDownloading && !frameGenDownloading;
         gpuNote.Text = locked
-            ? $"DLAA, DLSS and Frame Generation need an NVIDIA card: locked while \"{name}\" is selected above. AMD FSR 2 and experimental FSR 3 remain available."
+            ? $"DLAA, DLSS and DLSS Frame Generation need an NVIDIA card: locked while \"{name}\" is selected above. AMD FSR 2 and experimental FSR 3 remain available."
             : "";
         UpdateRows();
     }
@@ -1518,6 +1534,7 @@ partial class MainForm : Form
         Select(present, built ? ini.Get("vk_present") : null, "mailbox");
         loadingGame = true;
         bool fsr3On = built && ini.Get("fsr3") == "1";
+        bool dlssFrameGenOn = int.TryParse(built ? ini.Get("framegen") : null, out int frameGenMode) && frameGenMode >= 2;
         bool fsr3ToWindow = fsr3On && ini.Get("fsr3_out") == "window";
         bool fsr2On = built && !fsr3On && ini.Get("fsr2") == "1";
         Select(antiAliasing, fsr3On ? "3" : fsr2On ? "2" : built ? ini.Get("dlaa") : null, "0");
@@ -1534,6 +1551,10 @@ partial class MainForm : Form
         Select(opMode, built ? ini.Get("operation_mode") : null, "docked");
         Select(dlssModel, built ? ini.Get("dlaa_preset") : null, "5");
         Select(frameGen, built && !fsr3On ? ini.Get("framegen") : null, "0");
+        fsr3FrameGen.Checked = built && !dlssFrameGenOn && ini.Get("fsr3_fg") == "1";
+        fsr3FgNote.Text = built
+            ? "Experimental AMD frame interpolation. It is separate from DLSS and still needs Windows/Linux gameplay testing; keep it off except when testing."
+            : "";
         loadingGame = false;
         UpdateRows();
         Select(overlay, built ? ini.Get("perf_overlay") : null, "off");
@@ -1553,7 +1574,7 @@ partial class MainForm : Form
         noExclusives.Checked = (built ? ini.Get("no_exclusives") : null) == "1";
         noTradeEvo.Checked = (built ? ini.Get("no_trade_evo") : null) == "1";
         sharpness.Value = int.TryParse(built ? ini.Get("sharpness") : null, out int s) ? Math.Clamp(s, 0, 100) : 80;
-        foreach (Control c in new Control[] { fullscreen, windowSize, fpsLimit, present, opMode, upscaler, antiAliasing, addDlss, dlssModel, frameGen, addStreamline, overlay, population, peopleShown, peopleDetail, pokemonDetail, ao, indirectLight, noExclusives, noTradeEvo, shadowRes, stutter, runAhead, replayAsync, safeSubmit, keepHotMemory, sharpness, performancePreset, applyPerformancePreset, nvidiaPerformancePreset, applyNvidiaPerformancePreset, saveSettings })
+        foreach (Control c in new Control[] { fullscreen, windowSize, fpsLimit, present, opMode, upscaler, antiAliasing, addDlss, dlssModel, frameGen, addStreamline, fsr3FrameGen, overlay, population, peopleShown, peopleDetail, pokemonDetail, ao, indirectLight, noExclusives, noTradeEvo, shadowRes, stutter, runAhead, replayAsync, safeSubmit, keepHotMemory, sharpness, performancePreset, applyPerformancePreset, nvidiaPerformancePreset, applyNvidiaPerformancePreset, saveSettings })
             c.Enabled = built;
         UpdateAntiAliasingEnabled();
         windowSize.Enabled = built && !fullscreen.Checked;
@@ -1602,11 +1623,11 @@ partial class MainForm : Form
         var notes = new List<string>();
         if (missing.Count > 0) notes.Add("Missing next to karpur.exe: " + string.Join(", ", missing)
                                          + ". Download them directly from NVIDIA with the button (about 320 MiB the first time).");
-        if (!File.Exists(DlssPath())) notes.Add("Frame generation also needs nvngx_dlss.dll (Anti-aliasing above).");
+        if (!File.Exists(DlssPath())) notes.Add("DLSS frame generation also needs nvngx_dlss.dll (Anti-aliasing above).");
         if (!HagsOn()) notes.Add("Turn on Windows' hardware-accelerated GPU scheduling (Settings > System > Display > Graphics) "
                                  + "and restart the PC.");
         fgNote.Text = notes.Count > 0 ? string.Join(" ", notes)
-                    : "Ready: frame generation shows 2 to 4 frames for each one the game renders (NVIDIA RTX 40/50; 3x and 4x: RTX 50). "
+                    : "Ready: DLSS frame generation shows 2 to 4 frames for each one the game renders (NVIDIA RTX 40/50; 3x and 4x: RTX 50). "
                       + "Needs V-Sync off (Frame sync).";
     }
 
@@ -1716,6 +1737,8 @@ partial class MainForm : Form
             ini.SetDefault("display", "dlss_out", dlssOut, dlssOut != "game");
             ini.SetDefault("display", "dlaa_preset", Value(dlssModel), Value(dlssModel) != "5");
             ini.SetDefault("display", "framegen", Value(frameGen), Value(frameGen) != "0");
+            bool useFsr3FrameGen = fsr3FrameGen.Checked && Value(frameGen) == "0";
+            ini.SetDefault("display", "fsr3_fg", useFsr3FrameGen ? "1" : "0", useFsr3FrameGen);
             ini.SetDefault("display", "sharpness", sharpness.Value.ToString(), (int)sharpness.Value != 80);
             ini.SetDefault("display", "perf_overlay", Value(overlay), Value(overlay) != "off");
             ini.SetDefault("display", "population", Value(population), Value(population) != "switch");
