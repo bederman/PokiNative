@@ -1439,16 +1439,18 @@ sealed class MainWindow : Window
         var swap = new CheckBox { Content = "Swap movement and camera sticks", IsChecked = ini.Get("stick_swap") == "1" };
         var invertX = new CheckBox { Content = "Invert camera horizontally", IsChecked = ini.Get("camera_invert_x") == "1" };
         var invertY = new CheckBox { Content = "Invert camera vertically", IsChecked = ini.Get("camera_invert_y") == "1" };
+        var mouseCapture = new CheckBox { Content = "Capture mouse for the camera", IsChecked = ini.Get("mouse_capture") == "1" };
         var dead = new Slider { Minimum = 0, Maximum = 50,
             Value = int.TryParse(ini.Get("stick_deadzone"), out int value) ? Math.Clamp(value, 0, 50) : 8,
             Foreground = Brush.Parse(Accent) };
-        foreach (var option in new[] { deck, swap, invertX, invertY }) StyleOption(option);
+        foreach (var option in new[] { deck, swap, invertX, invertY, mouseCapture }) StyleOption(option);
         Page("Controls", "Controller setup",
             Card(Stack(Text("Steam Deck preset", 20), deck,
                 Text("Nintendo positions: Deck B → Switch A, A → B, Y → X, X → Y. Left stick moves; right stick controls the camera. L4 opens the PC menu; R4 is + and R5 is − when Steam exposes the rear buttons to the game.", 14, "#C1B7D1"),
                 Text("Steam Deck mode ignores Steam's duplicate keyboard and mouse gameplay input while a gamepad is connected.", 13, "#B9AECF"))),
             Card(Stack(Text("Button layout", 14), layout, Text("Stick dead zone (%)", 14), dead,
-                swap, invertX, invertY,
+                swap, invertX, invertY, mouseCapture,
+                Text("When enabled, the pointer is captured while the game window is active. Press Esc to release it; click the game window to capture it again.", 13, "#B9AECF"),
                 Action("Save controls", () =>
                 {
                     state.DeckControls = deck.IsChecked == true;
@@ -1461,10 +1463,11 @@ sealed class MainWindow : Window
                         settings.Set("input", "stick_swap", swap.IsChecked == true ? "1" : "0");
                         settings.Set("input", "camera_invert_x", invertX.IsChecked == true ? "1" : "0");
                         settings.Set("input", "camera_invert_y", invertY.IsChecked == true ? "1" : "0");
+                        settings.Set("input", "mouse_capture", mouseCapture.IsChecked == true ? "1" : "0");
                         settings.Set("input", "stick_deadzone", ((int)dead.Value).ToString());
                         settings.Save();
                     }
-                    Report("Controls saved. Restart the game to apply the Steam Deck mode.");
+                    Report("Controls saved. Restart the game to apply these settings.");
                     return Task.CompletedTask;
                 }, true))));
     }

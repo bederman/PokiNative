@@ -43,6 +43,7 @@ partial class MainForm
     readonly CheckBox camInvX = new ChoiceBox { AutoSize = true, ForeColor = Theme.Text, Text = "Invert the camera horizontally", BackColor = Theme.Card };
     readonly CheckBox camInvY = new ChoiceBox { AutoSize = true, ForeColor = Theme.Text, Text = "Invert the camera vertically", BackColor = Theme.Card };
     readonly CheckBox rumbleTriggers = new ChoiceBox { AutoSize = true, ForeColor = Theme.Text, Text = "Rumble in the triggers too", BackColor = Theme.Card };
+    readonly CheckBox mouseCapture = new ChoiceBox { AutoSize = true, ForeColor = Theme.Text, Text = "Capture mouse for the camera (Esc releases; click to recapture)", BackColor = Theme.Card };
     readonly KeyButton[] keyButtons = new KeyButton[Actions.Length];
     readonly PadButton?[] padButtons = new PadButton?[Actions.Length];   // none for the stick directions (keys only)
     readonly Button saveControls = Theme.Button("Save controls", true, "");
@@ -72,6 +73,7 @@ partial class MainForm
         SettingRow(grid, "", camInvX);
         SettingRow(grid, "", camInvY);
         SettingRow(grid, "Mouse sensitivity", Slider(mouseSens, mouseSensValue));
+        SettingRow(grid, "", mouseCapture);
         SettingRow(grid, "Rumble strength", Slider(rumble, rumbleValue));
         SettingRow(grid, "", rumbleTriggers);
         SettingRow(grid, "", motion);
@@ -207,6 +209,7 @@ partial class MainForm
         stickSwap.Checked = (built ? ini.Get("stick_swap") : null) == "1";
         camInvX.Checked = (built ? ini.Get("camera_invert_x") : null) == "1";
         camInvY.Checked = (built ? ini.Get("camera_invert_y") : null) == "1";
+        mouseCapture.Checked = (built ? ini.Get("mouse_capture") : null) == "1";
         deadzoneValue.Text = $"{deadzone.Value} %";
         mouseSensValue.Text = (mouseSens.Value / 10.0).ToString("0.0");
         rumbleValue.Text = $"{rumble.Value} %";
@@ -216,7 +219,7 @@ partial class MainForm
             keyButtons[i].Key = KeyOf(bind);
             if (padButtons[i] != null) padButtons[i]!.Pad = PadOf(bind);
         }
-        foreach (Control c in new Control[] { padLayout, deadzone, stickSwap, camInvX, camInvY, mouseSens, rumble, rumbleTriggers, motion, saveControls, defaultKeys })
+        foreach (Control c in new Control[] { padLayout, deadzone, stickSwap, camInvX, camInvY, mouseSens, mouseCapture, rumble, rumbleTriggers, motion, saveControls, defaultKeys })
             c.Enabled = built;
         foreach (var b in keyButtons) b.Enabled = built;
         foreach (var b in padButtons) if (b != null) b.Enabled = built;
@@ -231,6 +234,7 @@ partial class MainForm
             ini.Set("input", "pad_layout", Value(padLayout));
             ini.Set("input", "stick_deadzone", deadzone.Value.ToString());
             ini.Set("input", "mouse_sens", (mouseSens.Value / 10.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+            ini.Set("input", "mouse_capture", mouseCapture.Checked ? "1" : "0");
             ini.Set("input", "rumble_strength", rumble.Value.ToString());
             ini.Set("input", "rumble_triggers", rumbleTriggers.Checked ? "1" : "0");
             ini.Set("input", "motion", motion.Checked ? "1" : "0");
@@ -249,7 +253,7 @@ partial class MainForm
                 ini.Set("input", "bind_" + Actions[i].Action.ToLowerInvariant(), v);
             }
             ini.Save();
-            controlsNote.Text = "Saved. The game takes them at its next start (or at once from its own Controls page).";
+            controlsNote.Text = "Saved. Restart the game to apply these launcher settings.";
         }
         catch (Exception e) { controlsNote.Text = "Could not save: " + e.Message; }
     }

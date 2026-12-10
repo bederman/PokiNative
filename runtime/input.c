@@ -548,7 +548,8 @@ static volatile int32_t g_menu;   // the in-game menu, the same way (input_menu)
 
 int input_cursor_allowed(void) {
     const char *in = cfg_get("TOTK_INPUT");
-    return g_block != 1 && g_menu != 1 && mouse_sens_get() > 0 && !(in && !strcmp(in, "none"));
+    return g_block != 1 && g_menu != 1 && cfg_bool("TOTK_MOUSE_CAPTURE") && mouse_sens_get() > 0 &&
+           !(in && !strcmp(in, "none"));
 }
 
 void input_block(int on) {

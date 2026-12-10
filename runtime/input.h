@@ -42,9 +42,9 @@ uint32_t input_key_char(int key);
 // F8, the flight recorder's key (no KEY_ id), held while the game window is in front.
 int input_flight_key(void);
 
-// Mouse camera and cursor (input_win.c, Win32 window thread). The window procedure calls input_window_msg first for raw
-// mouse input, cursor hiding and confinement; it returns 1 with *res set when the message is handled. input_cursor_suspend(1)
-// releases the cursor around an F11 window change, (0) captures it again once the client area has its new size.
+// Mouse camera and cursor. TOTK_MOUSE_CAPTURE=1 enables capture, off by default. The Win32 window procedure calls
+// input_window_msg first for raw mouse input, cursor hiding and confinement; it returns 1 with *res set when handled.
+// input_cursor_suspend(1) releases the cursor around an F11 window change, (0) captures it again at the new size.
 void input_cursor_suspend(int on);
 int input_cursor_released(void);   // Esc or a non-client activation released the cursor (probe)
 

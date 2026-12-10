@@ -2,6 +2,14 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Make mouse capture optional in the launchers (2026-12-10)
+
+- Added **Capture mouse for the camera** to the Windows and Linux Controls pages. It is off by default; when enabled, the runtime captures the pointer while the game window is active, and Esc/click release and recapture behavior remains available. The runtime setting is restart-required.
+- Changed: `runtime/cfg.c`, `runtime/input.c`, `runtime/input.h`, `runtime/cfg_probe.c`, `runtime/gfx_window_probe.c`, `launcher/ControlsPage.cs`, `launcher-linux/MainWindow.cs`, `docs/launcher.md`, `docs/launcher-linux.md`, and this entry. No generated game code changed.
+- Verification: Windows and Linux launcher projects built with 0 warnings and 0 errors; the Linux launcher self-check passed all 55 checks; `git diff --check` passed. `python tools/check_compile.py` could not run because Clang is not available on PATH.
+- Limitation: runtime probes and Windows/Linux gameplay were unavailable, so pointer behavior in either window system still needs an in-game check.
+- Next: run the config and window probes with Clang available, then test both the default and enabled option in Windows and Linux gameplay.
+
 ## Show frame-generated output FPS in the simple overlay (2026-12-10)
 
 - The simple FPS overlay was sampling one callback per game-rendered frame, so it continued to show 30 FPS when frame generation presented additional frames. It now uses the DLSS/FSR frame-generation output-rate measurement when available, falling back to the game-frame rate when generation is inactive or unavailable. The full overlay already reports generated-output FPS separately.
