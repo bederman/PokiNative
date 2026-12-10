@@ -2,6 +2,16 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Snapshot FSR 3 inputs across the present thread (2026-12-10)
+
+- The three latest Windows logs confirm `FSR3_FG=1`, a 30 FPS limit, successful FSR 3 resolves, and a successful temporal composite, but no frame-interpolation dispatches or generated-frame presents. The present mode is FIFO as required.
+- The replay thread called `vk_taa_frame()` after resolving the scene; it cleared shared `T.resolved` state before the asynchronous present thread checked it in `vk_taa_fsr3_framegen_record()`. That stale-state guard silently rejected every otherwise-valid frame.
+- Each present job now carries a snapshot of its FSR 3 inputs. The present thread arms composition with that snapshot, and frame generation checks the job's captured output rather than mutable resolve state.
+- Changed: `runtime/vk_taa.c`, `runtime/vk_taa.h`, `runtime/vk_backend.c`, `docs/roadmap.md`, and this entry.
+- Verification: inspected all three supplied logs and confirmed successful upscaler resolves and temporal composition, with no interpolation dispatch/presentation markers. `git diff --check` passed; `python tools/check_compile.py` is unavailable because Clang is not on PATH. No Windows gameplay run is available here.
+- Limitation: the per-present snapshot fix still needs a Windows rebuild and gameplay test; 60 FPS output is not yet verified.
+- Next: rebuild this source and confirm `[fsr3-fg] successful dispatches`, `fsr3-fg: generated frames presented`, and about 60 successful swapchain presents per second with the 30 FPS cap on a 60 Hz display.
+
 ## Allow FSR 3 frame generation on cropped/overlaid presents (2026-12-10)
 
 - The supplied Windows logs already have `FSR3_FG=1`, `FPS_LIMIT=30`, successful FSR 3 resolves, and a successful temporal composite, but no interpolation dispatches. They also show the window shrinking below the 1280x720 render size before those resolves, so the 1280x720 output is the expected no-upscale fallback, not evidence of a stale build.

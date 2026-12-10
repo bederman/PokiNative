@@ -59,6 +59,7 @@ static struct {
     VkImageView view[7];
     SlfgFrame fg;                        // this frame's inputs for DLSS Frame Generation (vk_slfg.cpp), at its resolve
     VkFsr3FgFrame fsr3_fg;                // this frame's inputs for FSR 3 frame interpolation
+    VkFsr3FgFrame present_fsr3_fg;        // the resolve inputs handed to the present thread for its frame
     float proj[16];                      // this frame's projection (c5 +0x80)
     uint32_t w, h, ow, oh;               // their sizes
     int fresh;                           // the images were just made (UNDEFINED layout)
@@ -185,9 +186,11 @@ static float halton(uint32_t i, uint32_t b) {
     return r;
 }
 
-int vk_taa_frame(void) {
+int vk_taa_frame(VkFsr3FgFrame *fsr3_fg) {
+    if (fsr3_fg) memset(fsr3_fg, 0, sizeof *fsr3_fg);
     if (!vk_taa_on()) return 0;
     int up = T.resolved && (T.upscaled || T.fg_enabled);
+    if (fsr3_fg && T.fg_enabled && T.resolved) *fsr3_fg = T.fsr3_fg;
     T.shown_kind = !T.resolved ? 0 : T.ow != T.w || T.oh != T.h ? 2 : 1;
     T.shown_mode = T.resolved_mode;
     T.shown_w = T.w, T.shown_h = T.h, T.shown_ow = T.ow, T.shown_oh = T.oh;
@@ -621,7 +624,11 @@ void vk_taa_after_draw(VkExec *ex, uint32_t fs) {
 // ---- the composite at the present (present thread; the replay is not recording then: vk_present_drain comes before
 // every submission)
 
-void vk_taa_present_arm(int up) { T.present_up = up; }
+void vk_taa_present_arm(int up, const VkFsr3FgFrame *fsr3_fg) {
+    T.present_up = up;
+    if (fsr3_fg) T.present_fsr3_fg = *fsr3_fg;
+    else memset(&T.present_fsr3_fg, 0, sizeof T.present_fsr3_fg);
+}
 
 int vk_taa_describe(char *buf, size_t cap) {
     int k = T.shown_kind;
@@ -712,11 +719,12 @@ int vk_taa_compose(VkCommandBuffer cb, unsigned slot, VkImage shown, VkFormat fm
 }
 
 int vk_taa_fsr3_framegen_record(VkCommandBuffer cb, VkImage color, VkFormat format, int w, int h, VkImage *generated) {
-    if (!T.fg_enabled || !T.resolved || !color || !generated || w != (int)T.ow || h != (int)T.oh) return 0;
+    VkFsr3FgFrame frame = T.present_fsr3_fg;
+    if (!T.fg_enabled || !frame.out || !color || !generated || w != (int)frame.ow || h != (int)frame.oh) return 0;
     VkCtx *c = vk_ctx();
-    T.fsr3_fg.color = color;
-    T.fsr3_fg.color_format = format;
-    if (!vk_fsr3_fg_record(c->phys, c->device, cb, &T.fsr3_fg)) return 0;
-    *generated = T.img[6];
+    frame.color = color;
+    frame.color_format = format;
+    if (!vk_fsr3_fg_record(c->phys, c->device, cb, &frame)) return 0;
+    *generated = frame.out;
     return 1;
 }
