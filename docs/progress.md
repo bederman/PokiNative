@@ -6,7 +6,7 @@ Older entries are preserved in [progress-archive.md](./progress-archive.md). Sea
 
 - The FSR 3 optical-flow and frame-interpolation effects were told their input used the sRGB transfer function but were given `T.img[5]`, which the compositor decodes to linear values by default. They now receive the untouched temporal resolve in `T.img[2]`; DLSS Frame Generation continues to use its existing converted HUD-less image.
 - Changed: `runtime/vk_taa.c` and this entry. No generated game code changed.
-- Verification: pending targeted compile and content checks.
+- Verification: `python tools/check_content.py` and `git diff --check` passed. `python tools/check_compile.py` could not run because Clang is not available on PATH.
 - Limitation: the logs show successful FSR 3 dispatches and optical-flow jobs, but no visual capture is available here to measure the ghosting change.
 - Next: rebuild and compare the same moving-object scene with FSR 3 frame generation on and off.
 
