@@ -127,7 +127,9 @@ static int g_cap_w, g_cap_h, g_cap_valid;
 static int g_flip_on;            // vk_present_blit submitted the blit of swapchain image g_flip_idx; vk_present_flip presents it
 static uint32_t g_flip_idx;
 static int g_fsr3_repeat_ready, g_fsr3_repeat;
-static uint64_t g_fsr3_generated_submissions;
+static uint64_t g_fsr3_generated_presented;
+static uint64_t g_fsr3_fps_t0, g_fsr3_last_present_ns, g_fsr3_fps_frames;
+static float g_fsr3_shown_fps;
 static VkImage g_fsr3_original;
 static VkFormat g_fsr3_original_format;
 static int g_fsr3_original_w, g_fsr3_original_h, g_fsr3_original_crop[4];
@@ -286,6 +288,26 @@ static void flip_locked(void) {
     vk_queue_unlock();
     vk_device_fault_report(r);
     if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) plat_xchg32(&g_dirty, 1);
+    if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) {
+        uint64_t now = kern_now_ns();
+        if (g_fsr3_repeat) {
+            g_fsr3_generated_presented++;
+            if (g_fsr3_generated_presented == 1 || g_fsr3_generated_presented % 120 == 0)
+                rt_log("fsr3-fg: generated frames presented: %llu",
+                       (unsigned long long)g_fsr3_generated_presented);
+        }
+        if (g_fsr3_generated_presented) {
+            if (!g_fsr3_fps_t0) g_fsr3_fps_t0 = now;
+            g_fsr3_fps_frames++;
+            g_fsr3_last_present_ns = now;
+            uint64_t elapsed = now - g_fsr3_fps_t0;
+            if (elapsed >= 500000000ull) {
+                g_fsr3_shown_fps = (float)((double)g_fsr3_fps_frames * 1e9 / (double)elapsed);
+                g_fsr3_fps_t0 = now;
+                g_fsr3_fps_frames = 0;
+            }
+        }
+    }
 }
 
 static void free_capture(void) {
@@ -790,13 +812,18 @@ int vk_present_fsr3_take(VkImage *image, VkFormat *format, int *w, int *h, int c
         memcpy(crop, g_fsr3_original_crop, sizeof g_fsr3_original_crop);
         g_fsr3_repeat_ready = 0;
         g_fsr3_repeat = 1;
-        g_fsr3_generated_submissions++;
-        if (g_fsr3_generated_submissions == 1 || g_fsr3_generated_submissions % 120 == 0)
-            rt_log("fsr3-fg: generated images queued for presentation: %llu",
-                   (unsigned long long)g_fsr3_generated_submissions);
     }
     plat_rmutex_unlock(&g_pl);
     return ready;
+}
+
+float vk_present_fsr3_shown_fps(void) {
+    plat_rmutex_lock(&g_pl);
+    uint64_t now = kern_now_ns();
+    float fps = g_fsr3_last_present_ns && now - g_fsr3_last_present_ns <= 1500000000ull
+              ? g_fsr3_shown_fps : 0.0f;
+    plat_rmutex_unlock(&g_pl);
+    return fps;
 }
 
 void gfx_window_resize(int cw, int chh) {

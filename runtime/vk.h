@@ -111,6 +111,8 @@ void vk_color_release(void);   // before the device goes away
 void vk_present_flip(void);
 // After vk_present_blit records an FSR-generated frame, take the original frame for the following FIFO present.
 int vk_present_fsr3_take(VkImage *image, VkFormat *format, int *w, int *h, int crop[4]);
+// Successful swapchain presentation rate after at least one FSR-generated frame was presented; 0 when inactive.
+float vk_present_fsr3_shown_fps(void);
 // Every submission to ctx->gfx_queue (and xfer_queue when shared) takes this lock; vk_present_image and the swapchain
 // rebuild do. Recursive.
 void vk_queue_lock(void);

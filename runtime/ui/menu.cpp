@@ -19,6 +19,7 @@
 
 extern "C" int vk_taa_describe(char *buf, size_t cap);   // vk_taa.c: the overlay's words for DLAA / DLSS
 extern "C" void vk_fsr_version(char *buf, size_t cap);   // vk_fsr.c: FSR 1 shader source version
+extern "C" float vk_present_fsr3_shown_fps(void);        // gfx_present.c: actual swapchain cadence with FSR3 frames
 #include "../vk_slfg.h"
 #include "imgui.h"
 #include "imgui_internal.h"   // SetFocusID, NavCursorVisible
@@ -1811,7 +1812,8 @@ static void perf_picture(const MenuTarget *t, const ImVec4 &c) {
     if (hz > 0) snprintf(v[3], sizeof v[3], menu_text(UI_MENU_OV_FPS), hz);
     const char *pm = present_name(gfx_window_present_mode());
     snprintf(v[4], sizeof v[4], "%s", pm ? pm : menu_text(UI_MENU_OV_NONE));
-    float fg = slfg_shown_fps();   // KarPur TOTK_FRAMEGEN: what DLSS Frame Generation shows (vk_slfg.cpp)
+    float fg = slfg_shown_fps();   // DLSS-G reports shown frames; FSR3 counts successful swapchain presents
+    if (fg <= 0) fg = vk_present_fsr3_shown_fps();
     if (fg > 0) snprintf(v[4], sizeof v[4], "%s, FG %.0f FPS", pm ? pm : menu_text(UI_MENU_OV_NONE), fg);
     static const UiTextId labels[6] = {UI_MENU_OV_WINDOW, UI_MENU_OV_OUTPUT, UI_MENU_OV_SCALING,
                                        UI_MENU_OV_RECONSTRUCTION, UI_MENU_OV_LIMIT, UI_MENU_OV_PRESENT};

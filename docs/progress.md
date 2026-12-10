@@ -5,8 +5,8 @@ Older entries are preserved in [progress-archive.md](./progress-archive.md). Sea
 ## Allow FSR 3 frame generation on cropped/overlaid presents (2026-12-10)
 
 - The supplied Windows logs already have `FSR3_FG=1`, `FPS_LIMIT=30`, successful FSR 3 resolves, and a successful temporal composite, but no interpolation dispatches. They also show the window shrinking below the 1280x720 render size before those resolves, so the 1280x720 output is the expected no-upscale fallback, not evidence of a stale build.
-- Frame generation was silently skipped unless the present had no KarPur overlay and used the full image crop. The interpolation input is the full composed image, while the KarPur overlay and crop are applied later during presentation; neither restriction is needed. Removed both gates so these presents can use frame interpolation too.
-- Changed: `runtime/gfx_present.c` and this entry.
+- Frame generation was silently skipped unless the present had no KarPur overlay and used the full image crop. The interpolation input is the full composed image, while the KarPur overlay and crop are applied later during presentation; neither restriction is needed. Removed both gates so these presents can use frame interpolation too. The full performance panel now shows measured swapchain FPS after an FSR-generated frame was successfully presented; it counts generated and game frames, matching the DLSS-G “FG FPS” readout.
+- Changed: `runtime/gfx_present.c`, `runtime/vk.h`, `runtime/ui/menu.cpp`, and this entry.
 - Verification: `git diff --check` passed. `python tools/check_compile.py` could not run because Clang is not available on PATH. No Windows gameplay run is available here. The performance sample counts rendered game frames, not generated display frames, so its 30 FPS alone cannot verify a 60 Hz presentation cadence.
 - Next: build and run this source with the existing `FSR3_FG=1` and 30 FPS cap; verify `[fsr3-fg] successful dispatches` and generated-image presentation counters, then measure display cadence separately from the game's FPS counter.
 
