@@ -16,9 +16,6 @@
 ---
 
 > [!IMPORTANT]
-> **DO NOT USE FSR3 Framegen** It is not fully implemented yet, we are working on it to add framegen for non RTX 40 and 50 series owners (RTX 30 series and before,RDNA 1/2/3/4)
-
-> [!IMPORTANT]
 > **if you want to use framegen DLSS Frame Generation in PokiNative requires an RTX 40-series or newer GPU. RTX 50-series is required for 3×/4× modes.**
 > A DLSS DLL Download was added to the launcher for convenience,Turn on Windows' hardware-accelerated GPU scheduling (Settings > System > Display > Graphics) and restart the PC."
 
@@ -43,7 +40,7 @@ In practice that means:
 
 - **60+ FPS**
 - **DLSS, DLAA and Frame Generation**
-- **FSR 1,2 and 3** adjustable internal render resolution and screen-space lighting (FSR 3 framegen is planned)
+- **FSR 1,2 and 3** adjustable internal render resolution, screen-space lighting and framegen
 - **keyboard,mouse and controller support!**
 - **more wild Pokémon**
 
@@ -96,7 +93,7 @@ The **PokiNative Launcher** does all the building for you.
 | ✅ | M4 | First picture through Vulkan |
 | ✅ | M5 | Playable |
 | ✅ | M6 | Polish : 60 FPS ✅, DLSS / DLAA / Frame Generation ✅ (Frame Generation needs the separate supported Streamline files), FSR 2 ✅, launcher ✅, settings ✅, shader pre-build ✅, DLC ✅, render scale ✅, shadow quality ✅, detail and population controls ✅, Linux Audio Fix ✅|
-| 🔄 | **M7** | PC Extras: , FSR 3 ✅,Steam Controller Support 🔄,Ultrawide resolutions ✅,Photo folder for the in-game camera ✅, Mytery Gift support 🔄,Easy Mod Loader❌,Portable Install ✅|
+| 🔄 | **M7** | PC Extras: , FSR 3 ✅,FSR 3 Framegen 🔄,Steam Controller Support ❌,Ultrawide resolutions ✅,Photo folder for the in-game camera ✅, Mytery Gift support 🔄,Easy Mod Loader❌,Portable Install ✅|
 
 Details: [docs/roadmap.md](docs/roadmap.md) · daily log: [docs/progress.md](docs/progress.md)
 
@@ -114,9 +111,11 @@ Details: [docs/roadmap.md](docs/roadmap.md) · daily log: [docs/progress.md](doc
 - **NVIDIA DLSS**: the 3D world is rendered at your window's size, or at 4K and then scaled down.
 - **DLSS Frame Generation**: 2× on RTX 40, up to 4× on RTX 50 cards. It needs Windows' hardware-accelerated GPU scheduling.
 - (NVIDIA's files are not bundled. The launcher can download `nvngx_dlss.dll` from NVIDIA on request, or you can provide your own copy.)
+- **FSR Frame Generation**:
+- (No files needed for FSE 3 Framegen)
 - **AMD FSR 1** or bilinear scaling, with sharpness, when DLSS is off.
 - **AMD FSR 2**: temporal anti-aliasing or window-sized upscaling on Vulkan, included with PokiNative. Moving characters and effects can leave trails until their own motion is tracked.
-- **AMD FSR 3.1.4**: experimental temporal upscaling on Vulkan, bundled with PokiNative; it can run at the game resolution or upscale to the window size, but moving characters and effects may leave trails. Frame interpolation remains unavailable.
+- **AMD FSR 3.1.4**: temporal upscaling on Vulkan, bundled with PokiNative; it can run at the game resolution or upscale to the window size, but moving characters and effects may leave trails. Frame interpolation remains unavailable.
 - **Render scale**: internal image sizes from 800×450 to 3840×2160, independent of the window size. Wide, tall and portrait formats are experimental; their UI, visibility and character framing still need work. Fullscreen uses the monitor size.
 - **Ambient occlusion** and **Indirect light**: separate Off/Low/Medium/High settings for contact shading and screen-space colour bounce.
 - **Handheld mode** The console's own (1280×720,a real speed gain) is selectable too, next to the usual Docked (1920×1080) — a genuine performance option for AMD
@@ -257,7 +256,6 @@ You add a few words, and with *Attach log* the end of the game's log. **Open on 
 - Online features (Union Circle, trading, Tera Raid matchmaking) are not available. **We are working on implemenation in the future**
 - The evolutions that would need a trade have an offline route instead (**No trade evolutions** in Settings); four of them take a level rather than their own item, because the game cannot name those items in an evolution condition.
 - People and Pokémon detail distance and the number of town people are configurable. Tree and grass visibility still follows the game's own streaming and culling decisions.
-- FSR 1 and 2 is available; there is no general AMD frame-generation option YET!. 
 
 ## How it works
 
