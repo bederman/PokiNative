@@ -2,12 +2,12 @@
 import ctypes
 import ctypes.wintypes as wt
 import sys
-from pathlib import Path
+from pathlib import PurePosixPath
 
 JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
 LIMIT_PROCESS_MEMORY = 0x100
 LIMIT_JOB_MEMORY = 0x200
-CGROUP = Path('/sys/fs/cgroup')   # the cgroup v2 hierarchy
+CGROUP = PurePosixPath('/sys/fs/cgroup')   # the cgroup v2 hierarchy (a Linux path on any host)
 
 
 class _MemStatus(ctypes.Structure):
