@@ -13,6 +13,9 @@ Older entries are preserved in [progress-archive.md](./progress-archive.md). Sea
 - The karpur-new link (the game is running) now asks Ninja for the relative target name and writes the object list to
   its own response file. Before, `ninja -t commands` got an absolute path (`unknown target`), and the link read
   `karpur.rsp`, which Ninja deletes after each link. This also applies on Windows.
+  That response file is written as Ninja writes it (UTF-8, `\n` line ends), not in the locale's codec and line
+  ends (cp1252 and CRLF on Windows).
+- `tools/` goes on the import path after `recomp/`: both have an `nso.py`, and recomp's modules import their own.
 - Changed: `tools/mod_plugin.py`, `docs/exefs-plugins.md`, new `tests/test_mod_plugin.py`, and this entry.
 - Verification (Ubuntu 24.04 under WSL2, toolchain from `tools/make_appimage.py --prepare-only`, Scarlet 4.0.0; the
   lift there also needed the separate `tools/hostmem.py` change that sizes gen.py's workers by free memory on Linux):
@@ -30,7 +33,9 @@ Older entries are preserved in [progress-archive.md](./progress-archive.md). Sea
     - `karpur.exe --selftest` passed.
     - With `karpur.exe` running, the build reported it locked and linked `karpur-new.exe` (same size; it differs
       only in the link timestamp and its own image name), and left no response file.
-  - The new tests fail on the 0.6 code and pass now.
+  - The new tests fail on the 0.6 code and pass now. They cover both Linux toolchains (the portable Zig one with
+    `--toolchain`, `--ninja` and `--deps`, and `KARPUR_LINUX_PREFIX`), and the karpur-new link on Linux and with a
+    Windows link line (map renamed; a link with an unexpected map stops).
   - `tools/check_content.py --staged` passed.
 - Limitations:
   - Steam Deck gameplay with the pack is not yet confirmed.

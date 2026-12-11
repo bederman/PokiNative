@@ -43,40 +43,76 @@ class ModPluginLinuxTests(unittest.TestCase):
             exe = mod_plugin.build()
         cmd, kw = calls[0]
         self.assertEqual(exe.name, "karpur")
-        self.assertIn("--toolchain", [str(c) for c in cmd])
+        args = [str(c) for c in cmd]
+        for flag, value in (("--toolchain", mod_plugin.setup_build.PORTABLE),
+                            ("--ninja", mod_plugin.setup_build.PORTABLE / "bin" / "ninja"),
+                            ("--deps", mod_plugin.setup_build.PORTABLE_DEPS)):
+            self.assertEqual(args[args.index(flag) + 1], str(value))
         self.assertEqual(kw["env"]["KARPUR_PORTABLE_ZIG"], "1")
         self.assertNotIn("KARPUR_UCRT", kw["env"])
+        self.assertNotIn("KARPUR_LINUX_PREFIX", kw["env"])
 
-    def test_running_game_links_karpur_new_with_its_own_response_file(self):
+    def test_linux_build_without_zig_uses_the_system_compiler_with_toolchain_linux(self):
+        calls = []
+        with patch.object(mod_plugin, "WIN", False), patch.object(mod_plugin, "EXE", "karpur"), \
+                patch.object(mod_plugin.setup_build, "ZIG", self.dir / "no-zig"), \
+                patch.dict(os.environ, {"KARPUR_UCRT": "x", "KARPUR_PORTABLE_ZIG": "1"}), \
+                patch.object(mod_plugin, "locked", return_value=False), \
+                patch.object(mod_plugin, "included_sources", return_value=[]), \
+                patch.object(mod_plugin, "run", side_effect=lambda cmd, **kw: calls.append((cmd, kw))):
+            mod_plugin.build()
+        cmd, kw = calls[0]
+        self.assertNotIn("--toolchain", [str(c) for c in cmd])
+        self.assertEqual(kw["env"]["KARPUR_LINUX_PREFIX"], str(mod_plugin.setup_build.LINUX_PREFIX))
+        self.assertNotIn("KARPUR_UCRT", kw["env"])
+
+    def link_karpur_new(self, win, exe, link):
         game = self.dir / "build" / "game"
         game.mkdir(parents=True)
-        link = ("clang -fuse-ld=lld @build/game/karpur.rsp -lSDL3 -o build/game/karpur\n")
-        query = ("build/game/karpur:\n  input: link\n    build/game/obj/a.o\n    build/game/obj/b.o\n"
+        new = exe.replace("karpur", "karpur-new")
+        query = (f"build/game/{exe}:\n  input: link\n    build/game/obj/a.o\n    build/game/obj/b.o\n"
                  "    | runtime/x.h\n  outputs:\n")
         seen = {}
 
         def fake_run(cmd, **kw):
             if kw.get("shell"):
                 seen["link"] = cmd
-                seen["rsp"] = (game / "karpur-new.rsp").read_text()
+                seen["rsp"] = (game / f"{new}.rsp").read_bytes()
                 return Done()
             seen.setdefault("targets", []).append(cmd[-1])
             return Done(link if "commands" in cmd else query)
 
-        with patch.object(mod_plugin, "WIN", False), patch.object(mod_plugin, "EXE", "karpur"), \
-                patch.object(mod_plugin, "GAME", game), patch.object(mod_plugin, "ROOT", self.dir), \
+        env = {"KARPUR_UCRT": str(self.dir / "ucrt")} if win else {}
+        with patch.object(mod_plugin, "WIN", win), patch.object(mod_plugin, "EXE", exe), \
+                patch.dict(os.environ, env), patch.object(mod_plugin, "GAME", game), patch.object(mod_plugin, "ROOT", self.dir), \
                 patch.object(mod_plugin.setup_build, "ZIG", self.dir / "no-zig"), \
                 patch.object(mod_plugin, "locked", return_value=True), \
                 patch.object(mod_plugin, "included_sources", return_value=[]), \
                 patch.object(mod_plugin, "run"), \
                 patch.object(mod_plugin, "subprocess", SimpleNamespace(run=fake_run)):
-            exe = mod_plugin.build()
-        self.assertEqual(exe, game / "karpur-new")
-        self.assertEqual(seen["targets"], ["build/game/karpur", "build/game/karpur"])
-        self.assertIn("@build/game/karpur-new.rsp", seen["link"])
-        self.assertIn("-o build/game/karpur-new", seen["link"])
-        self.assertEqual(seen["rsp"], "build/game/obj/a.o\nbuild/game/obj/b.o\n")
-        self.assertFalse((game / "karpur-new.rsp").exists())
+            result = mod_plugin.build()
+        self.assertEqual(result, game / new)
+        self.assertEqual(seen["targets"], [f"build/game/{exe}", f"build/game/{exe}"])
+        self.assertIn(f"@build/game/{new}.rsp", seen["link"])
+        self.assertIn(f"-o build/game/{new}", seen["link"])
+        self.assertEqual(seen["rsp"], b"build/game/obj/a.o\nbuild/game/obj/b.o\n")
+        self.assertFalse((game / f"{new}.rsp").exists())
+        return seen["link"]
+
+    def test_running_game_links_karpur_new_with_its_own_response_file(self):
+        self.link_karpur_new(False, "karpur", "clang -fuse-ld=lld @build/game/karpur.rsp -lSDL3 -o build/game/karpur\n")
+
+    def test_running_windows_game_links_karpur_new_with_its_own_map(self):
+        link = self.link_karpur_new(True, "karpur.exe", (
+            "clang.exe --target=x86_64-w64-windows-gnu -fuse-ld=lld -Xlinker \"--Map=build/game/karpur.map\" "
+            "@build/game/karpur.exe.rsp -lSDL3 -o build/game/karpur.exe\n"))
+        self.assertIn('"--Map=build/game/karpur-new.map"', link)
+
+    def test_unexpected_map_name_stops_the_karpur_new_link(self):
+        with self.assertRaises(mod_plugin.ModError):
+            self.link_karpur_new(True, "karpur.exe", (
+                "clang.exe -fuse-ld=lld -Xlinker \"--Map=build/game/other.map\" "
+                "@build/game/karpur.exe.rsp -o build/game/karpur.exe\n"))
 
 
 if __name__ == "__main__":

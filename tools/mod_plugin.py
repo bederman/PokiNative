@@ -36,7 +36,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'recomp'))
-sys.path.insert(0, str(ROOT / 'tools'))
+sys.path.append(str(ROOT / 'tools'))   # after recomp/: both have an nso.py, and recomp's modules import their own
 import plugins  # noqa: E402
 import setup_build  # noqa: E402
 from build_game import EXE, WIN  # noqa: E402
@@ -215,7 +215,7 @@ def build():
         elif section == 'input' and not line.strip().startswith('|'):
             inputs.append(line.strip())
     rsp = GAME / f'{new.name}.rsp'
-    rsp.write_text('\n'.join(inputs) + '\n')
+    rsp.write_text('\n'.join(inputs) + '\n', encoding='utf-8', newline='\n')   # as Ninja writes it
     link = (link.replace(f'@{target}.rsp', f'@build/game/{rsp.name}')
             .replace(f'-o {target}', f'-o build/game/{new.name}').replace('karpur.map', 'karpur-new.map'))
     print(f'> link build/game/{new.name} (build/game/{EXE} is running)', flush=True)
