@@ -7,11 +7,17 @@ Older entries are preserved in [progress-archive.md](./progress-archive.md). Sea
 - `tools/hostmem.py` returned no free memory off Windows, so `recomp/gen.py` started one emit worker per CPU. On a
   32-thread machine with 15 GiB the OOM killer ended one, and the pool then waited forever (the lift stopped at
   "emitted 200/401 chunks" with no error). A 16 GB Steam Deck would start 8 workers of about 1.5 GiB.
-- On Linux it now reads `MemAvailable` from `/proc/meminfo`; Windows is unchanged.
+- On Linux it now reads `MemAvailable` from `/proc/meminfo`, capped by the headroom (`memory.max` less
+  `memory.current`) of the tightest cgroup v2 memory limit on the process's cgroup and those above it, so a
+  container or a `systemd-run -p MemoryMax=` scope gets the same protection as a Windows job object. Windows is
+  unchanged.
 - Changed: `tools/hostmem.py`, new `tests/test_hostmem.py`, and this entry.
-- Verification: `tests/test_hostmem.py` fails on 0.6 and passes now. On Ubuntu 24.04 (WSL2) gen.py chose 7 workers,
+- Verification: `tests/test_hostmem.py` (MemAvailable; missing or malformed meminfo gives None; a cgroup limit,
+  the tightest of nested limits, no limit) fails on 0.6 and passes now. On Ubuntu 24.04 (WSL2) gen.py chose 7 workers,
   and the full lift and a plugin relift of main completed. `tools/check_content.py --staged` passed.
-- Limitation: other Unix systems still get no estimate (one worker per CPU).
+- Limitations: other Unix systems still get no estimate (one worker per CPU). cgroup v1 limits are not read.
+  The cgroup path was tested with mocked files only (no limit on the test machine). `memory.current` counts
+  reclaimable page cache, so under a limit the estimate errs low (fewer workers).
 - Next: none.
 
 ## Keep the 60 FPS patch active with FSR 3 frame generation (2026-12-10)
