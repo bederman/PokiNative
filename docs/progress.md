@@ -2,6 +2,18 @@
 
 Older entries are preserved in [progress-archive.md](./progress-archive.md). Search that archive for a specific historical topic; do not read it in full.
 
+## Size the lift's worker pool by free memory on Linux (2026-12-10)
+
+- `tools/hostmem.py` returned no free memory off Windows, so `recomp/gen.py` started one emit worker per CPU. On a
+  32-thread machine with 15 GiB the OOM killer ended one, and the pool then waited forever (the lift stopped at
+  "emitted 200/401 chunks" with no error). A 16 GB Steam Deck would start 8 workers of about 1.5 GiB.
+- On Linux it now reads `MemAvailable` from `/proc/meminfo`; Windows is unchanged.
+- Changed: `tools/hostmem.py`, new `tests/test_hostmem.py`, and this entry.
+- Verification: `tests/test_hostmem.py` fails on 0.6 and passes now. On Ubuntu 24.04 (WSL2) gen.py chose 7 workers,
+  and the full lift and a plugin relift of main completed. `tools/check_content.py --staged` passed.
+- Limitation: other Unix systems still get no estimate (one worker per CPU).
+- Next: none.
+
 ## Keep the 60 FPS patch active with FSR 3 frame generation (2026-12-10)
 
 - FSR 3 frame generation now prefers Vulkan's V-Synced mailbox present mode instead of FIFO. This avoids FIFO back-pressure from presenting both an interpolated frame and its original, which could cut the configured 60 FPS game rate in half. If mailbox is unavailable, the runtime logs that FSR 3 is using FIFO.
