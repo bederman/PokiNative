@@ -14,8 +14,7 @@ Older entries are preserved in [progress-archive.md](./progress-archive.md). Sea
   its own response file. Before, `ninja -t commands` got an absolute path (`unknown target`), and the link read
   `karpur.rsp`, which Ninja deletes after each link. This also applies on Windows.
   That response file is written as Ninja writes it (UTF-8, `\n` line ends), not in the locale's codec and line
-  ends (cp1252 and CRLF on Windows).
-- `tools/` goes on the import path after `recomp/`: both have an `nso.py`, and recomp's modules import their own.
+  ends (cp1252 and CRLF on Windows), and Ninja's output is read as UTF-8.
 - Changed: `tools/mod_plugin.py`, `docs/exefs-plugins.md`, new `tests/test_mod_plugin.py`, and this entry.
 - Verification (Ubuntu 24.04 under WSL2, toolchain from `tools/make_appimage.py --prepare-only`, Scarlet 4.0.0; the
   lift there also needed the separate `tools/hostmem.py` change that sizes gen.py's workers by free memory on Linux):

@@ -1,4 +1,5 @@
 import errno
+import io
 import os
 import sys
 import tempfile
@@ -16,6 +17,18 @@ class Done:
 
     def __init__(self, stdout=""):
         self.stdout = stdout
+
+
+def windows_text_defaults():
+    """io as on Windows: text files default to the locale's codec (cp1252) and write "\\n" as CRLF."""
+    text_encoding, real_open = io.text_encoding, io.open
+
+    def win_open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None, *args, **kw):
+        if "b" not in mode and newline is None:
+            newline = "\r\n"
+        return real_open(file, mode, buffering, encoding, errors, newline, *args, **kw)
+    return (patch("io.text_encoding", lambda e, *a: "cp1252" if e is None else text_encoding(e, *a)),
+            patch("io.open", win_open))
 
 
 class ModPluginLinuxTests(unittest.TestCase):
@@ -70,7 +83,7 @@ class ModPluginLinuxTests(unittest.TestCase):
         game = self.dir / "build" / "game"
         game.mkdir(parents=True)
         new = exe.replace("karpur", "karpur-new")
-        query = (f"build/game/{exe}:\n  input: link\n    build/game/obj/a.o\n    build/game/obj/b.o\n"
+        query = (f"build/game/{exe}:\n  input: link\n    build/game/obj/a.o\n    build/game/obj/caf\u00e9.o\n"
                  "    | runtime/x.h\n  outputs:\n")
         seen = {}
 
@@ -80,10 +93,12 @@ class ModPluginLinuxTests(unittest.TestCase):
                 seen["rsp"] = (game / f"{new}.rsp").read_bytes()
                 return Done()
             seen.setdefault("targets", []).append(cmd[-1])
+            self.assertEqual(kw.get("encoding"), "utf-8")
             return Done(link if "commands" in cmd else query)
 
         env = {"KARPUR_UCRT": str(self.dir / "ucrt")} if win else {}
-        with patch.object(mod_plugin, "WIN", win), patch.object(mod_plugin, "EXE", exe), \
+        text_encoding, io_open = windows_text_defaults()
+        with text_encoding, io_open, patch.object(mod_plugin, "WIN", win), patch.object(mod_plugin, "EXE", exe), \
                 patch.dict(os.environ, env), patch.object(mod_plugin, "GAME", game), patch.object(mod_plugin, "ROOT", self.dir), \
                 patch.object(mod_plugin.setup_build, "ZIG", self.dir / "no-zig"), \
                 patch.object(mod_plugin, "locked", return_value=True), \
@@ -95,7 +110,8 @@ class ModPluginLinuxTests(unittest.TestCase):
         self.assertEqual(seen["targets"], [f"build/game/{exe}", f"build/game/{exe}"])
         self.assertIn(f"@build/game/{new}.rsp", seen["link"])
         self.assertIn(f"-o build/game/{new}", seen["link"])
-        self.assertEqual(seen["rsp"], b"build/game/obj/a.o\nbuild/game/obj/b.o\n")
+        # as Ninja writes it: UTF-8 and \n, whatever the platform's text defaults
+        self.assertEqual(seen["rsp"], "build/game/obj/a.o\nbuild/game/obj/caf\u00e9.o\n".encode("utf-8"))
         self.assertFalse((game / f"{new}.rsp").exists())
         return seen["link"]
 
@@ -109,7 +125,7 @@ class ModPluginLinuxTests(unittest.TestCase):
         self.assertIn('"--Map=build/game/karpur-new.map"', link)
 
     def test_unexpected_map_name_stops_the_karpur_new_link(self):
-        with self.assertRaises(mod_plugin.ModError):
+        with self.assertRaisesRegex(mod_plugin.ModError, r"^unexpected link command: .*other\.map"):
             self.link_karpur_new(True, "karpur.exe", (
                 "clang.exe -fuse-ld=lld -Xlinker \"--Map=build/game/other.map\" "
                 "@build/game/karpur.exe.rsp -o build/game/karpur.exe\n"))

@@ -36,7 +36,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'recomp'))
-sys.path.append(str(ROOT / 'tools'))   # after recomp/: both have an nso.py, and recomp's modules import their own
+sys.path.append(str(ROOT / 'tools'))   # setup_build, build_game: PYTHONSAFEPATH leaves this folder off sys.path
 import plugins  # noqa: E402
 import setup_build  # noqa: E402
 from build_game import EXE, WIN  # noqa: E402
@@ -202,7 +202,7 @@ def build():
         ninja = str(setup_build.PORTABLE / 'bin' / 'ninja') if setup_build.ZIG.is_file() else shutil.which('ninja') or 'ninja'
     target = f'build/game/{EXE}'   # Ninja's name for it: relative to the repository (tools/build_game.py ninja_path)
     ninja_tool = lambda *tool: subprocess.run([ninja, '-f', str(GAME / 'build.ninja'), '-t', *tool, target], cwd=ROOT,
-                                              env=env, capture_output=True, text=True, check=True).stdout.splitlines()
+                                              env=env, capture_output=True, encoding='utf-8', check=True).stdout.splitlines()
     link = ninja_tool('commands')[-1]
     # the portable Zig link writes no map (tools/build_game.py)
     if f'-o {target}' not in link or f'@{target}.rsp' not in link or 'Map=' in link and 'karpur.map' not in link:
